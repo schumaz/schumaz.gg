@@ -65,6 +65,7 @@ pub(crate) async fn process_gameflow_phase_update(
         );
         let in_game_now = is_in_game_phase(&next_phase);
         let prev_in_game = super::reconcile_state::set_in_game_phase_active(in_game_now);
+        super::reconcile_state::set_in_progress_phase_active(next_phase == "InProgress");
         if prev_in_game != in_game_now {
             crate::app_bootstrap::sync_main_webview_power_state(handle);
         }

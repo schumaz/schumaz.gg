@@ -157,6 +157,7 @@ pub fn sync_user_preferences_service(preferences: UserPreferences) {
     if should_auto_mark {
         if !prev.auto_mark_daily_missions_read {
             lcu_connector::reset_auto_mark_session_state();
+            lcu_connector::reset_auto_mark_sweep_session();
         }
         lcu_connector::spawn_auto_mark_daily_missions_if_enabled();
     }

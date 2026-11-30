@@ -42,6 +42,18 @@ impl LcuConnection {
         })
     }
 
+    pub(super) async fn get_typed_required<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        context: &str,
+    ) -> Result<T, String> {
+        let response: Option<T> = self.client.get(endpoint).await.map_err(|err| {
+            discovery::maybe_invalidate_on_error(&err);
+            format!("Error requesting {}: {:?}", context, err)
+        })?;
+        response.ok_or_else(|| format!("LCU returned an empty response for {}", context))
+    }
+
     pub(super) async fn get_json_required(
         &self,
         endpoint: &str,

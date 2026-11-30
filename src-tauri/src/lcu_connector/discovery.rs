@@ -38,7 +38,7 @@ static SHARED_REQUEST_CLIENT: OnceLock<DefaultRequestClient> = OnceLock::new();
 static LCU_TLS_CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
 static CACHED_CREDENTIALS: OnceLock<RwLock<Option<LcuCredentials>>> = OnceLock::new();
 static LAST_LOCKFILE_PATH: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
-static PROCESS_SYSTEM: OnceLock<Mutex<System>> = OnceLock::new();
+static DISCOVERY_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static LAST_DISCOVERY_ERROR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
 fn credentials_cache() -> &'static RwLock<Option<LcuCredentials>> {
@@ -49,8 +49,8 @@ fn lockfile_path_cache() -> &'static RwLock<Option<PathBuf>> {
     LAST_LOCKFILE_PATH.get_or_init(|| RwLock::new(None))
 }
 
-fn process_system() -> &'static Mutex<System> {
-    PROCESS_SYSTEM.get_or_init(|| Mutex::new(System::new()))
+fn discovery_lock() -> &'static Mutex<()> {
+    DISCOVERY_LOCK.get_or_init(|| Mutex::new(()))
 }
 
 fn ensure_rustls_provider() {
@@ -238,9 +238,17 @@ pub(super) fn try_discover_from_lockfile_path(
 }
 
 fn discover_lcu_credentials() -> Result<LcuCredentials, String> {
-    let mut system = process_system()
+    let _guard = discovery_lock()
         .lock()
         .map_err(|_| "LCU discovery lock poisoned".to_string())?;
+
+    if let Some(cached) = get_cached_lcu_credentials() {
+        return Ok(cached);
+    }
+
+    // Scope sysinfo::System strictly to active discovery so the OS process table
+    // is immediately released instead of retained while connected, InProgress, or idle.
+    let mut system = System::new();
 
     let cached_path = load_cached_lockfile_path();
     if let Some(ref path) = cached_path

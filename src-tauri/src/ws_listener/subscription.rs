@@ -140,6 +140,7 @@ async fn run_fallback_poll_loop(
             } else {
                 clear_active_session(&ctx, false).await;
                 ctx.last_gameflow_phase.lock().await.clear();
+                super::reconcile_state::set_in_progress_phase_active(false);
             }
             if conn_rx.changed().await.is_err() {
                 break;

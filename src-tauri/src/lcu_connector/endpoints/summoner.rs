@@ -3,7 +3,25 @@ use crate::lcu_connector::client::LcuConnection;
 use crate::models::SummonerInfo;
 pub use schumaz_domain::lcu_parsers::summoner::*;
 
+#[derive(serde::Deserialize)]
+struct SummonerIdOnly {
+    #[serde(rename = "summonerId")]
+    summoner_id: u64,
+}
+
 impl LcuConnection {
+    /// Lightweight liveness/reconnection probe that deserializes only `summonerId`
+    /// from GET /lol-summoner/v1/current-summoner (used during `InProgress` polling).
+    pub async fn get_current_summoner_id(&self) -> Result<u64, String> {
+        let payload: SummonerIdOnly = self
+            .get_typed_required(CURRENT_SUMMONER_ENDPOINT, "current summoner id")
+            .await?;
+        if payload.summoner_id == 0 {
+            return Err("LCU returned an invalid summonerId".to_string());
+        }
+        Ok(payload.summoner_id)
+    }
+
     /// Fetches the current summoner info via GET /lol-summoner/v1/current-summoner.
     pub async fn get_current_summoner(&self) -> Result<SummonerInfo, String> {
         let (info, _) = self.get_current_summoner_with_puuid().await?;

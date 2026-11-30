@@ -64,12 +64,46 @@ static SHARED_LAST_GAMEFLOW_PHASE: OnceLock<Arc<tokio::sync::Mutex<String>>> = O
 static SHARED_POLL_LOCK: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
 static SHARED_IN_GAME_PHASE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+struct InProgressPhaseSignal {
+    active: AtomicBool,
+    tx: tokio::sync::watch::Sender<bool>,
+}
+
+static SHARED_IN_PROGRESS_PHASE: OnceLock<InProgressPhaseSignal> = OnceLock::new();
+
+fn in_progress_phase_signal() -> &'static InProgressPhaseSignal {
+    SHARED_IN_PROGRESS_PHASE.get_or_init(|| {
+        let (tx, _rx) = tokio::sync::watch::channel(false);
+        InProgressPhaseSignal {
+            active: AtomicBool::new(false),
+            tx,
+        }
+    })
+}
+
 pub fn is_in_game_phase_active() -> bool {
     SHARED_IN_GAME_PHASE_ACTIVE.load(Ordering::SeqCst)
 }
 
 pub fn set_in_game_phase_active(active: bool) -> bool {
     SHARED_IN_GAME_PHASE_ACTIVE.swap(active, Ordering::SeqCst)
+}
+
+pub fn is_in_progress_phase_active() -> bool {
+    in_progress_phase_signal().active.load(Ordering::Acquire)
+}
+
+pub fn subscribe_in_progress_phase() -> tokio::sync::watch::Receiver<bool> {
+    in_progress_phase_signal().tx.subscribe()
+}
+
+pub fn set_in_progress_phase_active(active: bool) -> bool {
+    let signal = in_progress_phase_signal();
+    let prev = signal.active.swap(active, Ordering::SeqCst);
+    if prev != active {
+        let _ = signal.tx.send(active);
+    }
+    prev
 }
 
 pub fn shared_session_state() -> Arc<tokio::sync::Mutex<ChampSelectSessionState>> {
