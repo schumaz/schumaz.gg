@@ -165,6 +165,11 @@ pub fn get_cached_profile_for_last_summoner(locale: AppLocale) -> Option<CachedP
     get_cached_profile_for_summoner_id(last_id, locale)
 }
 
+/// Evicts profile-owned L1 RAM caches (localized skin names) while preserving `.lz4` disk caches.
+pub fn trim_profile_ram_caches() -> usize {
+    super::skins::trim_skins_ram_cache()
+}
+
 #[cfg(test)]
 #[path = "cache_tests.rs"]
 mod tests;

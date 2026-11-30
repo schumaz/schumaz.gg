@@ -4,6 +4,7 @@ use tauri_specta::Event as SpectaEvent;
 
 pub use super::gameflow_rules::{
     is_in_game_phase, should_emit_match_ended, should_request_profile_refresh,
+    should_trim_idle_memory_caches,
 };
 use crate::logging;
 use crate::models;
@@ -38,16 +39,17 @@ pub(crate) async fn process_gameflow_phase_update(
         return;
     }
 
-    let (changed, prev_phase, emit_match_ended, should_refresh) = {
+    let (changed, prev_phase, emit_match_ended, should_refresh, should_trim_ram) = {
         let mut guard = phase_state.lock().await;
         if *guard == next_phase {
-            (false, String::new(), false, false)
+            (false, String::new(), false, false, false)
         } else {
             let prev = guard.clone();
             let match_ended = should_emit_match_ended(&guard, &next_phase);
             let refresh = should_request_profile_refresh(&guard, &next_phase);
+            let trim_ram = should_trim_idle_memory_caches(&guard, &next_phase);
             *guard = next_phase.clone();
-            (true, prev, match_ended, refresh)
+            (true, prev, match_ended, refresh, trim_ram)
         }
     };
 
@@ -67,6 +69,9 @@ pub(crate) async fn process_gameflow_phase_update(
             crate::app_bootstrap::sync_main_webview_power_state(handle);
         }
         let _ = models::GameflowPhaseChanged(next_phase).emit(handle);
+        if should_trim_ram {
+            crate::trim_idle_memory_caches_for("in_progress");
+        }
         if in_game_now {
             tokio::spawn(super::lobby_actions::sync_swiftplay_assigned_champion_on_match_start(
                 handle.clone(),

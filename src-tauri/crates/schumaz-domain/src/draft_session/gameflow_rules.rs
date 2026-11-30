@@ -25,6 +25,11 @@ pub fn should_request_profile_refresh(prev_phase: &str, next_phase: &str) -> boo
     was_in_game && now_post_game
 }
 
+/// Returns true when entering an active match (`InProgress`) where idle RAM caches should be trimmed.
+pub fn should_trim_idle_memory_caches(prev_phase: &str, next_phase: &str) -> bool {
+    prev_phase != "InProgress" && next_phase == "InProgress"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,5 +75,16 @@ mod tests {
         assert!(!should_request_profile_refresh("Lobby", "ChampSelect"));
         assert!(!should_request_profile_refresh("ChampSelect", "InProgress"));
         assert!(!should_request_profile_refresh("EndOfGame", "Lobby"));
+    }
+
+    #[test]
+    fn test_should_trim_idle_memory_caches_only_on_entering_in_progress() {
+        assert!(should_trim_idle_memory_caches("GameStart", "InProgress"));
+        assert!(should_trim_idle_memory_caches("ChampSelect", "InProgress"));
+        assert!(should_trim_idle_memory_caches("", "InProgress"));
+        assert!(should_trim_idle_memory_caches("Reconnect", "InProgress"));
+        assert!(!should_trim_idle_memory_caches("InProgress", "InProgress"));
+        assert!(!should_trim_idle_memory_caches("ChampSelect", "GameStart"));
+        assert!(!should_trim_idle_memory_caches("InProgress", "EndOfGame"));
     }
 }

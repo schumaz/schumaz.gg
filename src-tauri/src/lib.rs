@@ -7,7 +7,10 @@ pub mod profile_provider;
 pub mod updater;
 pub mod ws_listener;
 
-pub use schumaz_domain::{build_provider, logging, storage};
+pub use schumaz_domain::{
+    IdleMemoryTrimStats, build_provider, logging, storage, trim_idle_memory_caches,
+    trim_idle_memory_caches_for,
+};
 
 pub use app_bootstrap::{
     WindowGraphicsTier, focus_main_window, is_window_minimized_or_hidden,

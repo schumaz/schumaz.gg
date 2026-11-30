@@ -40,6 +40,18 @@ impl BuildProviderCaches {
         self.positions.clear_ram();
         self.opgg_versions.clear_ram();
     }
+
+    /// Evicts heavy idle L1 RAM caches (tier lists, builds, augments, and positions) while keeping
+    /// lightweight patch-version lists (`opgg_versions`, `arena_versions`) and `.lz4` disk caches intact.
+    pub fn trim_idle_ram(&self) -> usize {
+        self.builds.trim_ram()
+            + self.ranked_tiers.trim_ram()
+            + self.arena_tiers.trim_ram()
+            + self.arena_builds.trim_ram()
+            + self.aram_tiers.trim_ram()
+            + self.aram_augments.trim_ram()
+            + self.positions.trim_ram()
+    }
 }
 
 static BUILD_PROVIDER_CACHES: OnceLock<BuildProviderCaches> = OnceLock::new();

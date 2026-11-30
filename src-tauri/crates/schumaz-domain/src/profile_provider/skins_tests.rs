@@ -46,6 +46,7 @@ fn test_resolve_background_splash_urls_extracts_champion_and_skin_num() {
 
 #[test]
 fn test_ensure_skins_hydrated_from_dir_reads_disk_once_and_rehydrates_on_eviction() {
+    let _skin_guard = TEST_SKIN_CACHE_LOCK.blocking_lock();
     let dir = std::env::temp_dir().join(format!(
         "schumazgg_skins_once_test_{}",
         std::process::id()

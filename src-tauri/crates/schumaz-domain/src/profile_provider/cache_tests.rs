@@ -132,6 +132,9 @@ fn sample_cache() -> DataDragonCache {
 
 #[tokio::test]
 async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization() {
+    let _skin_guard = crate::profile_provider::skins::TEST_SKIN_CACHE_LOCK
+        .lock()
+        .await;
     let dir = std::env::temp_dir().join(format!(
         "schumazgg_profile_cache_test_{}",
         std::process::id()

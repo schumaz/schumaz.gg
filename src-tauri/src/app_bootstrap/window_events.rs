@@ -331,6 +331,8 @@ pub fn handle_window_event(
             let close_to_tray = storage::get_global_settings().general.close_to_tray;
             if should_allow_exit_on_window_close(close_to_tray) {
                 super::window_factory::allow_app_exit(window.app_handle());
+            } else {
+                crate::trim_idle_memory_caches_for("close_to_tray");
             }
         }
         _ => {}

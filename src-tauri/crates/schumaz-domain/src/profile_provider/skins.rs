@@ -14,16 +14,29 @@ struct SkinCacheState {
 
 static SKIN_CACHE_STATE: OnceLock<RwLock<SkinCacheState>> = OnceLock::new();
 
+#[cfg(test)]
+pub(crate) static TEST_SKIN_CACHE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn skin_cache_state() -> &'static RwLock<SkinCacheState> {
     SKIN_CACHE_STATE.get_or_init(|| RwLock::new(SkinCacheState::default()))
 }
 
+/// Evicts localized skin names and hydrated directory markers from L1 RAM and releases map capacity.
+pub fn trim_skins_ram_cache() -> usize {
+    if let Ok(mut guard) = skin_cache_state().write() {
+        let evicted: usize = guard.names.values().map(HashMap::len).sum();
+        guard.names.clear();
+        guard.names.shrink_to_fit();
+        guard.hydrated_dirs.clear();
+        guard.hydrated_dirs.shrink_to_fit();
+        return evicted;
+    }
+    0
+}
+
 /// Clears all localized skin names and hydrated directory markers from L1 RAM.
 pub fn clear_skins_ram_cache() {
-    if let Ok(mut guard) = skin_cache_state().write() {
-        guard.names.clear();
-        guard.hydrated_dirs.clear();
-    }
+    let _ = trim_skins_ram_cache();
 }
 
 pub fn skins_file_path(dir: &Path, locale: AppLocale) -> PathBuf {

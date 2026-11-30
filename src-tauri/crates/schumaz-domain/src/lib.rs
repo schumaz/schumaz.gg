@@ -8,3 +8,213 @@ pub mod logging;
 pub mod profile_provider;
 pub mod storage;
 pub mod updater;
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct IdleMemoryTrimStats {
+    pub build_entries: usize,
+    pub profile_entries: usize,
+}
+
+impl IdleMemoryTrimStats {
+    pub const fn total_evicted(self) -> usize {
+        self.build_entries + self.profile_entries
+    }
+}
+
+/// Evicts non-essential L1 RAM caches (tier lists, builds, augments, positions, and profile skin names)
+/// while keeping `.lz4` disk caches, DataDragon metadata, and lightweight version lists intact.
+pub fn trim_idle_memory_caches() -> IdleMemoryTrimStats {
+    let build_entries = build_provider::build_provider_caches().trim_idle_ram();
+    let profile_entries = profile_provider::trim_profile_ram_caches();
+    IdleMemoryTrimStats {
+        build_entries,
+        profile_entries,
+    }
+}
+
+/// Trims idle L1 RAM caches and records a diagnostic log event tagged with `reason`.
+pub fn trim_idle_memory_caches_for(reason: &str) -> IdleMemoryTrimStats {
+    let stats = trim_idle_memory_caches();
+    logging::log_info(
+        "app.memory",
+        format!(
+            "event=trim_idle_memory_caches reason={reason} build_entries={} profile_entries={}",
+            stats.build_entries, stats.profile_entries
+        ),
+    );
+    stats
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::build_provider::{BuildProviderCaches, build_provider_caches, get_ddragon_cache_store};
+    use crate::models::{
+        AppLocale, AramAugmentEntry, AramChampionRank, ArenaTierListResponse, ChampionBuild,
+        DataDragonCache, RankedTierListResponse,
+    };
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    fn sample_ranked_tiers() -> RankedTierListResponse {
+        RankedTierListResponse {
+            region: "global".to_string(),
+            tier: "emerald_plus".to_string(),
+            active_patch: "16.24".to_string(),
+            available_patches: vec!["16.24".to_string()],
+            patch_fallback_applied: false,
+            patch_protection_remaining_hours: None,
+            champions: Vec::new(),
+        }
+    }
+
+    fn sample_arena_tiers() -> ArenaTierListResponse {
+        ArenaTierListResponse {
+            active_patch: "16.24".to_string(),
+            available_patches: vec!["16.24".to_string()],
+            patch_fallback_applied: false,
+            patch_protection_remaining_hours: None,
+            champions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn test_build_provider_caches_trim_idle_ram_evicts_heavy_caches_and_preserves_versions() {
+        let caches = BuildProviderCaches::default();
+        caches
+            .builds
+            .insert_ram("b1".to_string(), "16.24", ChampionBuild::default());
+        caches
+            .ranked_tiers
+            .insert_ram("r1".to_string(), "16.24", sample_ranked_tiers());
+        caches
+            .arena_tiers
+            .insert_ram("at1".to_string(), "16.24", sample_arena_tiers());
+        caches
+            .arena_builds
+            .insert_ram("ab1".to_string(), "16.24", ChampionBuild::default());
+        caches
+            .aram_tiers
+            .insert_ram("ar1".to_string(), "16.24", Vec::<AramChampionRank>::new());
+        caches.aram_augments.insert_ram(
+            "aa1".to_string(),
+            "16.24",
+            Vec::<AramAugmentEntry>::new(),
+        );
+        caches
+            .positions
+            .insert_ram("p1".to_string(), "16.24", HashMap::new());
+        caches
+            .opgg_versions
+            .insert_ram("ov1".to_string(), "16.24", vec!["16.24".to_string()]);
+        caches
+            .arena_versions
+            .insert_ram("av1".to_string(), "16.24", vec!["16.24".to_string()]);
+
+        let evicted = caches.trim_idle_ram();
+        assert_eq!(evicted, 7);
+        assert_eq!(caches.builds.ram_len(), 0);
+        assert_eq!(caches.ranked_tiers.ram_len(), 0);
+        assert_eq!(caches.arena_tiers.ram_len(), 0);
+        assert_eq!(caches.arena_builds.ram_len(), 0);
+        assert_eq!(caches.aram_tiers.ram_len(), 0);
+        assert_eq!(caches.aram_augments.ram_len(), 0);
+        assert_eq!(caches.positions.ram_len(), 0);
+        assert_eq!(caches.opgg_versions.ram_len(), 1);
+        assert_eq!(caches.arena_versions.ram_len(), 1);
+    }
+
+    #[test]
+    fn test_trim_idle_memory_caches_evicts_builds_and_profile_skins_and_keeps_ddragon() {
+        let _skin_guard = profile_provider::skins::TEST_SKIN_CACHE_LOCK.blocking_lock();
+        let dir = std::env::temp_dir().join(format!(
+            "schumazgg_trim_idle_mem_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let caches = build_provider_caches();
+        let build_key = "__trim_idle_test_build__".to_string();
+        let tier_key = "__trim_idle_test_tier__".to_string();
+        let aug_key = "__trim_idle_test_aug__".to_string();
+        let ver_key = "__trim_idle_test_ver__".to_string();
+
+        caches
+            .builds
+            .insert_ram(build_key.clone(), "16.24", ChampionBuild::default());
+        caches
+            .ranked_tiers
+            .insert_ram(tier_key.clone(), "16.24", sample_ranked_tiers());
+        caches.aram_augments.insert_ram(
+            aug_key.clone(),
+            "16.24",
+            Vec::<AramAugmentEntry>::new(),
+        );
+        caches
+            .opgg_versions
+            .insert_ram(ver_key.clone(), "16.24", vec!["16.24".to_string()]);
+
+        let dd_inserted = if let Ok(mut dd_guard) = get_ddragon_cache_store().write() {
+            if let std::collections::hash_map::Entry::Vacant(slot) = dd_guard.entry(AppLocale::PtBr)
+            {
+                slot.insert(Arc::new(DataDragonCache {
+                    version: "16.24.1".to_string(),
+                    ..Default::default()
+                }));
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        let mut skins = HashMap::new();
+        skins.insert(999_001, "Trim Test Skin".to_string());
+        let skin_path = profile_provider::skins_file_path(&dir, AppLocale::PtBr);
+        storage::write_lz4_envelope(&skin_path, "16.24.1", &skins).unwrap();
+        profile_provider::clear_skins_ram_cache();
+        profile_provider::ensure_skins_hydrated_from_dir(&dir, AppLocale::PtBr);
+        assert_eq!(
+            profile_provider::lookup_cached_skin_name(AppLocale::PtBr, 999_001).as_deref(),
+            Some("Trim Test Skin")
+        );
+
+        let stats = trim_idle_memory_caches();
+        assert!(stats.build_entries >= 3);
+        assert!(stats.profile_entries >= 1);
+        assert_eq!(
+            stats.total_evicted(),
+            stats.build_entries + stats.profile_entries
+        );
+        assert!(caches.builds.get_ram(&build_key, None).is_none());
+        assert!(caches.ranked_tiers.get_ram(&tier_key, None).is_none());
+        assert!(caches.aram_augments.get_ram(&aug_key, None).is_none());
+        assert!(caches.opgg_versions.get_ram(&ver_key, None).is_some());
+        assert!(
+            get_ddragon_cache_store()
+                .read()
+                .ok()
+                .is_some_and(|g| g.contains_key(&AppLocale::PtBr))
+        );
+        assert_eq!(
+            profile_provider::lookup_cached_skin_name(AppLocale::PtBr, 999_001),
+            None
+        );
+
+        // Disk cache remains warm and rehydrates immediately on demand
+        profile_provider::ensure_skins_hydrated_from_dir(&dir, AppLocale::PtBr);
+        assert_eq!(
+            profile_provider::lookup_cached_skin_name(AppLocale::PtBr, 999_001).as_deref(),
+            Some("Trim Test Skin")
+        );
+
+        caches.opgg_versions.remove_ram(&ver_key);
+        if dd_inserted && let Ok(mut dd_guard) = get_ddragon_cache_store().write() {
+            dd_guard.remove(&AppLocale::PtBr);
+        }
+        profile_provider::clear_skins_ram_cache();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

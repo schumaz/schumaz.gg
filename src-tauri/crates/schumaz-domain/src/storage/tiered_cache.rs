@@ -93,10 +93,23 @@ where
         }
     }
 
-    pub fn clear_ram(&self) {
+    /// Evicts all L1 RAM entries, shrinks the backing map capacity, and returns the evicted count.
+    pub fn trim_ram(&self) -> usize {
         if let Ok(mut guard) = self.ram.write() {
+            let evicted = guard.len();
             guard.clear();
+            guard.shrink_to_fit();
+            return evicted;
         }
+        0
+    }
+
+    pub fn clear_ram(&self) {
+        let _ = self.trim_ram();
+    }
+
+    pub fn ram_len(&self) -> usize {
+        self.ram.read().map(|guard| guard.len()).unwrap_or(0)
     }
 
     pub async fn coalesce<F, Fut>(&self, key: K, work: F) -> Result<V, String>
