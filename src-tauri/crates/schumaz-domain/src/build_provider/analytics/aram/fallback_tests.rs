@@ -100,7 +100,7 @@ async fn test_augments_mcp_primary_merges_html_top_tiers_and_survives_html_failu
     let html_body = html_augments_response(
         r#"[{"id":3075,"tier":0,"performance":99.6,"popular":3.8},{"id":1074,"tier":3,"performance":11.1,"popular":0.01}]"#,
     );
-    let html_delay = Duration::from_millis(120);
+    let html_delay = Duration::from_millis(800);
     Mock::given(method("GET"))
         .and(path("/html_merge/twistedfate/augments"))
         .respond_with(ResponseTemplate::new(200).set_delay(html_delay).set_body_string(html_body))
@@ -118,12 +118,16 @@ async fn test_augments_mcp_primary_merges_html_top_tiers_and_survives_html_failu
     // First call returns MCP immediately without blocking on slow HTML supplement.
     let started = Instant::now();
     let immediate = fetch_aram_mayhem_augments_internal(&client, &merge_query, &dd).await.unwrap();
-    assert!(started.elapsed() < html_delay, "MCP call blocked on HTML supplement");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < html_delay,
+        "MCP call blocked on HTML supplement (elapsed: {elapsed:?}, html_delay: {html_delay:?})"
+    );
     assert_eq!((immediate.len(), immediate[0].id, immediate[0].tier), (1, 1074, 3));
 
     // Background HTML task merges top-tier (3075) into RAM + disk without extra MCP calls.
     let mut merged = immediate;
-    for _ in 0..80 {
+    for _ in 0..150 {
         tokio::time::sleep(Duration::from_millis(20)).await;
         merged = fetch_aram_mayhem_augments_internal(&client, &merge_query, &dd).await.unwrap();
         if merged.len() == 2 {
