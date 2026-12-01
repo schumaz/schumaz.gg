@@ -144,7 +144,7 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
 
     // MCP depth (which always serves latest 16.22) must be called ONCE total — ONLY after expiry!
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/fb_align/mcp"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -162,12 +162,13 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
     let client = reqwest::Client::new();
     let dd = ranked_ddragon_cache();
     let base = format!("{}/fb_align", mock_server.uri());
-    let mcp = format!("{}/mcp", mock_server.uri());
+    let mcp = format!("{}/fb_align/mcp", mock_server.uri());
     let query_at = |now_unix| {
         BuildQuery::new(103, QUEUE_SOLO_DUO)
             .with_filters(Some("mid"), Some("emerald_plus"), Some("global"), None)
             .with_endpoints(&base, &mcp)
             .with_patch_48h_protection(true)
+            .with_locale(crate::models::AppLocale::EnUs)
             .with_builds_dir(Some(&dir))
             .with_now_unix(now_unix)
     };

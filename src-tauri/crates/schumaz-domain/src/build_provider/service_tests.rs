@@ -119,7 +119,7 @@ async fn test_aram_and_aram_mayhem_ignore_position_and_return_empty_active_posit
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/aram_service_test/mcp"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -136,7 +136,7 @@ async fn test_aram_and_aram_mayhem_ignore_position_and_return_empty_active_posit
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
     let base_uri = format!("{}/aram_service_test", mock_server.uri());
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/aram_service_test/mcp", mock_server.uri());
 
     let mayhem_query = BuildQuery::new(18, crate::models::QUEUE_ARAM_MAYHEM)
         .with_filters(Some("top"), None, None, Some("16.22"))
@@ -215,7 +215,7 @@ async fn test_fast_spells_channel_resolves_without_waiting_for_slow_mcp_and_avoi
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/fast_spells/mcp"))
         .respond_with(
             ResponseTemplate::new(200)
                 .set_delay(std::time::Duration::from_millis(1200))
@@ -235,7 +235,7 @@ async fn test_fast_spells_channel_resolves_without_waiting_for_slow_mcp_and_avoi
 
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/fast_spells/mcp", mock_server.uri());
     let base_uri = format!("{}/fast_spells", mock_server.uri());
     let (fast_tx, fast_rx) = tokio::sync::oneshot::channel();
 

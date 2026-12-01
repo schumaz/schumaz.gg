@@ -167,7 +167,7 @@ async fn test_irelia_aram_mayhem_16_23_48h_fallback_tier_all_and_no_ap_troll_bui
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/irelia_fix/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
@@ -175,7 +175,7 @@ async fn test_irelia_aram_mayhem_16_23_48h_fallback_tier_all_and_no_ap_troll_bui
     let client = reqwest::Client::new();
     let cache = irelia_ddragon_cache();
     let rest_base = format!("{}/irelia_fix", mock_server.uri());
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/irelia_fix/mcp", mock_server.uri());
 
     // 1. With 48h protection enabled: defaults to tier=all and falls back from 16.23 (13h, 79 games) to 16.22
     let protected_query = BuildQuery::new(39, QUEUE_ARAM_MAYHEM)
@@ -280,7 +280,7 @@ async fn test_aram_explicit_emerald_plus_falls_back_to_all_when_sample_under_100
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/aram_tier_fb/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
@@ -288,7 +288,7 @@ async fn test_aram_explicit_emerald_plus_falls_back_to_all_when_sample_under_100
     let client = reqwest::Client::new();
     let cache = irelia_ddragon_cache();
     let rest_base = format!("{}/aram_tier_fb", mock_server.uri());
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/aram_tier_fb/mcp", mock_server.uri());
 
     let query = BuildQuery::new(39, QUEUE_ARAM)
         .with_filters(None, Some("emerald_plus"), None, Some("16.22"))

@@ -91,7 +91,7 @@ async fn test_lulu_aram_mayhem_filters_exhaust_in_fast_spells_and_full_build_whi
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/mayhem_spells/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
@@ -99,7 +99,7 @@ async fn test_lulu_aram_mayhem_filters_exhaust_in_fast_spells_and_full_build_whi
     let client = reqwest::Client::new();
     let cache = ddragon_cache_with_real_spell_modes();
     let rest_base = format!("{}/mayhem_spells", mock_server.uri());
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/mayhem_spells/mcp", mock_server.uri());
 
     // 1. ARAM Mayhem (2400 / "KIWI"): fast spells and full build must drop Exhaust (3)
     let (fast_tx, fast_rx) = tokio::sync::oneshot::channel();

@@ -69,14 +69,14 @@ async fn test_build_disk_cache_ttl_patch_invalidation_and_stale_while_error() {
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/builds_disk_ok/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
 
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/builds_disk_ok/mcp", mock_server.uri());
     let ok_base = format!("{}/builds_disk_ok", mock_server.uri());
 
     let aram_query = BuildQuery::new(103, crate::models::QUEUE_ARAM)
@@ -110,13 +110,13 @@ async fn test_build_disk_cache_ttl_patch_invalidation_and_stale_while_error() {
         .mount(&offline)
         .await;
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/builds_disk_offline/mcp"))
         .respond_with(ResponseTemplate::new(503))
         .mount(&offline)
         .await;
 
     let offline_base = format!("{}/builds_disk_offline", offline.uri());
-    let offline_mcp = format!("{}/mcp", offline.uri());
+    let offline_mcp = format!("{}/builds_disk_offline/mcp", offline.uri());
     let offline_query = aram_query.clone().with_endpoints(&offline_base, &offline_mcp).with_builds_dir(Some(&dir));
     let rescued = resolve_recommended_build(&client, &offline_query, &cache, None)
         .await
@@ -173,14 +173,14 @@ async fn test_clash_redirects_to_ranked_cache_while_swiftplay_uses_isolated_part
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/sr_partition/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
 
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/sr_partition/mcp", mock_server.uri());
     let base = format!("{}/sr_partition", mock_server.uri());
 
     // 1. Fetch Ranked Solo/Duo (420) -> 1st network call, populates 420 cache
@@ -188,6 +188,7 @@ async fn test_clash_redirects_to_ranked_cache_while_swiftplay_uses_isolated_part
         .with_filters(Some("mid"), None, None, Some("16.99"))
         .with_endpoints(&base, &mcp_url)
         .with_patch_48h_protection(false)
+        .with_locale(crate::models::AppLocale::EnUs)
         .with_builds_dir(Some(&dir));
     let ranked = resolve_recommended_build(&client, &ranked_query, &cache, None)
         .await
@@ -199,6 +200,7 @@ async fn test_clash_redirects_to_ranked_cache_while_swiftplay_uses_isolated_part
         .with_filters(Some("mid"), None, None, Some("16.99"))
         .with_endpoints(&base, &mcp_url)
         .with_patch_48h_protection(false)
+        .with_locale(crate::models::AppLocale::EnUs)
         .with_builds_dir(Some(&dir));
     let clash = resolve_recommended_build(&client, &clash_query, &cache, None)
         .await
@@ -219,6 +221,7 @@ async fn test_clash_redirects_to_ranked_cache_while_swiftplay_uses_isolated_part
         .with_filters(Some("mid"), None, None, Some("16.99"))
         .with_endpoints(&base, &mcp_url)
         .with_patch_48h_protection(false)
+        .with_locale(crate::models::AppLocale::EnUs)
         .with_builds_dir(Some(&dir));
     let swift = resolve_recommended_build(&client, &swift_query, &cache, None)
         .await
@@ -281,7 +284,7 @@ async fn test_singleflight_coalesces_concurrent_builds_and_clear_all_ram_caches(
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/sf_ok/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
@@ -290,7 +293,7 @@ async fn test_singleflight_coalesces_concurrent_builds_and_clear_all_ram_caches(
 
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/sf_ok/mcp", mock_server.uri());
     let ok_base = format!("{}/sf_ok", mock_server.uri());
     let query = BuildQuery::new(103, crate::models::QUEUE_ARAM)
         .with_filters(None, None, None, Some("16.97"))

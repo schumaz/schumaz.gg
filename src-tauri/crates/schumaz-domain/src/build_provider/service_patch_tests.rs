@@ -112,7 +112,7 @@ async fn test_tristana_aram_and_mayhem_rest_plus_mcp_merge_builds_exact_opgg_blo
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/tristana/mcp"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -129,7 +129,7 @@ async fn test_tristana_aram_and_mayhem_rest_plus_mcp_merge_builds_exact_opgg_blo
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
     let rest_base = format!("{}/tristana", mock_server.uri());
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/tristana/mcp", mock_server.uri());
 
     for (queue_id, expected_supports_runes) in [
         (crate::models::QUEUE_ARAM, true),
@@ -248,7 +248,7 @@ async fn test_patch_48h_protection_exposes_remaining_hours_and_respects_toggle()
         .await;
 
     Mock::given(method("POST"))
-        .and(path("/mcp"))
+        .and(path("/patch48h/mcp"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&mock_server)
         .await;
@@ -256,7 +256,7 @@ async fn test_patch_48h_protection_exposes_remaining_hours_and_respects_toggle()
     let client = reqwest::Client::new();
     let cache = test_ddragon_cache();
     let rest_base = format!("{}/patch48h", mock_server.uri());
-    let mcp_url = format!("{}/mcp", mock_server.uri());
+    let mcp_url = format!("{}/patch48h/mcp", mock_server.uri());
 
     let protected_query = BuildQuery::new(103, crate::models::QUEUE_ARAM)
         .with_endpoints(&rest_base, &mcp_url)
