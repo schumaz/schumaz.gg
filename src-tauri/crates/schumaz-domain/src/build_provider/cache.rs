@@ -7,8 +7,10 @@ use crate::models::{
     AramAugmentEntry, AramChampionRank, ArenaTierListResponse, RankedTierListResponse,
 };
 use crate::storage::{CacheEnvelope, TieredCache};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 pub(crate) const BUILD_CACHE_TTL: Duration = Duration::from_secs(600);
@@ -23,6 +25,8 @@ pub struct BuildProviderCaches {
     pub arena_builds: TieredCache<String, ChampionBuild>,
     pub aram_tiers: TieredCache<String, Vec<AramChampionRank>>,
     pub aram_augments: TieredCache<String, Vec<AramAugmentEntry>>,
+    pub(crate) aram_augment_supplements: Mutex<HashSet<String>>,
+    clear_generation: AtomicU64,
     pub positions: TieredCache<String, ChampionPositionsMap>,
     pub opgg_versions: TieredCache<String, Vec<String>>,
 }
@@ -30,6 +34,7 @@ pub struct BuildProviderCaches {
 impl BuildProviderCaches {
     /// Evicts every L1 RAM cache across builds, tier lists, augments, positions, and versions.
     pub fn clear_all(&self) {
+        self.clear_generation.fetch_add(1, Ordering::AcqRel);
         self.builds.clear_ram();
         self.ranked_tiers.clear_ram();
         self.arena_versions.clear_ram();
@@ -39,6 +44,10 @@ impl BuildProviderCaches {
         self.aram_augments.clear_ram();
         self.positions.clear_ram();
         self.opgg_versions.clear_ram();
+    }
+
+    pub(crate) fn clear_generation(&self) -> u64 {
+        self.clear_generation.load(Ordering::Acquire)
     }
 
     /// Evicts heavy idle L1 RAM caches (tier lists, builds, augments, and positions) while keeping
@@ -51,6 +60,19 @@ impl BuildProviderCaches {
             + self.aram_tiers.trim_ram()
             + self.aram_augments.trim_ram()
             + self.positions.trim_ram()
+    }
+
+    pub(crate) fn try_claim_aram_augment_supplement(&self, key: &str) -> bool {
+        self.aram_augment_supplements
+            .lock()
+            .map(|mut guard| guard.insert(key.to_string()))
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn release_aram_augment_supplement(&self, key: &str) {
+        if let Ok(mut guard) = self.aram_augment_supplements.lock() {
+            guard.remove(key);
+        }
     }
 }
 

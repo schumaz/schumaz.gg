@@ -227,12 +227,8 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     let aug_disk_hit = fetch_aram_mayhem_augments_internal(
         &client,
         &AramAugmentsQuery {
-            champion_key: "Twisted Fate",
-            mcp_endpoint: &mcp_url,
-            web_base: &aug_base,
-            locale: AppLocale::PtBr,
-            aram_dir: Some(&dir),
-            known_latest: Some("16.25"),
+            champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &aug_base,
+            locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
             html_fallback_enabled: true,
         },
         &dd,
@@ -244,20 +240,13 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     // Verify 40-minute-old RAM entry is still valid within 60-min Mayhem RAM TTL
     let ram_key = aram_augments_cache_key(AppLocale::PtBr, &mcp_url, &aug_base, "twistedfate");
     build_provider_caches().aram_augments.insert_ram_at(
-        ram_key,
-        Instant::now() - Duration::from_secs(40 * 60),
-        "16.25",
-        cached_augs,
+        ram_key, Instant::now() - Duration::from_secs(40 * 60), "16.25", cached_augs,
     );
     let aug_ram_hit = fetch_aram_mayhem_augments_internal(
         &client,
         &AramAugmentsQuery {
-            champion_key: "Twisted Fate",
-            mcp_endpoint: &mcp_url,
-            web_base: &aug_base,
-            locale: AppLocale::PtBr,
-            aram_dir: Some(&dir),
-            known_latest: Some("16.25"),
+            champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &aug_base,
+            locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
             html_fallback_enabled: true,
         },
         &dd,
@@ -270,12 +259,8 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     let aug_refreshed = fetch_aram_mayhem_augments_internal(
         &client,
         &AramAugmentsQuery {
-            champion_key: "Twisted Fate",
-            mcp_endpoint: &mcp_url,
-            web_base: &aug_base,
-            locale: AppLocale::PtBr,
-            aram_dir: Some(&dir),
-            known_latest: Some("16.26"),
+            champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &aug_base,
+            locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.26"),
             html_fallback_enabled: true,
         },
         &dd,
@@ -283,6 +268,72 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     .await
     .unwrap();
     assert_eq!(aug_refreshed[0].id, 3075);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_shared_rest_cache_between_classic_and_mayhem_and_html_isolation() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_aram_shared_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let dd = make_cache_test_dd();
+    let client = reqwest::Client::new();
+    let server = MockServer::start().await;
+    let rest_body = serde_json::json!({
+        "data": [{ "id": 4, "average_stats": { "win_rate": 0.542, "pick_rate": 0.061, "tier": 1, "rank": 1 } }]
+    });
+
+    // 1. Classic fetches REST once -> Mayhem hits shared RAM, then shared disk after RAM trim.
+    Mock::given(method("GET")).and(path("/shared_rest_1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(rest_body.clone()))
+        .expect(1).mount(&server).await;
+    let rest_1 = format!("{}/shared_rest_1", server.uri());
+    let unused_html = format!("{}/unused_html", server.uri());
+    let q_classic = AramTierQuery {
+        mode: AramMode::Aram, aram_rest_url: &rest_1, mayhem_web_url: &unused_html,
+        locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
+        html_fallback_enabled: true,
+    };
+    let q_mayhem = AramTierQuery { mode: AramMode::AramMayhem, ..q_classic };
+
+    let c1 = fetch_aram_tier_list_internal(&client, &q_classic, &dd).await.unwrap();
+    let m1 = fetch_aram_tier_list_internal(&client, &q_mayhem, &dd).await.unwrap();
+    build_provider_caches().aram_tiers.remove_ram(&aram_tier_cache_key(AramMode::Aram, AppLocale::PtBr, &rest_1, &unused_html));
+    let m2 = fetch_aram_tier_list_internal(&client, &q_mayhem, &dd).await.unwrap();
+    assert_eq!((c1[0].id, m1[0].id, m2[0].id), (4, 4, 4));
+    assert!(aram_tier_file_path(&dir, AramMode::Aram, AppLocale::PtBr).exists());
+    assert!(!aram_tier_file_path(&dir, AramMode::AramMayhem, AppLocale::PtBr).exists());
+
+    // 2. 60h-old shared disk file hits for Mayhem (72h TTL) without polluting Classic (48h TTL).
+    let age_60h = crate::storage::now_unix_secs().saturating_sub(60 * 3600);
+    let shared_path = aram_tier_file_path(&dir, AramMode::Aram, AppLocale::PtBr);
+    crate::storage::write_lz4_envelope_at(&shared_path, "16.25", &sample_rank(), age_60h).unwrap();
+    Mock::given(method("GET")).and(path("/shared_rest_60h"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(rest_body))
+        .expect(1).mount(&server).await;
+    let rest_60h = format!("{}/shared_rest_60h", server.uri());
+    let q_60h_mayhem = AramTierQuery { aram_rest_url: &rest_60h, ..q_mayhem };
+    let q_60h_classic = AramTierQuery { mode: AramMode::Aram, ..q_60h_mayhem };
+    assert_eq!(fetch_aram_tier_list_internal(&client, &q_60h_mayhem, &dd).await.unwrap()[0].id, 4);
+    assert_eq!(fetch_aram_tier_list_internal(&client, &q_60h_classic, &dd).await.unwrap()[0].id, 4);
+
+    // 3. Mayhem HTML fallback does NOT pollute Classic's shared REST cache.
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let html_tier = format!(
+        r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
+        serde_json::to_string(r#"1a:["$","$L32",null,{"champions":[{"key":"twisted_fate","name":"Twisted Fate","id":4,"tier":1,"rank":1}]}]"#).unwrap()
+    );
+    Mock::given(method("GET")).and(path("/shared_rest_down")).respond_with(ResponseTemplate::new(503)).expect(1).mount(&server).await;
+    Mock::given(method("GET")).and(path("/shared_html_fb")).respond_with(ResponseTemplate::new(200).set_body_string(html_tier)).expect(1).mount(&server).await;
+    let (rest_down, html_fb) = (format!("{}/shared_rest_down", server.uri()), format!("{}/shared_html_fb", server.uri()));
+    let q_fb_mayhem = AramTierQuery { aram_rest_url: &rest_down, mayhem_web_url: &html_fb, ..q_mayhem };
+    let q_fb_classic = AramTierQuery { mode: AramMode::Aram, ..q_fb_mayhem };
+    let fb = fetch_aram_tier_list_internal(&client, &q_fb_mayhem, &dd).await.unwrap();
+    assert_eq!((fb[0].id, fb[0].win_rate), (4, None));
+    assert!(fetch_aram_tier_list_internal(&client, &q_fb_classic, &dd).await.is_err());
 
     let _ = std::fs::remove_dir_all(&dir);
 }

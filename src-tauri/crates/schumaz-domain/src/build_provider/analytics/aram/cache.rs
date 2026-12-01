@@ -15,6 +15,10 @@ pub const ARAM_CACHE_TTL: Duration = Duration::from_secs(900);
 /// Extended RAM TTL (60 min) for ARAM Mayhem tier list and augments (still invalidated on patch change).
 pub const ARAM_MAYHEM_CACHE_TTL: Duration = Duration::from_secs(60 * 60);
 
+pub(crate) fn aram_rest_cache_key(locale: AppLocale, aram_rest_url: &str) -> String {
+    format!("aram_rest:{}:{}", locale.as_str(), aram_rest_url)
+}
+
 pub(crate) fn aram_tier_cache_key(
     mode: AramMode,
     locale: AppLocale,
@@ -22,7 +26,7 @@ pub(crate) fn aram_tier_cache_key(
     mayhem_web_url: &str,
 ) -> String {
     match mode {
-        AramMode::Aram => format!("aram:{}:{}", locale.as_str(), aram_rest_url),
+        AramMode::Aram => aram_rest_cache_key(locale, aram_rest_url),
         AramMode::AramMayhem => format!(
             "mayhem:{}:{}:{}",
             locale.as_str(),
@@ -30,6 +34,22 @@ pub(crate) fn aram_tier_cache_key(
             mayhem_web_url
         ),
     }
+}
+
+pub(crate) fn insert_ram_from_fresh_disk(
+    cache_key: String,
+    patch: String,
+    payload: Vec<AramChampionRank>,
+    created_at_unix: u64,
+    disk_ttl_secs: u64,
+    now_unix: u64,
+) {
+    let remaining_secs =
+        crate::storage::envelope_remaining_secs(created_at_unix, disk_ttl_secs, now_unix);
+    let max_ttl = Some(Duration::from_secs(remaining_secs.max(1)));
+    build_provider_caches()
+        .aram_tiers
+        .insert_ram_with_ttl(cache_key, patch, payload, max_ttl);
 }
 
 pub(crate) fn aram_augments_cache_key(
@@ -210,27 +230,67 @@ pub(crate) fn prewarm_aram_tier_lists_from_dir_at(
 ) -> usize {
     let mut warmed = 0;
     let cache = &build_provider_caches().aram_tiers;
+    let rest_key = aram_rest_cache_key(locale, OPGG_ARAM_REST_URL);
+    let mayhem_key = aram_tier_cache_key(
+        AramMode::AramMayhem,
+        locale,
+        OPGG_ARAM_REST_URL,
+        OPGG_ARAM_MAYHEM_WEB_URL,
+    );
+    let classic_ttl = aram_disk_ttl_secs(AramMode::Aram);
+    let mayhem_ttl = aram_disk_ttl_secs(AramMode::AramMayhem);
+    let mut mayhem_warmed = false;
 
-    for mode in [AramMode::Aram, AramMode::AramMayhem] {
-        let url_key =
-            aram_tier_cache_key(mode, locale, OPGG_ARAM_REST_URL, OPGG_ARAM_MAYHEM_WEB_URL);
-        let path = aram_tier_file_path(dir, mode, locale);
-        let Some(mut env) = cache.read_disk(&path) else {
-            continue;
-        };
-        if !crate::storage::is_envelope_fresh(
-            env.created_at_unix,
-            aram_disk_ttl_secs(mode),
-            now_unix,
-        ) {
-            continue;
+    let rest_path = aram_tier_file_path(dir, AramMode::Aram, locale);
+    if let Some(mut env) = cache.read_disk(&rest_path)
+        && !env.payload.is_empty()
+        && is_aram_patch_compatible(&env.patch, known_latest)
+    {
+        if crate::storage::is_envelope_fresh(env.created_at_unix, classic_ttl, now_unix) {
+            rehydrate_aram_names(&mut env.payload, ddragon);
+            insert_ram_from_fresh_disk(
+                rest_key,
+                env.patch,
+                env.payload,
+                env.created_at_unix,
+                classic_ttl,
+                now_unix,
+            );
+            warmed += 1;
+            mayhem_warmed = true;
+        } else if crate::storage::is_envelope_fresh(env.created_at_unix, mayhem_ttl, now_unix) {
+            rehydrate_aram_names(&mut env.payload, ddragon);
+            insert_ram_from_fresh_disk(
+                mayhem_key.clone(),
+                env.patch,
+                env.payload,
+                env.created_at_unix,
+                mayhem_ttl,
+                now_unix,
+            );
+            warmed += 1;
+            mayhem_warmed = true;
         }
-        if !is_aram_patch_compatible(&env.patch, known_latest) {
-            continue;
+    }
+
+    if !mayhem_warmed {
+        let mayhem_path = aram_tier_file_path(dir, AramMode::AramMayhem, locale);
+        if let Some(mut env) = cache.read_disk(&mayhem_path)
+            && !env.payload.is_empty()
+            && crate::storage::is_envelope_fresh(env.created_at_unix, mayhem_ttl, now_unix)
+            && is_aram_patch_compatible(&env.patch, known_latest)
+        {
+            rehydrate_aram_names(&mut env.payload, ddragon);
+            insert_ram_from_fresh_disk(
+                mayhem_key,
+                env.patch,
+                env.payload,
+                env.created_at_unix,
+                mayhem_ttl,
+                now_unix,
+            );
+            warmed += 1;
         }
-        rehydrate_aram_names(&mut env.payload, ddragon);
-        cache.insert_ram(url_key, env.patch, env.payload);
-        warmed += 1;
     }
 
     warmed
