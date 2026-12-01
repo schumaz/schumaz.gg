@@ -107,16 +107,23 @@
 }
 
 .lane-matchups-popover-panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 90;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 950;
   width: 540px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background-color: #161722;
   border: 1px solid var(--accent-border);
   border-radius: 14px;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(124, 58, 237, 0.14);
+  opacity: 0;
+}
+
+.lane-matchups-popover-panel.is-positioned {
+  opacity: 1;
   animation: skillPopoverEnter 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -331,10 +338,6 @@
 @media (max-width: 900px) {
   .champ-filters-actions {
     margin-left: 0;
-  }
-  .lane-matchups-popover-panel {
-    right: auto;
-    left: 0;
   }
 }
 

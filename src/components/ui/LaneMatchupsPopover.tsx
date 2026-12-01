@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { LaneMatchupsSummary } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { LaneMatchupsCard } from "./LaneMatchupsCard";
+import { useAnchoredPopover } from "./useAnchoredPopover";
 
 interface LaneMatchupsPopoverProps {
   matchups?: LaneMatchupsSummary | null;
@@ -12,9 +13,11 @@ interface LaneMatchupsPopoverProps {
   resetKey?: string | number;
 }
 
+const LANE_MATCHUPS_POPOVER_WIDTH = 540;
+
 /**
  * Compact header trigger displaying up to 3 top lane counter avatars that opens the
- * Hard vs Favorable lane matchups panel on demand in an anchored Dark Amethyst popover.
+ * Hard vs Favorable lane matchups panel on demand in a viewport-clamped Dark Amethyst portal popover.
  */
 export function LaneMatchupsPopover({
   matchups,
@@ -24,37 +27,21 @@ export function LaneMatchupsPopover({
   resetKey,
 }: LaneMatchupsPopoverProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const popoverId = useId();
-
-  useEffect(() => {
-    setOpen(false);
-  }, [resetKey]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  const {
+    open,
+    isPositioned,
+    popoverId,
+    wrapRef,
+    triggerRef,
+    panelRef,
+    portalStyle,
+    closePopover,
+    togglePopover,
+  } = useAnchoredPopover({
+    preferredWidth: LANE_MATCHUPS_POPOVER_WIDTH,
+    fallbackHeight: 340,
+    resetKey,
+  });
 
   if (!matchups) {
     return null;
@@ -84,7 +71,7 @@ export function LaneMatchupsPopover({
         aria-haspopup="dialog"
         aria-controls={open ? popoverId : undefined}
         title={t("matchups.togglePopoverTitle")}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={togglePopover}
       >
         <span className="lane-matchups-trigger-label">{t("matchups.triggerLabel")}</span>
 
@@ -139,30 +126,35 @@ export function LaneMatchupsPopover({
         </svg>
       </button>
 
-      {open && (
-        <div
-          id={popoverId}
-          role="dialog"
-          aria-label={t("matchups.title")}
-          className="lane-matchups-popover-panel"
-          data-testid="lane-matchups-popover"
-        >
-          <LaneMatchupsCard
-            matchups={matchups}
-            championName={championName}
-            laneLabel={laneLabel}
-            onSelectChampion={
-              onSelectChampion
-                ? (championId) => {
-                    setOpen(false);
-                    onSelectChampion(championId);
-                  }
-                : undefined
-            }
-            onClose={() => setOpen(false)}
-          />
-        </div>
-      )}
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={panelRef}
+            id={popoverId}
+            role="dialog"
+            aria-label={t("matchups.title")}
+            className={`lane-matchups-popover-panel${isPositioned ? " is-positioned" : ""}`}
+            data-testid="lane-matchups-popover"
+            style={portalStyle}
+          >
+            <LaneMatchupsCard
+              matchups={matchups}
+              championName={championName}
+              laneLabel={laneLabel}
+              onSelectChampion={
+                onSelectChampion
+                  ? (championId) => {
+                      closePopover();
+                      onSelectChampion(championId);
+                    }
+                  : undefined
+              }
+              onClose={closePopover}
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -70,7 +70,7 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     expect(within(detail).queryByTestId("filter-position")).not.toBeInTheDocument();
 
     fireEvent.click(within(detail).getByTestId("skill-order-trigger"));
-    expect(within(detail).getByTestId("skill-order-card")).toBeInTheDocument();
+    expect(screen.getByTestId("skill-order-card")).toBeInTheDocument();
 
     expect(within(detail).getByText("Runas Recomendadas")).toBeInTheDocument();
     expect(within(detail).getByText("Eletrocutar")).toBeInTheDocument();

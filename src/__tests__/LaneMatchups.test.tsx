@@ -116,6 +116,53 @@ describe("LaneMatchups UI & FiltersHeader visibility", () => {
     expect(screen.queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
   });
 
+  it("renders LaneMatchupsPopover via Portal and clamps 540px panel within 840x600 viewport", () => {
+    const originalInnerWidth = window.innerWidth;
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", { value: 840, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+
+    try {
+      const { container } = render(
+        <LaneMatchupsPopover
+          matchups={sampleMatchups}
+          championName="Ahri"
+          laneLabel="Meio"
+          resetKey="103-mid"
+        />
+      );
+      const trigger = screen.getByTestId("lane-matchups-trigger");
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+        top: 100,
+        left: 360,
+        right: 510,
+        bottom: 130,
+        width: 150,
+        height: 30,
+        x: 360,
+        y: 100,
+        toJSON: () => ({}),
+      });
+
+      fireEvent.click(trigger);
+
+      const panel = screen.getByTestId("lane-matchups-popover");
+      expect(container.contains(panel)).toBe(false);
+      expect(document.body.contains(panel)).toBe(true);
+      expect(panel).toHaveClass("is-positioned");
+      // 840 - 540 - 16 = 284 (clamped so 284 + 540 = 824 <= 840 - 16)
+      expect(panel.style.left).toBe("284px");
+      expect(panel.style.top).toBe("138px");
+
+      fireEvent.mouseDown(panel);
+      expect(screen.getByTestId("lane-matchups-popover")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: originalInnerWidth, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: originalInnerHeight, configurable: true });
+      vi.restoreAllMocks();
+    }
+  });
+
   it("shows matchups trigger in FiltersHeader for Summoner's Rift and hides it in ARAM, ARAM Mayhem, and Arena", () => {
     const srChampSelect: ChampSelectedPayload = {
       champion_id: 103,

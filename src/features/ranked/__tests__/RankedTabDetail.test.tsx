@@ -45,19 +45,19 @@ describe("RankedTab Detail & Loading States", () => {
     expect(within(view).getByTestId("runes-tree")).toBeInTheDocument();
     expect(within(view).getByTestId("spells-card")).toBeInTheDocument();
     expect(within(view).getByTestId("lane-matchups-trigger")).toBeInTheDocument();
-    expect(within(view).queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
     fireEvent.click(within(view).getByTestId("lane-matchups-trigger"));
-    expect(within(view).getByTestId("lane-matchups-card")).toBeInTheDocument();
-    expect(within(view).getByTestId("lane-matchup-row-245").tagName).toBe("BUTTON");
-    fireEvent.click(within(view).getByTestId("lane-matchup-row-245"));
+    expect(screen.getByTestId("lane-matchups-card")).toBeInTheDocument();
+    expect(screen.getByTestId("lane-matchup-row-245").tagName).toBe("BUTTON");
+    fireEvent.click(screen.getByTestId("lane-matchup-row-245"));
     expect(onSelectMatchupChampion).toHaveBeenCalledWith(245);
-    expect(within(view).queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
 
     expect(within(view).getByTestId("skill-order-trigger")).toBeInTheDocument();
     expect(within(view).getByTestId("skill-priority-chain")).toHaveTextContent(/Q.*>.*W.*>.*E/);
-    expect(within(view).queryByTestId("skill-order-popover")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("skill-order-popover")).not.toBeInTheDocument();
     fireEvent.click(within(view).getByTestId("skill-order-trigger"));
-    expect(within(view).getByTestId("skill-order-card")).toBeInTheDocument();
+    expect(screen.getByTestId("skill-order-card")).toBeInTheDocument();
     expect(within(view).getByTestId("item-blocks")).toBeInTheDocument();
 
     expect(within(view).getByTestId("spell-pair-selector")).toHaveAttribute(

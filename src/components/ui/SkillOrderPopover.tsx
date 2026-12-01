@@ -1,8 +1,10 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment } from "react";
+import { createPortal } from "react-dom";
 import { ChampionAbilityMetadata, SkillOrderRecommendation } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { SkillOrderCard } from "./SkillOrderCard";
+import { useAnchoredPopover } from "./useAnchoredPopover";
 
 interface SkillOrderPopoverProps {
   skillOrder?: SkillOrderRecommendation | null;
@@ -10,9 +12,11 @@ interface SkillOrderPopoverProps {
   resetKey?: string | number;
 }
 
+const SKILL_ORDER_POPOVER_WIDTH = 620;
+
 /**
  * Compact header trigger displaying skill maxing priority (`Q > W > E`) that opens
- * the full 1–18 leveling grid on demand in an anchored Dark Amethyst popover.
+ * the full 1–18 leveling grid on demand in a viewport-clamped Dark Amethyst portal popover.
  */
 export function SkillOrderPopover({
   skillOrder,
@@ -20,37 +24,21 @@ export function SkillOrderPopover({
   resetKey,
 }: SkillOrderPopoverProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const popoverId = useId();
-
-  useEffect(() => {
-    setOpen(false);
-  }, [resetKey]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  const {
+    open,
+    isPositioned,
+    popoverId,
+    wrapRef,
+    triggerRef,
+    panelRef,
+    portalStyle,
+    closePopover,
+    togglePopover,
+  } = useAnchoredPopover({
+    preferredWidth: SKILL_ORDER_POPOVER_WIDTH,
+    fallbackHeight: 280,
+    resetKey,
+  });
 
   if (!skillOrder) {
     return null;
@@ -90,7 +78,7 @@ export function SkillOrderPopover({
         aria-haspopup="dialog"
         aria-controls={open ? popoverId : undefined}
         title={t("skills.togglePopoverTitle")}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={togglePopover}
       >
         <span className="skill-order-trigger-label">{t("skills.title")}</span>
 
@@ -152,21 +140,26 @@ export function SkillOrderPopover({
         </svg>
       </button>
 
-      {open && (
-        <div
-          id={popoverId}
-          role="dialog"
-          aria-label={t("skills.title")}
-          className="skill-order-popover-panel"
-          data-testid="skill-order-popover"
-        >
-          <SkillOrderCard
-            skillOrder={skillOrder}
-            readOnly={readOnly}
-            onClose={() => setOpen(false)}
-          />
-        </div>
-      )}
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={panelRef}
+            id={popoverId}
+            role="dialog"
+            aria-label={t("skills.title")}
+            className={`skill-order-popover-panel${isPositioned ? " is-positioned" : ""}`}
+            data-testid="skill-order-popover"
+            style={portalStyle}
+          >
+            <SkillOrderCard
+              skillOrder={skillOrder}
+              readOnly={readOnly}
+              onClose={closePopover}
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
