@@ -8,7 +8,7 @@ League Client (LCU: REST + WebSocket)
    ▲                              │
    │ lcu_connector / lcu_injector │ ws_listener
    ▼                              ▼
-Backend Rust (src-tauri/src) ◄──► OP.GG & DataDragon (build_provider)
+Backend Rust (casca Tauri `src-tauri/src` + `schumaz-domain` + `schumaz-models`) ◄──► OP.GG & DataDragon (`build_provider`)
    │
    │ Tauri IPC tipado (tauri-specta → src/types/bindings.ts)
    ▼
@@ -51,44 +51,91 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 - **Isolamento IPC no Frontend:** toda chamada a `invoke`, `listen`, `convertFileSrc` e consumo de `src/types/bindings.ts`, `@tauri-apps/api` ou `@tauri-apps/plugin-*` fica encapsulada em `src/services/ipc/`. Componentes `.tsx` nunca importam pacotes `@tauri-apps/*` diretamente.
 - **Separação UI vs. Domínio:** `src/features/<dominio>/` concentra componentes, hooks, tipos e estilos do domínio; `src/components/ui/` contém apenas componentes visuais puros.
 
-## 3. Estrutura Principal
+## 3. Estrutura Principal (Fonte Única da Verdade)
 
+### Divisão do Cargo Workspace Rust (`src-tauri/`)
+- **`schumaz-models` (`src-tauri/crates/schumaz-models/`):** contratos puros `serde` + `specta::Type` (`aram`, `arena`, `build`, `ddragon`, `diagnostics`, `injector`, `ipc_commands*`, `ipc_events`, `ipc_export`, `lcu`, `matchups`, `profile`, `ranked`, `settings`, `skills`, `updater`, `ws`) e binário `export_bindings` para gerar `src/types/bindings.ts` sem compilar nem linkar Tauri/WebView2.
+- **`schumaz-domain` (`src-tauri/crates/schumaz-domain/`):** serviços puros de domínio, caches RAM/LZ4, parsers OP.GG/LCU, regras de injeção, logging e políticas de atualização (`build_provider`, `draft_session`, `lcu_injector`, `lcu_parsers`, `logging`, `profile_provider`, `storage`, `updater`) — zero dependência de `tauri`, `webview2-com`, `winreg`, `irelia`, `tungstenite` ou `sysinfo`.
+- **`schumazgg` / `schumazgg_lib` (`src-tauri/src/`):** casca fina desktop Tauri v2 contendo bootstrap/tray/WebView2 (`app_bootstrap`), handlers IPC (`commands`), cliente REST LCU (`lcu_connector`), atores WebSocket/polling (`ws_listener`), adaptadores live (`lcu_injector`, `profile_provider`, `updater`), eventos tipados (`models/events.rs`) e testes de integração (`tests/integration/`).
+
+### Organização do Frontend (`src/`)
+- **`src/features/<domínio>/`:** cada domínio co-loca componentes, hooks, helpers, armazenamento/persistência, CSS modulares e testes em `__tests__/`:
+  - **`champ-select/`:** sessão LCU, pré-seleção de lobby (Swiftplay), `IdleState`, hidratação de snapshot e auto-injeção (`useLcuEvents`, `lcuBuildActions`, `lcuEventListeners`, `lcuSnapshotHydration`).
+  - **`profile/`:** Perfil 2.0 (`ProfileHeroCard`, `ProfileLeftColumn`, `ProfileMatchesCard`, `ProfileMasteriesModal`, `ProfileWallpaperBackdrop`, `ProfileRefreshButton`, `MatchRowSummary`, `MatchItemsGrid`, `MatchScoreboardDrawer`, `ScoreboardArenaGrid`, `ScoreboardTeamTable`, `ScoreboardLoadoutCell`, `ScoreboardSharedCells`) + hooks (`usePlayerProfile`, `useMatchHistoryPagination`, `useMatchScoreboard`) e CSS fatiados.
+  - **`ranked/`:** Tier list Solo/Duo e explorador de builds (`RankedTab`, `RankedToolbarCard`, `RankedTierListCard`, `RankedChampionDetail`, `useRanked`, `rankedHelpers`, `rankedStorage`).
+  - **`arena/`:** Arena (`ArenaTab`, `ArenaToolbarCard`, `ArenaTierListCard`, `ArenaChampionDetail`, `useArena`, `arenaHelpers`, `arenaStorage`).
+  - **`aram/`:** seletor de modo (`AramModeChooser`), ARAM Clássico (`AramClassicView`, `AramClassicChampionDetail`, `useAramBuilds`) e ARAM Mayhem (`AramMayhemView`, `AramMayhemAugmentsPanel`, `AramMayhemBuildPanel`, `useAram`).
+  - **`settings/`:** seções (`SettingsGeneralSection`, `SettingsAutomationSection`, `SettingsAppearanceSection`, `SettingsSystemSection` + subseções de Cache, Diagnóstico, Gráficos e Updates), modais (`ClearCacheModal`, `FlashOnboardingModal`, `LanguageOnboardingModal`, `PatchProtectionModal`) e hooks (`usePreferences`, `useProfileAppearance`, `useAutostart`, `useLocalCache`, `useDiagnostics`).
+
+### Árvore de Diretórios
 ```text
-├── docs/                          # Referências curtas (LCU, OP.GG, Tauri v2, UI)
-├── scripts/                       # Automação de release, gatekeeper de linhas e higiene do target Cargo (run-tauri, sweep-cargo-target)
+├── docs/                                # Referências curtas (ler apenas se solicitado explicitamente)
+├── scripts/                             # Automação de build/release, check:lines e higiene do target Cargo
 ├── src/
-│   ├── services/ipc/              # Adaptadores IPC tipados por domínio (bindings.ts, diagnostics, @tauri-apps/api, plugin-updater, plugin-opener)
-│   │   ├── Tooltip, SkillOrderPopover, LaneMatchupsPopover, LobbySlotsBar, RuneTree, SpellsBar, SkillOrderCard, LaneMatchupsCard, ItemBlocks, Docks
-│   ├── hooks/                     # Hooks transversais do shell (useAppBootstrap, useAppUpdater, useWindowMinimized)
-│   ├── features/                  # Domínios isolados (cada qual com componentes, hooks, helpers e CSS locais)
-│   │   ├── champ-select/          # Sessão LCU, pré-seleção de lobby (Swiftplay), IdleState e auto-injeção
-│   │   ├── profile/               # Perfil 2.0 (elos, catálogo de maestrias, histórico paginado e placar 5v5/Arena sob demanda)
-│   │   ├── ranked/                # Tier list Solo/Duo e explorador de builds
-│   │   ├── arena/                 # Arena 3x6 (tier list, augments, sinergias e itens prismáticos)
-│   │   ├── aram/                  # ARAM Clássico (explorador de builds) e ARAM Desordem (Mayhem Augments & Builds)
-│   │   └── settings/              # Configurações (Geral, Automação & Cliente, Aparência & Desempenho, Sistema & Armazenamento + Suporte e Diagnóstico)
-│   ├── i18n/                      # Contexto de tradução e dicionários fatiados (pt/en core, build, settings & tabs)
-│   ├── styles/                    # Tokens, layout shell e estilos compartilhados
+│   ├── assets/                          # Ícones locais e bandeiras SVG (`flags/`, `spells/`, `app-icon.png`)
+│   ├── components/
+│   │   ├── index.ts
+│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, FilterDropdown*, FiltersHeader, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, helpers de UI)
+│   ├── features/                        # Domínios isolados (componentes, hooks, helpers, CSS e `__tests__/`)
+│   │   ├── aram/
+│   │   ├── arena/
+│   │   ├── champ-select/
+│   │   ├── profile/
+│   │   ├── ranked/
+│   │   └── settings/
+│   ├── hooks/                           # Hooks transversais do shell (`useAppBootstrap`, `useAppUpdater`, `useCacheClearInvalidation`, `useSubviewTransition`, `useTabTransition`, `useWindowMinimized`)
+│   ├── i18n/                            # Contexto de tradução e dicionários fatiados (`locales/{pt,en}/{core,build,settings,tabs}.ts`, `types/`)
+│   ├── services/ipc/                    # Adaptadores IPC tipados por domínio (`aram`, `arena`, `assets`, `build`, `diagnostics`, `injector`, `lcu`, `profile`, `ranked`, `settings`, `updater`, `window`)
+│   ├── styles/                          # Tokens e folhas compartilhadas (`tokens-shell`, `cards-controls`, `navigation-dock`, `loading-skeleton`, `page-transitions`, `TierListShared`)
 │   ├── types/
-│   │   ├── bindings.ts            # Gerado automaticamente pelo tauri-specta (uso restrito a src/services/ipc/)
-│   │   └── index.ts               # Tipos locais de UI e reexports de tipos puros
-│   ├── AppTabsViewport.tsx        # Viewport de abas conectando os domínios do shell
-│   └── App.tsx                    # Orquestrador raiz e overlays de inicialização/onboarding
-└── src-tauri/                       # Cargo Workspace raiz (3 crates)
-    ├── capabilities/default.json  # Permissões Tauri v2 aprovadas (inclui opener:default e updater:default)
+│   │   ├── bindings.ts                  # Gerado pelo `export_bindings` (consumo restrito a `src/services/ipc/`)
+│   │   └── index.ts                     # Tipos locais de UI e reexports de tipos puros
+│   ├── utils/                           # Helpers puros transversais (`assets.ts`, `spells.ts`)
+│   ├── __tests__/                       # Testes transversais de UI, hooks, IPC e arquitetura CSS
+│   ├── AppTabsViewport.tsx              # Viewport de abas conectando os domínios do shell
+│   ├── App.tsx                          # Orquestrador raiz e overlays de inicialização/onboarding
+│   └── main.tsx                         # Entrypoint React
+└── src-tauri/                           # Cargo Workspace raiz (3 crates)
+    ├── .cargo/config.toml               # Configuração do linker `rust-lld.exe` para Windows MSVC
+    ├── Cargo.toml                       # Manifesto do workspace (`.`, `crates/schumaz-models`, `crates/schumaz-domain`)
+    ├── tauri.conf.json                  # Configuração da janela, bundle e CSP Tauri v2
+    ├── build.rs                         # Build script Tauri
+    ├── capabilities/default.json        # Permissões Tauri v2 aprovadas (`opener:default`, `updater:default`, etc.)
+    ├── icons/                           # Ícones multiplataforma (desktop, NSIS, Android/iOS)
+    ├── nsis/installer.nsi               # Customizações do instalador Windows NSIS
     ├── crates/
-    │   ├── schumaz-models/        # Contratos serde/specta::Type, DTOs de settings/cache e export_bindings sem Tauri/WebView2
-    │   └── schumaz-domain/        # Domínio puro (build_provider, draft_session, lcu_parsers, lcu_injector, logging, profile_provider, storage, updater::policy/probe) sem Tauri/WebView2/irelia/sysinfo
-    └── src/                       # Casca fina Tauri v2 (padrão Rust 2018+: modulo.rs + modulo/, sem mod.rs)
-        ├── lib.rs                 # Setup Tauri (single-instance, autostart, opener, updater), RunEvent::ExitRequested/Exit, re-exports de domínio e paridade tauri-specta
-        ├── app_bootstrap.rs + app_bootstrap/ # Inicialização, resolve_app_paths, protocolo schumaz-asset://, tray.rs, window_factory.rs, prewarm.rs e window_events.rs
-        ├── commands.rs + commands/        # Handlers IPC finos (#[tauri::command] + #[specta::specta], incluindo diagnostics.rs)
-        ├── models.rs + models/            # Re-export de schumaz-models + wrappers Events IPC (tauri_specta::Event)
-        ├── updater.rs                     # Adaptador Tauri/winreg para detecção Portable (feature + HKCU/path) e contexto do probe HTTP
-        ├── lcu_connector.rs + lcu_connector/ # Cliente REST LCU (irelia/sysinfo), endpoints de rede, motor de missões e monitor
-        ├── profile_provider.rs            # Adaptador ProfileLcuClient para LcuConnection e chamadas live de perfil/placar
-        ├── ws_listener.rs + ws_listener/  # WebSocket (tungstenite), lobby runtime (lobby*.rs), fallback polling, gameflow runtime e reconciliação
-        └── lcu_injector.rs + lcu_injector/ # Adaptadores SafetyInjectionSink/LobbyInjectionSink/ItemSetsStore (LcuConnection) e serviço assíncrono de injeção
+    │   ├── schumaz-models/              # Crate de contratos IPC/domínio + bin `export_bindings`
+    │   │   ├── Cargo.toml
+    │   │   └── src/
+    │   │       ├── bin/export_bindings.rs
+    │   │       ├── lib.rs               # Reexports e helpers de exportação
+    │   │       └── {aram,arena,build,ddragon,diagnostics,injector,ipc_commands,ipc_commands_system,ipc_events,ipc_export,lcu,matchups,profile,ranked,settings,skills,updater,ws}.rs
+    │   └── schumaz-domain/              # Crate de domínio puro (sem Tauri/WebView2/irelia/sysinfo)
+    │       ├── Cargo.toml
+    │       └── src/
+    │           ├── lib.rs
+    │           ├── build_provider.rs + build_provider/   # `analytics/{aram,arena,mcp_dsl,ranked}`, `ddragon/`, `fallback/`, `items/`, `runes/`, `skills/`, `spells/`, `cache.rs`, `models.rs`, `patch.rs`, `query.rs`, `service*.rs`
+    │           ├── draft_session.rs + draft_session/     # `coordinator.rs`, `extract.rs`, `gameflow_rules.rs`, `lobby.rs`, `reconcile_state.rs`, `ws_protocol.rs`
+    │           ├── lcu_injector.rs + lcu_injector/       # `injection*.rs`, `item_sets.rs`, `lobby_*.rs`, `payloads.rs`, `preferences.rs`, `selections.rs`, `spell_rules.rs`
+    │           ├── lcu_parsers.rs + lcu_parsers/         # `discovery_*.rs`, `endpoints.rs`, `missions_*.rs`, `summoner.rs`
+    │           ├── logging.rs + logging/                 # `diagnostics.rs`, `metrics.rs`, `sanitizer.rs`, `writer.rs`
+    │           ├── profile_provider.rs + profile_provider/ # `cache.rs`, `masteries_parser.rs`, `matches_parser.rs`, `match_metadata.rs`, `queue_mapper.rs`, `ranked_parser.rs`, `scoreboard_parser/`, `service.rs`, `skins.rs`
+    │           ├── storage.rs + storage/                 # `assets/`, `gc/`, `settings/`, `graphics.rs`, `lz4_cache.rs`, `paths.rs`, `singleflight.rs`, `tiered_cache.rs`, `window_bounds.rs`
+    │           └── updater.rs + updater/                 # `policy.rs`, `portable.rs`, `release_probe.rs`
+    ├── src/                             # Casca fina Tauri v2 (`schumazgg` / `schumazgg_lib`, sem `mod.rs`)
+    │   ├── main.rs                      # Entrypoint binário Windows
+    │   ├── lib.rs                       # Setup Tauri (plugins, tray, lifecycle) e paridade `tauri-specta`
+    │   ├── app_bootstrap.rs + app_bootstrap/   # `prewarm.rs`, `tray.rs`, `webview_power.rs`, `win32_sizemove/`, `window_events.rs`, `window_factory.rs`
+    │   ├── commands.rs + commands/             # Handlers IPC finos (`aram`, `arena`, `build`, `diagnostics`, `injector`, `lcu`, `ranked`, `system`)
+    │   ├── lcu_connector.rs + lcu_connector/   # `client.rs`, `discovery.rs`, `endpoints/`, `missions_runner.rs`, `monitor.rs`, `riotgames.pem`
+    │   ├── lcu_injector.rs + lcu_injector/     # `live_injection.rs`, `live_lobby.rs`, `service.rs`
+    │   ├── models.rs + models/events.rs        # Reexport de `schumaz-models` + wrappers `tauri_specta::Event`
+    │   ├── profile_provider.rs                 # Adaptador `ProfileLcuClient` sobre `LcuConnection`
+    │   ├── updater.rs                          # Adaptador Tauri/winreg (Portable + probe HTTP)
+    │   └── ws_listener.rs + ws_listener/       # `actor.rs`, `filter_reinject.rs`, `gameflow.rs`, `lobby_actions.rs`, `lobby_handler.rs`, `polling.rs`, `reconcile.rs`, `session_handler.rs`, `subscription.rs`, `ws_client.rs`
+    └── tests/
+        ├── fixtures/{arena,ranked}/            # Payloads reais sanitizados para regressão
+        └── integration/                        # Testes de integração com `wiremock` (`main`, `analytics`, `arena_real_payloads`, `ddragon`, `ranked_matchups_real_payloads`, `updater_probe`)
 ```
 
 ## 4. Onde Cada Integração Reside

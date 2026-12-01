@@ -2,10 +2,11 @@
 
 Windows 10/11 desktop companion app for League of Legends built with **Tauri v2**, **Rust (edition 2024)** in `src-tauri/` (`tauri-specta`, `irelia`, `tokio`, `reqwest`, `lz4_flex`, `rmp-serde`), and **React 19 + TypeScript 6 (`strict: true`) + Vite 8 + Vitest 5** in `src/`.
 
-## 1. Context Map (Read On Demand)
-- **Architecture:** Read [ARCHITECTURE.md](ARCHITECTURE.md) before proposing structural changes, new modules, or cross-layer refactors.
+## 1. Context Map & Execution Rules
+- **Single Source of Truth for Structure:** [ARCHITECTURE.md](ARCHITECTURE.md) is the sole source of truth for the repository directory tree, Rust crates division, and frontend feature layout. Read it before proposing structural changes, new modules, or cross-layer refactors.
+- **Targeted Navigation Only:** Always open directly the file paths specified in the task or follow only direct imports; NEVER perform a recursive scan across the entire repository.
+- **Ignore `docs/` by Default:** Ignore `docs/` unless explicitly requested in the prompt (`docs/lcu-api.md`, `docs/opgg-api.md`, `docs/tauri-v2-capabilities.md`, `docs/ui-guidelines.md`).
 - **Generated IPC Contracts:** `src/types/bindings.ts` is auto-generated from `crates/schumaz-models` (`specta` + `specta-typescript` without linking Tauri/WebView2). Never edit it manually; consume it exclusively from `src/services/ipc/`. Regenerate with `cargo run --bin export_bindings` inside `src-tauri/`.
-- **Short References:** `docs/lcu-api.md`, `docs/opgg-api.md`, `docs/tauri-v2-capabilities.md`, `docs/ui-guidelines.md`.
 - **Changelog:** Update [CHANGELOG.md](CHANGELOG.md) for notable user-facing features, bugfixes, and releases.
 - **Local Backlog:** `todo.md` is gitignored; if present in the local workspace, consult and update it when starting or completing roadmap tasks.
 
@@ -29,15 +30,13 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
   - Use `CARGO_BUILD_WARNINGS="deny"` instead of `-- -D warnings` or toggling `RUSTFLAGS`, keeping `tauri dev`, `cargo check`, `cargo clippy`, and `cargo test` on a unified incremental cache.
   - Maintain surgical incremental-orphan pruning via `scripts/sweep-cargo-target.mjs` (keeps the 3 newest session directories per crate in `incremental/` and NEVER deletes active `deps/`; never reintroduce `cargo-sweep --maxsize`).
   - Keep IDE checks isolated in `.vscode/settings.json` (`"rust-analyzer.cargo.targetDir": true`) to avoid file-lock contention and cache invalidation.
-- **Rust Workspace & Layers (`src-tauri/`):**
-  - **`crates/schumaz-models` (`schumaz_models` + `export_bindings` bin):** pure `serde` + `specta::Type` domain/IPC contracts, settings/cache DTOs, and zero-Tauri TypeScript bindings exporter (`ipc_commands*`, `ipc_events`, `ipc_export`).
-  - **`crates/schumaz-domain` (`schumaz_domain`):** pure domain services, caches, parsers, LCU injection logic, and updater policies (`build_provider`, `draft_session`, `lcu_injector`, `lcu_parsers`, `logging`, `profile_provider`, `storage`, `updater`) — zero `tauri`, `webview2-com`, `winreg`, `irelia`, `tungstenite`, or `sysinfo` dependencies.
-  - **`src-tauri` (`schumazgg` / `schumazgg_lib` shell):** thin Tauri v2 desktop wrapper keeping **IPC Interface (`commands/`)**, **Lifecycle (`app_bootstrap/`)**, `ws_listener/` runtime actors/handlers, `lcu_connector/` (`irelia`/`sysinfo`), trait adapters for `LcuConnection`/`AppHandle` (`lcu_injector`, `profile_provider`, `updater`), `models/events.rs` (`tauri_specta::Event`), and `tests/integration/`.
-- **Frontend Layers (`src/`):**
-  - **IPC Layer (`src/services/ipc/`):** isolate all Tauri communication (`invoke`, `listen`, `convertFileSrc`, `@tauri-apps/api`, `@tauri-apps/plugin-*` including `plugin-updater` and `plugin-opener`, and `commands`/`events` from `bindings.ts`) in domain-typed adapters. No `.tsx` component, feature hook, or utility may import `@tauri-apps/*` or `bindings.ts` directly.
-  - **Domain Features (`src/features/<domain>/`):** co-locate components, hooks, helpers, styles, and tests per domain (`champ-select`, `profile`, `ranked`, `arena`, `aram`, `settings`).
-  - **Pure UI (`src/components/ui/`):** reusable visual-only components with zero IPC or domain-logic dependencies.
-- **Desktop UI (`docs/ui-guidelines.md`):** Read before editing layout or CSS. Visual refactors must not alter hooks, state, or IPC behavior.
+- **Layer Boundaries (see [ARCHITECTURE.md](ARCHITECTURE.md) for exact folder, crate, and feature layout):**
+  - **`schumaz-models` (`src-tauri/crates/schumaz-models`):** pure `serde` + `specta::Type` contracts and `export_bindings` binary — zero Tauri/WebView2 dependencies.
+  - **`schumaz-domain` (`src-tauri/crates/schumaz-domain`):** pure domain logic, caches, parsers, LCU injection rules, and update policies — zero `tauri`, `webview2-com`, `winreg`, `irelia`, `tungstenite`, or `sysinfo` dependencies.
+  - **`schumazgg` (`src-tauri/src`):** thin Tauri v2 shell for IPC commands, lifecycle/tray/WebView2, LCU REST/WS runtime, trait adapters, and `tests/integration/`.
+  - **Frontend IPC (`src/services/ipc/`):** isolate all Tauri communication (`invoke`, `listen`, `convertFileSrc`, `@tauri-apps/api`, `@tauri-apps/plugin-*`, and `bindings.ts`) in domain-typed adapters. No `.tsx` component, feature hook, or utility may import `@tauri-apps/*` or `bindings.ts` directly.
+  - **Domain Features (`src/features/<domain>/`) vs. Pure UI (`src/components/ui/`):** co-locate domain components, hooks, helpers, CSS, and tests inside their feature; keep `src/components/ui/` visual-only with zero IPC or domain-logic dependencies.
+- **Desktop UI:** Preserve existing visual tokens and CSS conventions; visual refactors must not alter hooks, state, or IPC behavior (consult `docs/ui-guidelines.md` only if explicitly requested).
 
 ## 4. Commands & Validation (Compressed Output)
 ### Development & Build (repo root)
