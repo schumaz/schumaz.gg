@@ -4,6 +4,7 @@ import { aramIpc } from "../../services/ipc";
 import { translate } from "../../i18n";
 import { computeOrderedSpells } from "../../utils/spells";
 import { AramClassicBuildFilters, AramMayhemPanel, DEFAULT_ARAM_CLASSIC_FILTERS } from "./aramHelpers";
+import { buildAramChampionCacheKey } from "./aramStorage";
 
 interface UseAramBuildsParams {
   isActive: boolean;
@@ -77,8 +78,13 @@ export function useAramBuilds({
       if (!normalizedKey) return;
 
       setMayhemBuildError(null);
-      if (!force && mayhemBuildCacheRef.current[normalizedKey]) {
+      const cacheKey = buildAramChampionCacheKey(normalizedKey, locale);
+      const cached = !force ? mayhemBuildCacheRef.current[cacheKey] : undefined;
+      if (cached) {
         mayhemBuildSeqRef.current += 1;
+        setMayhemBuildsByChampion((prev) =>
+          prev[normalizedKey] === cached ? prev : { ...prev, [normalizedKey]: cached }
+        );
         setMayhemBuildLoading(false);
         return;
       }
@@ -87,8 +93,8 @@ export function useAramBuilds({
       setMayhemBuildLoading(true);
       try {
         const build = await aramIpc.getAramChampionBuild(champion.id, "aram_mayhem", null, "global", null);
-        mayhemBuildCacheRef.current[normalizedKey] = build;
         if (mayhemBuildSeqRef.current === seq) {
+          mayhemBuildCacheRef.current[cacheKey] = build;
           setMayhemBuildsByChampion((prev) => ({ ...prev, [normalizedKey]: build }));
         }
       } catch (err: unknown) {
@@ -119,13 +125,16 @@ export function useAramBuilds({
   useEffect(() => {
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
-    mayhemBuildCacheRef.current = {};
+    classicBuildSeqRef.current += 1;
+    mayhemBuildSeqRef.current += 1;
     setMayhemBuildsByChampion({});
+    setMayhemBuildError(null);
+    setMayhemBuildLoading(false);
     if (selectedClassicChampionRef.current) {
       void fetchClassicBuild(selectedClassicChampionRef.current, classicFiltersRef.current);
     }
     if (mayhemPanelRef.current === "build" && selectedMayhemChampionRef.current) {
-      void fetchMayhemBuild(selectedMayhemChampionRef.current, true);
+      void fetchMayhemBuild(selectedMayhemChampionRef.current, false);
     }
   }, [locale, fetchClassicBuild, fetchMayhemBuild]);
 

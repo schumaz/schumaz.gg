@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppLocale, ChampionBuild, FlashKeyPreference, RankedChampionEntry, RankedLane, RankedTierListResponse,
-} from "../../types";
+import { AppLocale, ChampionBuild, FlashKeyPreference, RankedChampionEntry, RankedLane, RankedTierListResponse } from "../../types";
 import { rankedIpc } from "../../services/ipc";
 import { translate } from "../../i18n";
 import {
@@ -59,8 +57,9 @@ export function useRanked(
 
   const fetchTierList = useCallback(
     async (targetFilters: RankedFilters, force = false) => {
-      const cacheKey = buildRankedCacheKey(targetFilters, patch48hProtection);
+      const cacheKey = buildRankedCacheKey(targetFilters, patch48hProtection, locale);
       if (!force && tierCacheRef.current[cacheKey]) {
+        tierSeqRef.current += 1;
         loadedCacheKeyRef.current = cacheKey;
         setTierData(tierCacheRef.current[cacheKey]);
         setTierError(null);
@@ -69,17 +68,20 @@ export function useRanked(
       }
 
       const seq = ++tierSeqRef.current;
+      loadedCacheKeyRef.current = cacheKey;
       setTierLoading(true);
       setTierError(null);
       try {
         const res = await rankedIpc.getRankedTierList(targetFilters.region, targetFilters.tier, targetFilters.patch);
-        tierCacheRef.current[cacheKey] = res;
         if (tierSeqRef.current === seq) {
-          loadedCacheKeyRef.current = cacheKey;
+          tierCacheRef.current[cacheKey] = res;
           setTierData(res);
         }
       } catch (err: unknown) {
-        if (tierSeqRef.current === seq) setTierError(typeof err === "string" ? err : translate(locale, "ranked.fetchTierListError"));
+        if (tierSeqRef.current === seq) {
+          loadedCacheKeyRef.current = null;
+          setTierError(typeof err === "string" ? err : translate(locale, "ranked.fetchTierListError"));
+        }
       } finally {
         if (tierSeqRef.current === seq) setTierLoading(false);
       }
@@ -115,19 +117,20 @@ export function useRanked(
   useEffect(() => {
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
+    setTierError(null);
     const { selectedChampion: sc, filters: f } = latestStateRef.current;
     if (sc) fetchChampionBuild(sc, autoLaneRef.current ? null : sc.lane, f);
   }, [locale, fetchChampionBuild]);
 
   useEffect(() => {
     if (!isActive) return;
-    const key = buildRankedCacheKey(filters, patch48hProtection);
+    const key = buildRankedCacheKey(filters, patch48hProtection, locale);
     if (loadedCacheKeyRef.current !== key && !tierError) fetchTierList(filters);
     if (staleBuildRef.current && selectedChampion) {
       staleBuildRef.current = false;
       fetchChampionBuild(selectedChampion, autoLaneRef.current ? null : selectedChampion.lane, filters);
     }
-  }, [isActive, filters, patch48hProtection, tierError, selectedChampion, fetchTierList, fetchChampionBuild]);
+  }, [isActive, filters, patch48hProtection, locale, tierError, selectedChampion, fetchTierList, fetchChampionBuild]);
 
   const handleTierListFilterChange = useCallback(
     (filterType: "position" | "tier" | "region" | "patch", value: string) => {

@@ -1,4 +1,5 @@
 import {
+  AppLocale,
   ChampionBuild,
   NavigationStatePatch,
   RankedChampionEntry,
@@ -100,8 +101,12 @@ export function extractIniRankedFilters(
   };
 }
 
-export function buildRankedCacheKey(f: RankedFilters, protection: boolean): string {
-  return `${f.region}:${f.tier}:${f.patch ?? ""}:${protection ? "1" : "0"}`;
+export function buildRankedCacheKey(
+  f: RankedFilters,
+  protection: boolean,
+  locale: AppLocale
+): string {
+  return `${f.region}:${f.tier}:${f.patch ?? ""}:${protection ? "1" : "0"}:${locale}`;
 }
 
 export function applyTierListFilterChange(

@@ -5,6 +5,7 @@ import { AramTab, LEAGUE_ARAM_ICON_URL } from "../AramTab";
 import { NavigationDock } from "../../../components/ui/NavigationDock";
 import { useAram } from "../useAram";
 import { aramIpc } from "../../../services/ipc";
+import type { AppLocale, AramAugmentEntry, AramChampionRank } from "../../../types";
 import {
   mockAhriAugments,
   mockAramChampions,
@@ -76,6 +77,92 @@ describe("useAram persistence and click behavior", () => {
       expect(augSpy).toHaveBeenCalledWith("ahri");
     });
     expect(result.current.selectedChampionKey).toBe("ahri");
+    expect(result.current.augmentsByChampion.ahri).toHaveLength(3);
+  });
+
+  it("invalidates ARAM tier list and augments on locale switch and reuses per-locale RAM cache", async () => {
+    const ptTier: AramChampionRank[] = [{ ...mockMayhemChampions[0], name: "Bardo" }];
+    const enTier: AramChampionRank[] = [{ ...mockMayhemChampions[0], name: "Bard" }];
+    const ptAugments: AramAugmentEntry[] = [{ ...mockAhriAugments[0], name: "Raio Encolhedor" }];
+    const enAugments: AramAugmentEntry[] = [{ ...mockAhriAugments[0], name: "Shrink Ray" }];
+
+    const tierSpy = vi
+      .spyOn(aramIpc, "getAramTierList")
+      .mockResolvedValueOnce(ptTier)
+      .mockResolvedValueOnce(enTier);
+    const augSpy = vi
+      .spyOn(aramIpc, "getAramMayhemAugments")
+      .mockResolvedValueOnce(ptAugments)
+      .mockResolvedValueOnce(enAugments);
+
+    const { result, rerender } = renderHook(
+      ({ locale }: { locale: AppLocale }) =>
+        useAram(true, null, locale, { savedAramMode: "aram_mayhem" }),
+      { initialProps: { locale: "pt_BR" as AppLocale } }
+    );
+
+    await waitFor(() => expect(result.current.tierLists.aram_mayhem?.[0].name).toBe("Bardo"));
+    await act(async () => {
+      await result.current.selectChampion("ahri");
+    });
+    expect(result.current.augmentsByChampion.ahri?.[0].name).toBe("Raio Encolhedor");
+    expect(tierSpy).toHaveBeenCalledTimes(1);
+    expect(augSpy).toHaveBeenCalledTimes(1);
+
+    rerender({ locale: "en_US" });
+    await waitFor(() => {
+      expect(result.current.tierLists.aram_mayhem?.[0].name).toBe("Bard");
+      expect(result.current.augmentsByChampion.ahri?.[0].name).toBe("Shrink Ray");
+    });
+    expect(tierSpy).toHaveBeenCalledTimes(2);
+    expect(augSpy).toHaveBeenCalledTimes(2);
+
+    rerender({ locale: "pt_BR" });
+    await waitFor(() => {
+      expect(result.current.tierLists.aram_mayhem?.[0].name).toBe("Bardo");
+      expect(result.current.augmentsByChampion.ahri?.[0].name).toBe("Raio Encolhedor");
+    });
+    expect(tierSpy).toHaveBeenCalledTimes(2);
+    expect(augSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("increments sequence on augments cache hit so a stale failing request cannot set augmentsError", async () => {
+    vi.spyOn(aramIpc, "getAramTierList").mockResolvedValue(mockMayhemChampions);
+    let rejectLux!: (reason?: unknown) => void;
+    const luxPromise = new Promise<AramAugmentEntry[]>((_resolve, reject) => {
+      rejectLux = reject;
+    });
+    vi.spyOn(aramIpc, "getAramMayhemAugments")
+      .mockResolvedValueOnce(mockAhriAugments)
+      .mockReturnValueOnce(luxPromise);
+
+    const { result } = renderHook(() =>
+      useAram(true, null, "pt_BR", { savedAramMode: "aram_mayhem" })
+    );
+    await waitFor(() => expect(result.current.tierLists.aram_mayhem).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.selectChampion("ahri");
+    });
+    expect(result.current.augmentsByChampion.ahri).toHaveLength(3);
+
+    act(() => {
+      void result.current.selectChampion("lux");
+    });
+    expect(result.current.augmentsLoading).toBe(true);
+
+    await act(async () => {
+      await result.current.selectChampion("ahri");
+    });
+    expect(result.current.augmentsLoading).toBe(false);
+
+    await act(async () => {
+      rejectLux("Lux augments failed");
+      await Promise.resolve();
+    });
+
+    expect(result.current.selectedChampionKey).toBe("ahri");
+    expect(result.current.augmentsError).toBeNull();
     expect(result.current.augmentsByChampion.ahri).toHaveLength(3);
   });
 });

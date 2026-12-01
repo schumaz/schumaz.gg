@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppLocale,
-  AramAugmentEntry,
-  AramChampionRank,
-  AramMode,
-  FlashKeyPreference,
-} from "../../types";
+import { AppLocale, AramAugmentEntry, AramChampionRank, AramMode, FlashKeyPreference } from "../../types";
 import { aramIpc } from "../../services/ipc";
 import { translate } from "../../i18n";
-import { UseAramPersistenceOptions } from "./aramStorage";
+import { buildAramChampionCacheKey, buildAramTierCacheKey, UseAramPersistenceOptions } from "./aramStorage";
 import { useAramBuilds } from "./useAramBuilds";
 
 export * from "./aramStorage";
@@ -21,29 +15,19 @@ export function useAram(
   flashKey: FlashKeyPreference = "D"
 ) {
   const onNavigationPatch = persistence?.onNavigationPatch;
-
-  const [savedMode, setSavedMode] = useState<AramMode | null>(
-    () => persistence?.savedAramMode ?? null
-  );
-  const [showChooser, setShowChooser] = useState<boolean>(
-    () => (persistence?.savedAramMode ?? null) === null
-  );
-
+  const [savedMode, setSavedMode] = useState<AramMode | null>(() => persistence?.savedAramMode ?? null);
+  const [showChooser, setShowChooser] = useState<boolean>(() => (persistence?.savedAramMode ?? null) === null);
   const [tierLists, setTierLists] = useState<Partial<Record<AramMode, AramChampionRank[]>>>({});
   const [tierLoading, setTierLoading] = useState<Partial<Record<AramMode, boolean>>>({});
   const [tierErrors, setTierErrors] = useState<Partial<Record<AramMode, string | null>>>({});
-
-  const [selectedChampionKey, setSelectedChampionKey] = useState<string | null>(
-    () => persistence?.savedLastChampion ?? null
-  );
-  const [augmentsByChampion, setAugmentsByChampion] = useState<Record<string, AramAugmentEntry[]>>(
-    {}
-  );
+  const [selectedChampionKey, setSelectedChampionKey] = useState<string | null>(() => persistence?.savedLastChampion ?? null);
+  const [augmentsByChampion, setAugmentsByChampion] = useState<Record<string, AramAugmentEntry[]>>({});
   const [augmentsLoading, setAugmentsLoading] = useState(false);
   const [augmentsError, setAugmentsError] = useState<string | null>(null);
 
-  const tierCacheRef = useRef<Partial<Record<AramMode, AramChampionRank[]>>>({});
-  const tierFetchingRef = useRef<Partial<Record<AramMode, boolean>>>({});
+  const tierCacheRef = useRef<Record<string, AramChampionRank[]>>({});
+  const tierFetchingRef = useRef<Record<string, boolean>>({});
+  const tierSeqRef = useRef<Record<AramMode, number>>({ aram: 0, aram_mayhem: 0 });
   const augmentsCacheRef = useRef<Record<string, AramAugmentEntry[]>>({});
   const augmentsSeqRef = useRef(0);
   const staleAugmentsRef = useRef(false);
@@ -55,24 +39,38 @@ export function useAram(
 
   const fetchTierList = useCallback(
     async (mode: AramMode, force = false) => {
-      if (!force && tierCacheRef.current[mode]?.length) return;
-      if (tierFetchingRef.current[mode]) return;
+      const cacheKey = buildAramTierCacheKey(mode, locale);
+      const cached = !force ? tierCacheRef.current[cacheKey] : undefined;
+      if (cached?.length) {
+        tierSeqRef.current[mode] += 1;
+        setTierLists((prev) => (prev[mode] === cached ? prev : { ...prev, [mode]: cached }));
+        setTierErrors((prev) => ({ ...prev, [mode]: null }));
+        setTierLoading((prev) => ({ ...prev, [mode]: false }));
+        return;
+      }
+      if (tierFetchingRef.current[cacheKey]) return;
 
-      tierFetchingRef.current[mode] = true;
+      tierFetchingRef.current[cacheKey] = true;
+      const seq = ++tierSeqRef.current[mode];
       setTierLoading((prev) => ({ ...prev, [mode]: true }));
       setTierErrors((prev) => ({ ...prev, [mode]: null }));
 
       try {
         const data = await aramIpc.getAramTierList(mode);
-        tierCacheRef.current[mode] = data;
-        setTierLists((prev) => ({ ...prev, [mode]: data }));
+        if (tierSeqRef.current[mode] === seq) {
+          tierCacheRef.current[cacheKey] = data;
+          setTierLists((prev) => ({ ...prev, [mode]: data }));
+        }
       } catch (err: unknown) {
-        const msg =
-          typeof err === "string" ? err : translate(locale, "aram.fetchTierListError");
-        setTierErrors((prev) => ({ ...prev, [mode]: msg }));
+        if (tierSeqRef.current[mode] === seq) {
+          const msg = typeof err === "string" ? err : translate(locale, "aram.fetchTierListError");
+          setTierErrors((prev) => ({ ...prev, [mode]: msg }));
+        }
       } finally {
-        tierFetchingRef.current[mode] = false;
-        setTierLoading((prev) => ({ ...prev, [mode]: false }));
+        if (tierSeqRef.current[mode] === seq) {
+          tierFetchingRef.current[cacheKey] = false;
+          setTierLoading((prev) => ({ ...prev, [mode]: false }));
+        }
       }
     },
     [locale]
@@ -85,12 +83,16 @@ export function useAram(
 
       setSelectedChampionKey(normalizedKey);
       setAugmentsError(null);
-      if (persistSelection) {
-        onNavigationPatch?.({ aramMayhemLastChampion: normalizedKey });
-      }
+      if (persistSelection) onNavigationPatch?.({ aramMayhemLastChampion: normalizedKey });
 
-      if (!force && augmentsCacheRef.current[normalizedKey]) {
+      const cacheKey = buildAramChampionCacheKey(normalizedKey, locale);
+      const cached = !force ? augmentsCacheRef.current[cacheKey] : undefined;
+      if (cached) {
+        augmentsSeqRef.current += 1;
         staleAugmentsRef.current = false;
+        setAugmentsByChampion((prev) =>
+          prev[normalizedKey] === cached ? prev : { ...prev, [normalizedKey]: cached }
+        );
         setAugmentsLoading(false);
         return;
       }
@@ -101,14 +103,13 @@ export function useAram(
 
       try {
         const data = await aramIpc.getAramMayhemAugments(normalizedKey);
-        augmentsCacheRef.current[normalizedKey] = data;
         if (augmentsSeqRef.current === seq) {
+          augmentsCacheRef.current[cacheKey] = data;
           setAugmentsByChampion((prev) => ({ ...prev, [normalizedKey]: data }));
         }
       } catch (err: unknown) {
         if (augmentsSeqRef.current === seq) {
-          const msg =
-            typeof err === "string" ? err : translate(locale, "aram.fetchAugmentsError");
+          const msg = typeof err === "string" ? err : translate(locale, "aram.fetchAugmentsError");
           setAugmentsError(msg);
         }
       } finally {
@@ -129,15 +130,27 @@ export function useAram(
     }
   }, [persistence?.savedAramMode, persistence?.savedLastChampion, fetchAugmentsForChampion]);
 
+  const resetLoadedState = useCallback(() => {
+    tierFetchingRef.current = {};
+    tierSeqRef.current.aram += 1;
+    tierSeqRef.current.aram_mayhem += 1;
+    augmentsSeqRef.current += 1;
+    setTierLists({});
+    setTierErrors({});
+    setTierLoading({});
+    setAugmentsByChampion({});
+    setAugmentsError(null);
+    setAugmentsLoading(false);
+  }, []);
+
   useEffect(() => {
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
-    augmentsCacheRef.current = {};
-    setAugmentsByChampion({});
+    resetLoadedState();
     if (selectedChampionKeyRef.current) {
-      fetchAugmentsForChampion(selectedChampionKeyRef.current, true, false);
+      void fetchAugmentsForChampion(selectedChampionKeyRef.current, false, false);
     }
-  }, [locale, fetchAugmentsForChampion]);
+  }, [locale, fetchAugmentsForChampion, resetLoadedState]);
 
   useEffect(() => {
     if (!isActive || showChooser || !savedMode) return;
@@ -206,16 +219,11 @@ export function useAram(
   const invalidateBuildsCache = builds.invalidateBuildsCache;
   const invalidateCache = useCallback(() => {
     tierCacheRef.current = {};
-    tierFetchingRef.current = {};
     augmentsCacheRef.current = {};
-    augmentsSeqRef.current += 1;
     staleAugmentsRef.current = Boolean(selectedChampionKeyRef.current);
-    setTierLists({});
-    setTierErrors({});
-    setAugmentsByChampion({});
-    setAugmentsError(null);
+    resetLoadedState();
     invalidateBuildsCache();
-  }, [invalidateBuildsCache]);
+  }, [invalidateBuildsCache, resetLoadedState]);
 
   const retryTierList = useCallback((mode: AramMode) => fetchTierList(mode, true), [fetchTierList]);
 
