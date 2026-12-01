@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::lz4_cache::{CacheEnvelope, read_lz4_envelope, write_lz4_envelope};
+use super::lz4_cache::{
+    CacheEnvelope, read_lz4_envelope, write_lz4_envelope, write_lz4_envelope_at,
+};
 use super::singleflight::Singleflight;
 
 #[derive(Debug, Clone)]
 pub struct RamCacheEntry<V> {
     pub cached_at: Instant,
+    pub max_ttl: Option<Duration>,
     pub patch: String,
     pub payload: V,
 }
@@ -56,7 +59,13 @@ where
     {
         let guard = self.ram.read().ok()?;
         let entry = guard.get(key)?;
-        if let Some(limit) = ttl
+        let effective_ttl = match (ttl, entry.max_ttl) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+        if let Some(limit) = effective_ttl
             && entry.cached_at.elapsed() >= limit
         {
             return None;
@@ -65,7 +74,17 @@ where
     }
 
     pub fn insert_ram(&self, key: K, patch: impl Into<String>, payload: V) {
-        self.insert_ram_at(key, Instant::now(), patch, payload);
+        self.insert_ram_at_with_ttl(key, Instant::now(), patch, payload, None);
+    }
+
+    pub fn insert_ram_with_ttl(
+        &self,
+        key: K,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+    ) {
+        self.insert_ram_at_with_ttl(key, Instant::now(), patch, payload, max_ttl);
     }
 
     pub fn insert_ram_at(
@@ -75,11 +94,23 @@ where
         patch: impl Into<String>,
         payload: V,
     ) {
+        self.insert_ram_at_with_ttl(key, cached_at, patch, payload, None);
+    }
+
+    pub fn insert_ram_at_with_ttl(
+        &self,
+        key: K,
+        cached_at: Instant,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+    ) {
         if let Ok(mut guard) = self.ram.write() {
             guard.insert(
                 key,
                 RamCacheEntry {
                     cached_at,
+                    max_ttl,
                     patch: patch.into(),
                     payload,
                 },
@@ -138,5 +169,15 @@ where
 {
     pub fn write_disk(&self, path: &Path, patch: &str, payload: &V) -> Result<(), String> {
         write_lz4_envelope(path, patch, payload)
+    }
+
+    pub fn write_disk_at(
+        &self,
+        path: &Path,
+        patch: &str,
+        payload: &V,
+        created_at_unix: u64,
+    ) -> Result<(), String> {
+        write_lz4_envelope_at(path, patch, payload, created_at_unix)
     }
 }

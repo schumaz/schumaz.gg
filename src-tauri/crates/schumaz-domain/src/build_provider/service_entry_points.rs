@@ -28,7 +28,7 @@ pub(super) async fn resolve_arena_build_or_fallback(
 ) -> ChampionBuild {
     let queue_id = query.canonical_queue_id();
     let arena_dir = query.arena_dir();
-    let now_unix = crate::storage::now_unix_secs();
+    let now_unix = query.effective_now_unix();
     match fetch_arena_champion_build_with_query(
         client,
         &ArenaBuildQuery {

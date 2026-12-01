@@ -20,6 +20,7 @@ pub struct BuildQuery<'a> {
     pub locale: AppLocale,
     pub flash_key: FlashKeyPreference,
     pub builds_dir: Option<&'a Path>,
+    pub now_unix: Option<u64>,
 }
 
 impl<'a> BuildQuery<'a> {
@@ -39,6 +40,7 @@ impl<'a> BuildQuery<'a> {
             locale: prefs.language,
             flash_key: prefs.flash_key,
             builds_dir,
+            now_unix: None,
         }
     }
 
@@ -83,6 +85,15 @@ impl<'a> BuildQuery<'a> {
     pub fn with_builds_dir(mut self, dir: Option<&'a Path>) -> Self {
         self.builds_dir = dir;
         self
+    }
+
+    pub fn with_now_unix(mut self, now_unix: u64) -> Self {
+        self.now_unix = Some(now_unix);
+        self
+    }
+
+    pub fn effective_now_unix(&self) -> u64 {
+        self.now_unix.unwrap_or_else(crate::storage::now_unix_secs)
     }
 
     pub fn canonical_queue_id(&self) -> i32 {

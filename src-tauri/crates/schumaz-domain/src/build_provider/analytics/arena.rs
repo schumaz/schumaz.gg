@@ -13,7 +13,10 @@ pub use tier_parser::*;
 
 use super::client::{OPGG_REST_API_BASE, fetch_opgg_versions_from_base};
 use super::cooldown::send_analytics_request;
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{
+    build_provider_caches, disk_hit_fallback_ram_ttl, fallback_aware_cache_timing,
+    is_disk_envelope_patch_valid,
+};
 use crate::build_provider::models::DataDragonCache;
 use crate::build_provider::patch::resolve_effective_patch;
 use crate::models::{AppLocale, ArenaTierListResponse};
@@ -193,15 +196,17 @@ pub async fn fetch_arena_tier_list_with_query(
                 && crate::storage::is_envelope_fresh(env.created_at_unix, crate::storage::OPGG_CACHE_TTL_SECS, query.now_unix)
             {
                 let known_latest = cache::peek_latest_cached_arena_version();
-                let patch_valid = match (manual_patch, known_latest.as_deref()) {
-                    (Some(p), _) => env.patch == p,
-                    (None, Some(latest)) if !env.payload.patch_fallback_applied => env.patch == latest,
-                    _ => true,
-                };
-                if patch_valid {
+                if is_disk_envelope_patch_valid(
+                    &env.patch, manual_patch, known_latest.as_deref(),
+                    env.payload.patch_fallback_applied, &env.payload.available_patches,
+                ) {
                     let mut resp = env.payload.clone();
+                    let ram_max_ttl = disk_hit_fallback_ram_ttl(
+                        env.created_at_unix, query.now_unix,
+                        resp.patch_fallback_applied, &mut resp.patch_protection_remaining_hours,
+                    );
                     cache::rehydrate_arena_tier_list_names(&mut resp, ddragon);
-                    cache.insert_ram(cache_key.clone(), env.patch.clone(), resp.clone());
+                    cache.insert_ram_with_ttl(cache_key.clone(), env.patch.clone(), resp.clone(), ram_max_ttl);
                     crate::logging::record_data_resolution("arena_tier_list", "disk_hit", started.elapsed().as_millis(), "");
                     return Ok(resp);
                 }
@@ -213,6 +218,7 @@ pub async fn fetch_arena_tier_list_with_query(
                 .unwrap_or_else(|| available_versions.first().cloned().unwrap_or_default());
             let mut patch_fallback_applied = false;
             let mut patch_protection_remaining_hours: Option<u32> = None;
+            let mut patch_protection_remaining_seconds: Option<u64> = None;
 
             let fetch_res: Result<tier_parser::RestArenaTierListResponse, String> = async {
                 let probe_version = (!effective_patch.is_empty()).then_some(effective_patch.as_str());
@@ -237,6 +243,7 @@ pub async fn fetch_arena_tier_list_with_query(
                     effective_patch = selection.effective_patch;
                     patch_fallback_applied = selection.fallback_applied;
                     patch_protection_remaining_hours = selection.remaining_hours;
+                    patch_protection_remaining_seconds = selection.remaining_seconds;
 
                     if patch_fallback_applied {
                         let fallback_url = build_arena_url(query.rest_base, None, Some(&effective_patch));
@@ -272,11 +279,14 @@ pub async fn fetch_arena_tier_list_with_query(
             };
 
             if !response.champions.is_empty() {
+                let (disk_created_at, ram_max_ttl) = fallback_aware_cache_timing(
+                    query.now_unix, patch_fallback_applied, patch_protection_remaining_seconds,
+                );
                 if let Some(dir) = query.arena_dir {
                     let path = cache::arena_tier_list_file_path(dir, manual_patch, query.patch_48h_protection, query.locale);
-                    let _ = cache.write_disk(&path, &effective_patch, &response);
+                    let _ = cache.write_disk_at(&path, &effective_patch, &response, disk_created_at);
                 }
-                cache.insert_ram(cache_key.clone(), &effective_patch, response.clone());
+                cache.insert_ram_with_ttl(cache_key.clone(), &effective_patch, response.clone(), ram_max_ttl);
             }
 
             crate::logging::record_data_resolution("arena_tier_list", "network", started.elapsed().as_millis(), "");
@@ -318,3 +328,7 @@ mod items_tests;
 #[cfg(test)]
 #[path = "arena/service_tests.rs"]
 mod service_tests;
+
+#[cfg(test)]
+#[path = "arena/fallback_tests.rs"]
+mod fallback_tests;

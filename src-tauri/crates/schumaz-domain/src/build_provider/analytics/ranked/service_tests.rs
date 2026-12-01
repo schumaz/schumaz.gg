@@ -241,3 +241,74 @@ async fn test_ranked_tier_list_disk_cache_ttl_and_stale_while_error() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn test_ranked_48h_fallback_envelope_expires_at_exact_remaining_seconds() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_ranked_fb_ttl_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mock_server = MockServer::start().await;
+    let created_at = "2026-11-14T08:00:00Z";
+    let now_46h = parse_iso8601_to_unix(created_at).unwrap() + 46 * 3600; // remaining_seconds = 7200
+
+    Mock::given(method("GET"))
+        .and(path("/ranked_fb_ttl/global/champions/ranked/versions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "data": ["16.22", "16.21"] })))
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ranked_fb_ttl/global/champions/ranked"))
+        .and(query_param("tier", "emerald_plus"))
+        .and(query_param("version", "16.22"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "meta": { "version": "16.22", "match_count": 150 },
+            "data": [{ "id": 103, "positions": [{ "name": "MID", "stats": { "win_rate": 0.49, "pick_rate": 0.05, "tier_data": { "tier": 2, "rank": 5 } } }] }]
+        })))
+        .expect(2)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ranked_fb_ttl/global/champions/ranked/103/mid"))
+        .and(query_param("tier", "emerald_plus"))
+        .and(query_param("version", "16.22"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": { "trends": { "win": [{ "version": "16.22", "created_at": created_at }] } }
+        })))
+        .expect(2)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/ranked_fb_ttl/global/champions/ranked"))
+        .and(query_param("tier", "emerald_plus"))
+        .and(query_param("version", "16.21"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "meta": { "version": "16.21", "match_count": 500000 },
+            "data": [{ "id": 103, "positions": [{ "name": "MID", "stats": { "win_rate": 0.52, "pick_rate": 0.11, "tier_data": { "tier": 1, "rank": 1 } } }] }]
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let (client, dd, base) = (reqwest::Client::new(), test_ddragon(), format!("{}/ranked_fb_ttl", mock_server.uri()));
+    let make_query = |now_unix| RankedTierQuery {
+        rest_base: &base, region: Some("global"), tier: Some("emerald_plus"), patch: None,
+        patch_48h_protection: true, now_unix, locale: AppLocale::EnUs, ranked_dir: Some(&dir),
+    };
+
+    // 1. At 46h: falls back to 16.21 with 2h remaining
+    let first = fetch_ranked_tier_list_with_query(&client, &make_query(now_46h), &dd).await.unwrap();
+    assert_eq!((first.active_patch.as_str(), first.patch_fallback_applied, first.patch_protection_remaining_hours), ("16.21", true, Some(2)));
+
+    // 2. At 47h 59m 59s (1s left): disk hit, countdown ticks to 1h, 0 extra network calls
+    build_provider_caches().ranked_tiers.clear_ram();
+    let before = fetch_ranked_tier_list_with_query(&client, &make_query(now_46h + 7199), &dd).await.unwrap();
+    assert_eq!((before.active_patch.as_str(), before.patch_fallback_applied, before.patch_protection_remaining_hours), ("16.21", true, Some(1)));
+
+    // 3. At exact 48h (now_46h + 7200): disk envelope expires and refreshes onto 16.22
+    build_provider_caches().ranked_tiers.clear_ram();
+    let after = fetch_ranked_tier_list_with_query(&client, &make_query(now_46h + 7200), &dd).await.unwrap();
+    assert_eq!((after.active_patch.as_str(), after.patch_fallback_applied, after.patch_protection_remaining_hours), ("16.22", false, None));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

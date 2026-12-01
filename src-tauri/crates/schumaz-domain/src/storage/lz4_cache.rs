@@ -13,6 +13,9 @@ const LZ4_HEADER_MAGIC: [u8; 4] = *b"SLZ4";
 const LZ4_MAX_PATCH_BYTES: usize = 47;
 const MAX_LZ4_UNCOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
 pub const OPGG_CACHE_TTL_SECS: u64 = 48 * 3600;
+/// Fallback disk TTL (1h) when `patch_fallback_applied == true` without an explicit 48h window
+/// timestamp (e.g. Arena or low-sample fallback without trend dates).
+pub const FALLBACK_UNKNOWN_WINDOW_TTL_SECS: u64 = 3600;
 /// Shorter disk TTL (3h) for patch-version lists (`versions_{region}.lz4` and `arena/versions.lz4`)
 /// so app restarts detect new patches quickly (< 500 bytes) and invalidate stale builds immediately.
 pub const VERSIONS_DISK_TTL_SECS: u64 = 3 * 3600;
@@ -86,6 +89,22 @@ fn decode_lz4_header(hdr: &[u8; LZ4_ENVELOPE_HEADER_LEN]) -> Option<CacheEnvelop
 
 pub fn is_envelope_fresh(created_at_unix: u64, ttl_secs: u64, now_unix: u64) -> bool {
     now_unix.saturating_sub(created_at_unix) < ttl_secs
+}
+
+/// Computes the `created_at_unix` timestamp to store in an `.lz4` envelope so that
+/// `is_envelope_fresh(created_at_unix, base_ttl_secs, t)` expires after `effective_ttl_secs`.
+pub fn envelope_created_at_for_ttl(
+    now_unix: u64,
+    base_ttl_secs: u64,
+    effective_ttl_secs: u64,
+) -> u64 {
+    let clamped = effective_ttl_secs.min(base_ttl_secs);
+    now_unix.saturating_sub(base_ttl_secs.saturating_sub(clamped))
+}
+
+/// Returns the remaining freshness seconds of an envelope at `now_unix` (`0` if already expired).
+pub fn envelope_remaining_secs(created_at_unix: u64, ttl_secs: u64, now_unix: u64) -> u64 {
+    ttl_secs.saturating_sub(now_unix.saturating_sub(created_at_unix))
 }
 
 pub fn write_lz4_envelope_at<T: Serialize>(

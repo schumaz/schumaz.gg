@@ -2,7 +2,10 @@ use super::super::client::OPGG_REST_API_BASE;
 use super::{
     build_arena_url, build_parser, cache, fetch_arena_json, fetch_arena_versions_with_cache_dir,
 };
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{
+    build_provider_caches, disk_hit_fallback_ram_ttl, fallback_aware_cache_timing,
+    is_disk_envelope_patch_valid,
+};
 use crate::build_provider::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use crate::build_provider::models::{ChampionBuild, DataDragonCache};
 use crate::models::{AppLocale, FlashKeyPreference, QUEUE_ARENA};
@@ -92,15 +95,20 @@ pub async fn fetch_arena_champion_build_with_query(
                 )
             {
                 let known_latest = cache::peek_latest_cached_arena_version();
-                let patch_valid = match (manual_patch, known_latest.as_deref()) {
-                    (Some(p), _) => env.patch == p,
-                    (None, Some(latest)) if !env.payload.patch_fallback_applied => {
-                        env.patch == latest
-                    }
-                    _ => true,
-                };
-                if patch_valid {
+                if is_disk_envelope_patch_valid(
+                    &env.patch,
+                    manual_patch,
+                    known_latest.as_deref(),
+                    env.payload.patch_fallback_applied,
+                    &env.payload.available_patches,
+                ) {
                     let mut build = env.payload.clone();
+                    let ram_max_ttl = disk_hit_fallback_ram_ttl(
+                        env.created_at_unix,
+                        query.now_unix,
+                        build.patch_fallback_applied,
+                        &mut build.patch_protection_remaining_hours,
+                    );
                     enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
                         &mut build,
                         ddragon,
@@ -108,7 +116,12 @@ pub async fn fetch_arena_champion_build_with_query(
                         query.locale,
                         Some(QUEUE_ARENA),
                     );
-                    cache.insert_ram(cache_key.clone(), env.patch.clone(), build.clone());
+                    cache.insert_ram_with_ttl(
+                        cache_key.clone(),
+                        env.patch.clone(),
+                        build.clone(),
+                        ram_max_ttl,
+                    );
                     crate::logging::record_data_resolution(
                         "arena_build",
                         "disk_hit",
@@ -212,6 +225,8 @@ pub async fn fetch_arena_champion_build_with_query(
                 Some(QUEUE_ARENA),
             );
 
+            let (disk_created_at, ram_max_ttl) =
+                fallback_aware_cache_timing(query.now_unix, patch_fallback_applied, None);
             if let Some(dir) = query.arena_dir {
                 let path = cache::arena_build_file_path(
                     dir,
@@ -220,9 +235,9 @@ pub async fn fetch_arena_champion_build_with_query(
                     query.patch_48h_protection,
                     query.locale,
                 );
-                let _ = cache.write_disk(&path, &effective_patch, &build);
+                let _ = cache.write_disk_at(&path, &effective_patch, &build, disk_created_at);
             }
-            cache.insert_ram(cache_key.clone(), &effective_patch, build.clone());
+            cache.insert_ram_with_ttl(cache_key.clone(), &effective_patch, build.clone(), ram_max_ttl);
 
             crate::logging::record_data_resolution(
                 "arena_build",

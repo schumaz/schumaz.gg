@@ -95,14 +95,23 @@ pub fn prewarm_ranked_tier_list_from_dir(
     ) {
         return false;
     }
-    if manual_patch.is_none()
-        && let Some(latest) = peek_latest_cached_opgg_version(region)
-        && !env.payload.patch_fallback_applied
-        && env.patch != latest
-    {
+    let known_latest = peek_latest_cached_opgg_version(region);
+    if !crate::build_provider::cache::is_disk_envelope_patch_valid(
+        &env.patch,
+        manual_patch,
+        known_latest.as_deref(),
+        env.payload.patch_fallback_applied,
+        &env.payload.available_patches,
+    ) {
         return false;
     }
 
+    let ram_max_ttl = crate::build_provider::cache::disk_hit_fallback_ram_ttl(
+        env.created_at_unix,
+        now,
+        env.payload.patch_fallback_applied,
+        &mut env.payload.patch_protection_remaining_hours,
+    );
     rehydrate_ranked_names(&mut env.payload, ddragon);
     let cache_key = format!(
         "{}:{}:{}:{}:{}:{}",
@@ -114,6 +123,6 @@ pub fn prewarm_ranked_tier_list_from_dir(
         locale.as_str()
     );
     let patch = env.patch.clone();
-    cache.insert_ram(cache_key, patch, env.payload);
+    cache.insert_ram_with_ttl(cache_key, patch, env.payload, ram_max_ttl);
     true
 }

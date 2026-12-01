@@ -114,33 +114,108 @@ pub(crate) fn load_disk_build_envelope(
     })
 }
 
+/// Computes `(disk_created_at_unix, ram_max_ttl)` for an OP.GG payload so that envelopes written
+/// with `patch_fallback_applied == true` expire at the exact `remaining_seconds` of the 48h window
+/// (or `FALLBACK_UNKNOWN_WINDOW_TTL_SECS` when no window timestamp was available).
+pub(crate) fn fallback_aware_cache_timing(
+    now_unix: u64,
+    patch_fallback_applied: bool,
+    remaining_seconds: Option<u64>,
+) -> (u64, Option<Duration>) {
+    if !patch_fallback_applied {
+        return (now_unix, None);
+    }
+    let effective_ttl = remaining_seconds
+        .unwrap_or(crate::storage::FALLBACK_UNKNOWN_WINDOW_TTL_SECS)
+        .min(crate::storage::OPGG_CACHE_TTL_SECS);
+    let created_at = crate::storage::envelope_created_at_for_ttl(
+        now_unix,
+        crate::storage::OPGG_CACHE_TTL_SECS,
+        effective_ttl,
+    );
+    (created_at, Some(Duration::from_secs(effective_ttl)))
+}
+
+/// Refreshes `patch_protection_remaining_hours` (when present) and returns the L1 RAM `max_ttl`
+/// bound for a fresh `.lz4` disk envelope loaded at `now_unix`.
+pub(crate) fn disk_hit_fallback_ram_ttl(
+    env_created_at_unix: u64,
+    now_unix: u64,
+    patch_fallback_applied: bool,
+    remaining_hours: &mut Option<u32>,
+) -> Option<Duration> {
+    if !patch_fallback_applied {
+        return None;
+    }
+    let remaining_secs = crate::storage::envelope_remaining_secs(
+        env_created_at_unix,
+        crate::storage::OPGG_CACHE_TTL_SECS,
+        now_unix,
+    );
+    if remaining_hours.is_some() {
+        *remaining_hours = Some(remaining_secs.div_ceil(3600) as u32);
+    }
+    Some(Duration::from_secs(remaining_secs))
+}
+
+/// Validates whether a fresh `.lz4` envelope's patch matches the requested manual override or
+/// latest known live patch (invalidating fallback envelopes if a newer patch has since released).
+pub(crate) fn is_disk_envelope_patch_valid(
+    env_patch: &str,
+    manual_patch: Option<&str>,
+    known_latest: Option<&str>,
+    patch_fallback_applied: bool,
+    available_patches: &[String],
+) -> bool {
+    if let Some(manual) = manual_patch.map(str::trim).filter(|s| !s.is_empty()) {
+        return env_patch == manual;
+    }
+    let Some(latest) = known_latest else {
+        return true;
+    };
+    if patch_fallback_applied {
+        available_patches
+            .first()
+            .map(String::as_str)
+            .is_none_or(|p| p == latest)
+    } else {
+        env_patch == latest
+    }
+}
+
 pub(crate) fn try_get_fresh_disk_build(
     env: &CacheEnvelope<ChampionBuild>,
     query: &BuildQuery<'_>,
     ddragon_cache: &DataDragonCache,
-) -> Option<ChampionBuild> {
+) -> Option<(ChampionBuild, Option<Duration>)> {
+    let now_unix = query.effective_now_unix();
     if !crate::storage::is_envelope_fresh(
         env.created_at_unix,
         crate::storage::OPGG_CACHE_TTL_SECS,
-        crate::storage::now_unix_secs(),
+        now_unix,
     ) {
         return None;
     }
 
     let manual_patch = query.manual_patch_trimmed();
     let known_latest = peek_latest_cached_opgg_version(query.target_region());
-    let patch_valid = if !manual_patch.is_empty() {
-        env.patch == manual_patch
-    } else if let Some(ref latest) = known_latest {
-        env.payload.patch_fallback_applied || env.patch == *latest
-    } else {
-        true
-    };
-    if !patch_valid {
+    if !is_disk_envelope_patch_valid(
+        &env.patch,
+        (!manual_patch.is_empty()).then_some(manual_patch),
+        known_latest.as_deref(),
+        env.payload.patch_fallback_applied,
+        &env.payload.available_patches,
+    ) {
         return None;
     }
 
     let mut build = env.payload.clone();
+    let ram_max_ttl = disk_hit_fallback_ram_ttl(
+        env.created_at_unix,
+        now_unix,
+        build.patch_fallback_applied,
+        &mut build.patch_protection_remaining_hours,
+    );
     enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
         &mut build,
         ddragon_cache,
@@ -148,13 +223,18 @@ pub(crate) fn try_get_fresh_disk_build(
         query.locale,
         Some(query.canonical_queue_id()),
     );
-    Some(build)
+    Some((build, ram_max_ttl))
 }
 
-pub(crate) fn store_ram_cached_build(cache_key: String, patch: &str, build: &ChampionBuild) {
+pub(crate) fn store_ram_cached_build(
+    cache_key: String,
+    patch: &str,
+    build: &ChampionBuild,
+    max_ttl: Option<Duration>,
+) {
     build_provider_caches()
         .builds
-        .insert_ram(cache_key, patch, build.clone());
+        .insert_ram_with_ttl(cache_key, patch, build.clone(), max_ttl);
 }
 
 pub(crate) fn store_disk_build(
@@ -162,11 +242,12 @@ pub(crate) fn store_disk_build(
     query: &BuildQuery<'_>,
     effective_patch: &str,
     build: &ChampionBuild,
+    created_at_unix: u64,
 ) {
     let cache_file_path = build_cache_file_path_for(dir, query);
     let _ = build_provider_caches()
         .builds
-        .write_disk(&cache_file_path, effective_patch, build);
+        .write_disk_at(&cache_file_path, effective_patch, build, created_at_unix);
 }
 
 #[cfg(test)]

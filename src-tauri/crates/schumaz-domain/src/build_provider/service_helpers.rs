@@ -26,6 +26,7 @@ pub(super) struct RestFetchOutcome {
     pub(super) effective_tier: String,
     pub(super) patch_fallback_applied: bool,
     pub(super) patch_protection_remaining_hours: Option<u32>,
+    pub(super) patch_protection_remaining_seconds: Option<u64>,
 }
 
 pub(super) enum FallbackBuild {
@@ -115,18 +116,44 @@ pub(super) fn send_build_fast_spells(
     }
 }
 
+/// Returns `true` when OP.GG MCP (which always serves the latest live patch without a `version`
+/// parameter) aligns with `effective_patch` and is safe to merge as 4th–6th item depth.
+pub(super) fn should_fetch_mcp_depth(
+    available_versions: &[String],
+    effective_patch: &str,
+    patch_fallback_applied: bool,
+) -> bool {
+    if patch_fallback_applied {
+        return false;
+    }
+    let eff = effective_patch.trim();
+    if eff.is_empty() {
+        return true;
+    }
+    match available_versions
+        .first()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(latest) => eff == latest,
+        None => true,
+    }
+}
+
 pub(super) fn spawn_lane_roster_lookup(
     client: &reqwest::Client,
     query: &BuildQuery<'_>,
     target_position: Option<&String>,
+    tier: &str,
     version: Option<&str>,
 ) -> Option<tokio::task::JoinHandle<Option<std::collections::HashSet<i32>>>> {
     let lane = target_position?.clone();
-    let (c, base, reg, tier, ver) = (
+    let (c, base, reg, tier_owned, ver) = (
         client.clone(),
         query.rest_base.to_string(),
         query.target_region().to_string(),
-        query.target_tier().to_string(),
+        tier.to_string(),
         version.map(str::to_string),
     );
     let pos_dir = (query.rest_base == super::analytics::OPGG_REST_API_BASE)
@@ -134,7 +161,7 @@ pub(super) fn spawn_lane_roster_lookup(
         .flatten();
     Some(tokio::spawn(async move {
         let fut = super::analytics::resolve_lane_champion_roster_with_base_and_dir(
-            &c, &base, &lane, &reg, &tier, ver.as_deref(), pos_dir.as_deref(),
+            &c, &base, &lane, &reg, &tier_owned, ver.as_deref(), pos_dir.as_deref(),
         );
         tokio::time::timeout(MCP_DEPTH_TIMEOUT, fut).await.ok().flatten()
     }))
@@ -153,7 +180,8 @@ pub(super) async fn fetch_rest_with_patch_protection(
     let manual_patch_trimmed = query.manual_patch_trimmed();
     let mut patch_fallback_applied = false;
     let mut patch_protection_remaining_hours = None;
-    let now_unix = crate::storage::now_unix_secs();
+    let mut patch_protection_remaining_seconds = None;
+    let now_unix = query.effective_now_unix();
 
     let mut result = if manual_patch_trimmed.is_empty() {
         let probe_res = fetch_opgg_rest_champion_analysis_req(
@@ -191,6 +219,7 @@ pub(super) async fn fetch_rest_with_patch_protection(
                 effective_patch = selection.effective_patch;
                 patch_fallback_applied = selection.fallback_applied;
                 patch_protection_remaining_hours = selection.remaining_hours;
+                patch_protection_remaining_seconds = selection.remaining_seconds;
                 if patch_fallback_applied {
                     fetch_opgg_rest_champion_analysis_req(
                         client,
@@ -268,6 +297,7 @@ pub(super) async fn fetch_rest_with_patch_protection(
         effective_tier,
         patch_fallback_applied,
         patch_protection_remaining_hours,
+        patch_protection_remaining_seconds,
     }
 }
 
