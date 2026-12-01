@@ -90,6 +90,35 @@ pub fn map_queue_mode(queue_id: i32, game_mode: &str) -> (String, String) {
     map_queue_mode_for_locale(queue_id, game_mode, AppLocale::PtBr)
 }
 
+/// Re-localizes a cached match mode label from its stored `queue_id` and normalized `game_mode_key`.
+pub fn relocalize_queue_mode_label(
+    queue_id: i32,
+    game_mode_key: &str,
+    locale: AppLocale,
+) -> String {
+    let (queue_known_key, by_queue_label) = map_queue_mode_for_locale(queue_id, "", locale);
+    if queue_known_key != "other" {
+        return by_queue_label;
+    }
+
+    match game_mode_key.trim().to_ascii_lowercase().as_str() {
+        "ranked_solo" => map_queue_mode_for_locale(420, "", locale).1,
+        "ranked_flex" => map_queue_mode_for_locale(440, "", locale).1,
+        "swiftplay" => map_queue_mode_for_locale(QUEUE_SWIFTPLAY, "", locale).1,
+        "clash" => map_queue_mode_for_locale(QUEUE_CLASH, "", locale).1,
+        "normal" => map_queue_mode_for_locale(400, "", locale).1,
+        "aram" => map_queue_mode_for_locale(450, "", locale).1,
+        "aram_mayhem" => map_queue_mode_for_locale(2400, "", locale).1,
+        "arena" => map_queue_mode_for_locale(QUEUE_ARENA, "", locale).1,
+        "urf" => map_queue_mode_for_locale(900, "", locale).1,
+        "nexus_blitz" => map_queue_mode_for_locale(1300, "", locale).1,
+        "ultbook" => map_queue_mode_for_locale(1400, "", locale).1,
+        "coop_vs_ai" => map_queue_mode_for_locale(830, "", locale).1,
+        "other" | "" => by_queue_label,
+        other => map_queue_mode_for_locale(queue_id, other, locale).1,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,5 +170,41 @@ mod tests {
                 ("arena".to_string(), "Arena".to_string())
             );
         }
+    }
+
+    #[test]
+    fn test_relocalize_queue_mode_label_preserves_localized_labels_without_uppercase_other() {
+        assert_eq!(
+            relocalize_queue_mode_label(0, "other", AppLocale::PtBr),
+            "Outro"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(0, "other", AppLocale::EnUs),
+            "Other"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(0, "normal", AppLocale::EnUs),
+            "Normal"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(0, "swiftplay", AppLocale::PtBr),
+            "Jogo Rápido"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(0, "ultbook", AppLocale::PtBr),
+            "Livro Supremo"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(0, "ultbook", AppLocale::EnUs),
+            "Ultimate Spellbook"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(420, "", AppLocale::EnUs),
+            "Solo/Duo"
+        );
+        assert_eq!(
+            relocalize_queue_mode_label(0, "oneforall", AppLocale::EnUs),
+            "ONEFORALL"
+        );
     }
 }

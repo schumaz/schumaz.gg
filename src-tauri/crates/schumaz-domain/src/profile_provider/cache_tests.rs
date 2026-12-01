@@ -255,6 +255,13 @@ async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization(
                 augment_ids: vec![501],
                 ..Default::default()
             },
+            RecentMatchInfo {
+                game_id: 44,
+                queue_id: 0,
+                game_mode_key: "other".to_string(),
+                game_mode_label: "Outro".to_string(),
+                ..Default::default()
+            },
         ],
         history_next_beg_index: 10,
         history_has_more: true,
@@ -278,6 +285,8 @@ async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization(
     let dd = sample_cache();
     relocalize_player_profile(&mut loaded_stale.profile, AppLocale::EnUs, Some(&dd));
     assert_eq!(loaded_stale.profile.ranked_stats[0].tier_label, "Emerald");
+    assert_eq!(loaded_stale.profile.recent_matches[0].game_mode_label, "Solo/Duo");
+    assert_eq!(loaded_stale.profile.recent_matches[2].game_mode_label, "Other");
     assert_eq!(loaded_stale.profile.all_masteries.len(), 2);
     assert_eq!(loaded_stale.profile.all_masteries[0].tokens_earned, 2);
     assert!(!loaded_stale.profile.all_masteries[0].champion_icon_url.is_empty());

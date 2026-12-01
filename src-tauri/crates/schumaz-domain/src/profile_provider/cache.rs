@@ -8,7 +8,7 @@ use super::match_metadata::{
     collect_matches_augment_metadata, collect_matches_item_metadata, collect_matches_rune_metadata,
     collect_matches_spell_metadata, resolve_allowed_rune_icon,
 };
-use super::queue_mapper::map_queue_mode_for_locale;
+use super::queue_mapper::relocalize_queue_mode_label;
 use super::ranked_parser::translate_ranked_tier_for_locale;
 use super::skins::{
     ensure_skins_hydrated_from_dir, lookup_cached_skin_name,
@@ -68,8 +68,7 @@ pub fn relocalize_player_profile(
     }
 
     for m in &mut profile.recent_matches {
-        let (_, label) = map_queue_mode_for_locale(m.queue_id, &m.game_mode_key, locale);
-        m.game_mode_label = label;
+        m.game_mode_label = relocalize_queue_mode_label(m.queue_id, &m.game_mode_key, locale);
         if let Some(cache) = ddragon
             && let Some(champ) = cache.champions.get(&m.champion_id)
         {
