@@ -1,0 +1,102 @@
+/* ============================================================
+   ErrorBoundary — Isolated Shell & Per-Tab Recovery Cards
+   ============================================================ */
+
+.error-boundary-shell-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.error-boundary-card {
+  gap: 0;
+  border-color: rgba(248, 113, 113, 0.28);
+  background: linear-gradient(
+    165deg,
+    rgba(248, 113, 113, 0.08) 0%,
+    var(--bg-card) 52%,
+    #101117 100%
+  );
+}
+
+.error-boundary-card:hover {
+  border-color: rgba(248, 113, 113, 0.36);
+}
+
+.idle-icon-box.is-error {
+  color: var(--accent-danger);
+  background-color: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.34);
+  box-shadow: 0 0 24px rgba(248, 113, 113, 0.14);
+}
+
+.error-boundary-detail {
+  width: 100%;
+  margin: 16px 0 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: rgba(13, 14, 18, 0.72);
+  border: 1px solid rgba(248, 113, 113, 0.24);
+  color: var(--accent-danger);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 96px;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.error-boundary-actions {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.error-boundary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 7px 16px;
+  border-radius: 10px;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.error-boundary-btn:hover {
+  background: rgba(124, 58, 237, 0.28);
+  border-color: var(--accent-primary-hover);
+}
+
+.error-boundary-btn:focus-visible {
+  border-color: var(--accent-primary-hover);
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+}
+
+.error-boundary-btn.is-secondary {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.error-boundary-btn.is-secondary:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-highlight);
+  color: var(--text-primary);
+}

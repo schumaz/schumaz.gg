@@ -15,6 +15,7 @@
 @import "./components/ui/LaneMatchupsCard.css";
 @import "./components/ui/Tooltip.css";
 @import "./components/ui/StartupLoadingScreen.css";
+@import "./components/ui/ErrorBoundary.css";
 @import "./features/champ-select/ChampSelect.css";
 @import "./features/settings/SettingsTab.css";
 @import "./features/settings/SettingsSystem.css";

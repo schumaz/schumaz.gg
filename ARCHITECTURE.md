@@ -75,7 +75,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── assets/                          # Ícones locais e bandeiras SVG (`flags/`, `spells/`, `app-icon.png`)
 │   ├── components/
 │   │   ├── index.ts
-│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, FilterDropdown*, FiltersHeader, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, helpers de UI)
+│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, ErrorBoundary, ErrorFallbackCard, FilterDropdown*, FiltersHeader, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, helpers de UI)
 │   ├── features/                        # Domínios isolados (componentes, hooks, helpers, CSS e `__tests__/`)
 │   │   ├── aram/
 │   │   ├── arena/

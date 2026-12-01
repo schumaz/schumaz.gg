@@ -10,7 +10,7 @@ import { useCacheClearInvalidation } from "./hooks/useCacheClearInvalidation";
 import { useWindowGraphicsMode } from "./hooks/useWindowMinimized";
 import { resolveCachedAssetUrl } from "./utils/assets";
 import { computeOrderedSpells } from "./utils/spells";
-import { ARAM_DOCK_ICON_URL, NavigationDock, StartupLoadingScreen, StatusDock } from "./components/ui";
+import { ARAM_DOCK_ICON_URL, ErrorBoundary, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock } from "./components/ui";
 import { FlashOnboardingModal, LanguageOnboardingModal, profileBlurPercentToPx, usePreferences } from "./features/settings";
 import { ProfileWallpaperBackdrop, usePlayerProfile } from "./features/profile";
 import { isSpellsLockedPhase, useLcuEvents } from "./features/champ-select";
@@ -122,8 +122,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const startupEnabled = forceStartupLoading ?? import.meta.env.MODE !== "test";
   const prefersReducedMotion =
     typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
 
   const criticalImageUrls = useMemo(() => {
     const urls = [appIconUrl, resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)];
@@ -176,18 +175,16 @@ function App({ forceStartupLoading }: AppProps = {}) {
         } ${hasProfileWallpaper ? "has-profile-wallpaper" : ""} ${graphics.shellClassName} ${
           !prefs.hardwareAcceleration ? "gpu-effects-disabled" : ""
         }`}
-        style={
-          activeTab === "profile"
-            ? ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties)
-            : undefined
-        }
+        style={activeTab === "profile" ? ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties) : undefined}
       >
-        <ProfileWallpaperBackdrop
-          activeTab={activeTab}
-          summoner={lcu.summoner}
-          profile={playerProfile.profile}
-          wallpaperVisible={prefs.wallpaperVisible}
-        />
+        <ErrorBoundary fallback={null}>
+          <ProfileWallpaperBackdrop
+            activeTab={activeTab}
+            summoner={lcu.summoner}
+            profile={playerProfile.profile}
+            wallpaperVisible={prefs.wallpaperVisible}
+          />
+        </ErrorBoundary>
 
         <StatusDock
           summoner={lcu.summoner}
@@ -197,49 +194,51 @@ function App({ forceStartupLoading }: AppProps = {}) {
           onDismissUpdate={updater.dismissUpdate}
         />
 
-        <AppTabsViewport
-          activeTab={activeTab}
-          isBooting={boot.isBooting}
-          disableTabTransitions={boot.isBooting || graphics.isZeroGpu || prefersReducedMotion}
-          prefs={prefs}
-          lcu={lcu}
-          playerProfile={playerProfile}
-          ranked={ranked}
-          arena={arena}
-          aram={aram}
-          updater={updater}
-          onInvertSpells={handleInvertSpells}
-          onSelectTab={setActiveTab}
-        />
+        <ShellErrorBoundary>
+          <AppTabsViewport
+            activeTab={activeTab}
+            isBooting={boot.isBooting}
+            disableTabTransitions={boot.isBooting || graphics.isZeroGpu || prefersReducedMotion}
+            prefs={prefs}
+            lcu={lcu}
+            playerProfile={playerProfile}
+            ranked={ranked}
+            arena={arena}
+            aram={aram}
+            updater={updater}
+            onInvertSpells={handleInvertSpells}
+            onSelectTab={setActiveTab}
+          />
 
-        <NavigationDock
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          onRankedClick={handleRankedDockClick}
-          onArenaClick={handleArenaDockClick}
-          onAramClick={handleAramDockClick}
-          aramIconSrc={resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)}
-        />
+          <NavigationDock
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            onRankedClick={handleRankedDockClick}
+            onArenaClick={handleArenaDockClick}
+            onAramClick={handleAramDockClick}
+            aramIconSrc={resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)}
+          />
 
-        {boot.isBooting ? (
-          <StartupLoadingScreen
-            progress={boot.progress}
-            stageKey={boot.stageKey}
-            isExiting={boot.isExiting}
-          />
-        ) : !prefs.preferencesReady ? null : prefs.needsLanguageOnboarding ? (
-          <LanguageOnboardingModal
-            selectedLocale={locale}
-            onSelectLocale={prefs.previewOnboardingLocale}
-            onConfirm={prefs.confirmLanguageOnboarding}
-          />
-        ) : prefs.needsFlashOnboarding ? (
-          <FlashOnboardingModal
-            selectedFlashKey={preferences.flashKey}
-            onSelectFlashKey={prefs.previewOnboardingFlashKey}
-            onConfirm={prefs.confirmFlashOnboarding}
-          />
-        ) : null}
+          {boot.isBooting ? (
+            <StartupLoadingScreen
+              progress={boot.progress}
+              stageKey={boot.stageKey}
+              isExiting={boot.isExiting}
+            />
+          ) : !prefs.preferencesReady ? null : prefs.needsLanguageOnboarding ? (
+            <LanguageOnboardingModal
+              selectedLocale={locale}
+              onSelectLocale={prefs.previewOnboardingLocale}
+              onConfirm={prefs.confirmLanguageOnboarding}
+            />
+          ) : prefs.needsFlashOnboarding ? (
+            <FlashOnboardingModal
+              selectedFlashKey={preferences.flashKey}
+              onSelectFlashKey={prefs.previewOnboardingFlashKey}
+              onConfirm={prefs.confirmFlashOnboarding}
+            />
+          ) : null}
+        </ShellErrorBoundary>
       </main>
     </I18nProvider>
   );

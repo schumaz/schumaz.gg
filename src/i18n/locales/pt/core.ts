@@ -72,6 +72,15 @@ export const ptCore: CoreTranslations = {
     portableAvailable: "Nova versão v{version} disponível • Baixar no GitHub",
     dismissAria: "Dispensar aviso de atualização",
   },
+  errorBoundary: {
+    shellTitle: "Algo deu errado",
+    shellDesc:
+      "Um erro inesperado interrompeu a área principal. Os controles da janela continuam ativos enquanto você tenta novamente ou recarrega.",
+    tabTitle: "Falha ao exibir esta aba",
+    tabDesc:
+      "Ocorreu um erro inesperado ao renderizar os dados. As demais abas e os controles da janela continuam funcionando.",
+    reloadApp: "Recarregar interface",
+  },
   idle: {
     runesBadge: "schumaz.gg · Runas",
     loadingTitle: "Carregando Build",

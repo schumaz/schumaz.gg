@@ -72,6 +72,15 @@ export const enCore: CoreTranslations = {
     portableAvailable: "New version v{version} available • Download on GitHub",
     dismissAria: "Dismiss update notification",
   },
+  errorBoundary: {
+    shellTitle: "Something went wrong",
+    shellDesc:
+      "An unexpected error interrupted the workspace. Window controls remain active while you retry or reload.",
+    tabTitle: "Failed to render this tab",
+    tabDesc:
+      "An unexpected payload or interface error occurred here. Other tabs and window controls remain active.",
+    reloadApp: "Reload interface",
+  },
   idle: {
     runesBadge: "schumaz.gg · Runes",
     loadingTitle: "Loading Build",

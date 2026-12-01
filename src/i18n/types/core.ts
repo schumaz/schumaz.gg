@@ -86,6 +86,13 @@ export interface CoreTranslations {
     portableAvailable: string;
     dismissAria: string;
   };
+  errorBoundary: {
+    shellTitle: string;
+    shellDesc: string;
+    tabTitle: string;
+    tabDesc: string;
+    reloadApp: string;
+  };
   idle: {
     runesBadge: string;
     loadingTitle: string;
