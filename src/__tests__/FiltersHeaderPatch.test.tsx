@@ -36,19 +36,20 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     );
 
     const posTrigger = screen.getByTestId("filter-position");
+    expect(posTrigger.id).toBeTruthy();
 
     fireEvent.keyDown(posTrigger, { key: "ArrowDown" });
     expect(posTrigger).toHaveAttribute("aria-expanded", "true");
-    expect(posTrigger).toHaveAttribute("aria-activedescendant", "filter-position-option-2");
+    expect(posTrigger).toHaveAttribute("aria-activedescendant", `${posTrigger.id}-option-2`);
 
     fireEvent.keyDown(posTrigger, { key: "ArrowDown" });
-    expect(posTrigger).toHaveAttribute("aria-activedescendant", "filter-position-option-3");
+    expect(posTrigger).toHaveAttribute("aria-activedescendant", `${posTrigger.id}-option-3`);
 
     fireEvent.keyDown(posTrigger, { key: "End" });
-    expect(posTrigger).toHaveAttribute("aria-activedescendant", "filter-position-option-4");
+    expect(posTrigger).toHaveAttribute("aria-activedescendant", `${posTrigger.id}-option-4`);
 
     fireEvent.keyDown(posTrigger, { key: "Home" });
-    expect(posTrigger).toHaveAttribute("aria-activedescendant", "filter-position-option-0");
+    expect(posTrigger).toHaveAttribute("aria-activedescendant", `${posTrigger.id}-option-0`);
 
     fireEvent.keyDown(posTrigger, { key: "Escape" });
     expect(posTrigger).toHaveAttribute("aria-expanded", "false");
@@ -173,5 +174,46 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     const listbox = screen.getByRole("listbox", { name: "Patch:" });
     fireEvent.click(within(listbox).getByRole("option", { name: "Patch 16.22 (Mais atual)" }));
     expect(onFilterChange).toHaveBeenCalledWith("patch", "16.22");
+  });
+
+  it("assigns unique DOM IDs across simultaneously mounted FiltersHeader and PatchProtectionIndicator instances", () => {
+    const protectedBuild: ChampionBuild = {
+      ...mockBuild,
+      active_patch: "16.21",
+      available_patches: ["16.22", "16.21"],
+      patch_fallback_applied: true,
+      patch_protection_remaining_hours: 38,
+    };
+
+    const { container } = render(
+      <>
+        <FiltersHeader
+          build={protectedBuild}
+          champSelect={summonerRiftChampSelect}
+          loading={false}
+          onFilterChange={vi.fn()}
+        />
+        <FiltersHeader
+          build={protectedBuild}
+          champSelect={summonerRiftChampSelect}
+          loading={false}
+          onFilterChange={vi.fn()}
+        />
+      </>
+    );
+
+    const indicators = screen.getAllByTestId("patch-protection-indicator");
+    expect(indicators).toHaveLength(2);
+    indicators.forEach((el) => fireEvent.mouseEnter(el));
+
+    const tooltips = screen.getAllByTestId("patch-protection-tooltip");
+    expect(tooltips).toHaveLength(2);
+    expect(tooltips[0].id).not.toBe(tooltips[1].id);
+    expect(indicators[0]).toHaveAttribute("aria-describedby", tooltips[0].id);
+    expect(indicators[1]).toHaveAttribute("aria-describedby", tooltips[1].id);
+
+    const allIds = Array.from(container.querySelectorAll("[id]")).map((el) => el.id);
+    expect(allIds.length).toBeGreaterThanOrEqual(18);
+    expect(new Set(allIds).size).toBe(allIds.length);
   });
 });

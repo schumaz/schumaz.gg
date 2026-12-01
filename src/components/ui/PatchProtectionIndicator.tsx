@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 interface PatchProtectionIndicatorProps {
   remainingHoursShort: string | null;
@@ -15,7 +15,9 @@ export function PatchProtectionIndicator({
   idPrefix = "",
 }: PatchProtectionIndicatorProps) {
   const [showTooltip, setShowTooltip] = useState(false);
-  const tooltipId = `${idPrefix}patch-protection-tooltip`;
+  const instanceId = useId();
+  const tooltipTestId = `${idPrefix}patch-protection-tooltip`;
+  const tooltipId = `${tooltipTestId}-${instanceId}`;
 
   return (
     <div
@@ -45,7 +47,7 @@ export function PatchProtectionIndicator({
           id={tooltipId}
           role="tooltip"
           className="patch-protection-tooltip"
-          data-testid={tooltipId}
+          data-testid={tooltipTestId}
         >
           {tooltipText}
         </div>

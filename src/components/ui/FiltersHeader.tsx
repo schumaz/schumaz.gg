@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import { ChampionBuild, ChampSelectedPayload } from "../../types";
 import { ChampHeroTop, resolveChampHeroQueueLabel } from "./ChampHeroTop";
@@ -45,6 +45,15 @@ export function FiltersHeader({
   onSelectLobbySlot,
 }: FiltersHeaderProps) {
   const { t } = useTranslation();
+  const baseId = useId();
+  const tierId = `${baseId}-filter-tier`;
+  const tierLabelId = `${tierId}-label`;
+  const positionId = `${baseId}-filter-position`;
+  const positionLabelId = `${positionId}-label`;
+  const regionId = `${baseId}-filter-region`;
+  const regionLabelId = `${regionId}-label`;
+  const patchId = `${baseId}-filter-patch`;
+  const patchLabelId = `${patchId}-label`;
 
   const isArena = isArenaBuildContext(build, champSelect);
   const isAram = isAramMode || isAramBuildContextMode(build, champSelect);
@@ -117,12 +126,12 @@ export function FiltersHeader({
       <div className="champ-filters-bar" data-testid="champ-filters-bar">
         {!isArena && (
           <div className="filter-group">
-            <label id="filter-tier-label" htmlFor="filter-tier" className="filter-label">
+            <label id={tierLabelId} htmlFor={tierId} className="filter-label">
               {t("filters.eloLabel")}
             </label>
             <FilterDropdown
-              id="filter-tier"
-              labelId="filter-tier-label"
+              id={tierId}
+              labelId={tierLabelId}
               testId="filter-tier"
               value={build.active_tier || (isAram ? "all" : "emerald_plus")}
               options={tierOptions}
@@ -134,12 +143,12 @@ export function FiltersHeader({
 
         {!isAram && !isArena && (
           <div className="filter-group">
-            <label id="filter-position-label" htmlFor="filter-position" className="filter-label">
+            <label id={positionLabelId} htmlFor={positionId} className="filter-label">
               {t("filters.laneLabel")}
             </label>
             <FilterDropdown
-              id="filter-position"
-              labelId="filter-position-label"
+              id={positionId}
+              labelId={positionLabelId}
               testId="filter-position"
               value={build.active_position || "mid"}
               options={positionOptions}
@@ -151,12 +160,12 @@ export function FiltersHeader({
 
         {!isArena && (
           <div className="filter-group">
-            <label id="filter-region-label" htmlFor="filter-region" className="filter-label">
+            <label id={regionLabelId} htmlFor={regionId} className="filter-label">
               {t("filters.regionLabel")}
             </label>
             <FilterDropdown
-              id="filter-region"
-              labelId="filter-region-label"
+              id={regionId}
+              labelId={regionLabelId}
               testId="filter-region"
               value={build.active_region || "global"}
               options={regionOptions}
@@ -167,12 +176,12 @@ export function FiltersHeader({
         )}
 
         <div className="filter-group filter-group-patch">
-          <label id="filter-patch-label" htmlFor="filter-patch" className="filter-label">
+          <label id={patchLabelId} htmlFor={patchId} className="filter-label">
             {t("filters.patchLabel")}
           </label>
           <FilterDropdown
-            id="filter-patch"
-            labelId="filter-patch-label"
+            id={patchId}
+            labelId={patchLabelId}
             testId="filter-patch"
             value={build.active_patch || patchOptions[0] || ""}
             options={patchDropdownOptions}
