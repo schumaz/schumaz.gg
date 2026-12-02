@@ -208,6 +208,7 @@ export const SettingsTab = memo(function SettingsTab({
         />
 
         <SettingsSystemSection
+          isActive={isActive}
           cacheInfo={cacheInfo}
           cacheLoading={cacheLoading}
           cacheClearing={cacheClearing}

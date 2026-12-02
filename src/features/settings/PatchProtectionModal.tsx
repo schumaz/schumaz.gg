@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { createPortal } from "react-dom";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";
 
 interface PatchProtectionModalProps {
@@ -11,6 +13,9 @@ export function PatchProtectionModal({
   onAccept,
 }: PatchProtectionModalProps) {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(dialogRef);
 
   return createPortal(
     <div
@@ -23,6 +28,8 @@ export function PatchProtectionModal({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="card modal-dialog is-danger"
         role="dialog"
         aria-modal="true"

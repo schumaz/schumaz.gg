@@ -9,6 +9,7 @@ import type { DiagnosticsFeedbackStatus } from "./useDiagnostics";
 import type { LocalCacheStatus } from "./useLocalCache";
 
 interface SettingsSystemSectionProps {
+  isActive?: boolean;
   cacheInfo?: LocalCacheInfo | null;
   cacheLoading?: boolean;
   cacheClearing?: boolean;
@@ -29,6 +30,7 @@ interface SettingsSystemSectionProps {
 }
 
 export function SettingsSystemSection({
+  isActive = true,
   cacheInfo = null,
   cacheLoading = false,
   cacheClearing = false,
@@ -55,6 +57,7 @@ export function SettingsSystemSection({
 
       <section className="card settings-group-card" data-testid="settings-subgroup-system">
         <SettingsCacheSubsection
+          isActive={isActive}
           cacheInfo={cacheInfo}
           cacheLoading={cacheLoading}
           cacheClearing={cacheClearing}

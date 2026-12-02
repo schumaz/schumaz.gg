@@ -13,6 +13,7 @@ import { RankedTab, type RankedChampionShortcut, type useRanked } from "./featur
 export interface AppTabsViewportProps {
   activeTab: ActiveTab;
   isBooting: boolean;
+  isBlockedByOverlay?: boolean;
   disableTabTransitions?: boolean;
   prefs: ReturnType<typeof usePreferences>;
   lcu: ReturnType<typeof useLcuEvents>;
@@ -28,6 +29,7 @@ export interface AppTabsViewportProps {
 export function AppTabsViewport({
   activeTab,
   isBooting,
+  isBlockedByOverlay = false,
   disableTabTransitions = false,
   prefs,
   lcu,
@@ -74,7 +76,7 @@ export function AppTabsViewport({
       data-entering-tab={tabTransition.enteringTab ?? undefined}
       data-exiting-tab={tabTransition.exitingTab ?? undefined}
       data-transition-dir={hasActiveTransition ? tabTransition.direction : undefined}
-      aria-hidden={isBooting || undefined}
+      aria-hidden={isBooting || isBlockedByOverlay || undefined}
     >
       <TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={[playerProfile.profile, lcu.summoner]}>
         <ProfileTab

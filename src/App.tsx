@@ -22,9 +22,7 @@ import { AppTabsViewport } from "./AppTabsViewport";
 export * from "./types";
 export * from "./utils/spells";
 
-export interface AppProps {
-  forceStartupLoading?: boolean;
-}
+export interface AppProps { forceStartupLoading?: boolean; }
 
 function App({ forceStartupLoading }: AppProps = {}) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("profile");
@@ -167,6 +165,8 @@ function App({ forceStartupLoading }: AppProps = {}) {
     if (wasAlreadyOnArena && arena.selectedChampion) arena.clearSelectedChampion();
   }, [activeTab, arena.selectedChampion, arena.clearSelectedChampion]);
 
+  const hasOnboardingOverlay = !boot.isBooting && prefs.preferencesReady && (prefs.needsLanguageOnboarding || prefs.needsFlashOnboarding);
+
   return (
     <I18nProvider locale={locale} onLocaleChange={prefs.changeLanguage}>
       <main
@@ -198,6 +198,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
           <AppTabsViewport
             activeTab={activeTab}
             isBooting={boot.isBooting}
+            isBlockedByOverlay={hasOnboardingOverlay}
             disableTabTransitions={boot.isBooting || graphics.isZeroGpu || prefersReducedMotion}
             prefs={prefs}
             lcu={lcu}

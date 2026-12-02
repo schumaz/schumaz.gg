@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import flashSpellIconUrl from "../../assets/spells/SummonerFlash.png";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";
 import { FlashKeyPreference } from "../../types";
 
@@ -14,9 +16,14 @@ export function FlashOnboardingModal({
   onConfirm,
 }: FlashOnboardingModalProps) {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(dialogRef);
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="language-onboarding-backdrop flash-onboarding-backdrop"
       data-testid="flash-onboarding-modal"
       role="dialog"

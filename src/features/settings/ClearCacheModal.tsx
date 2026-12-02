@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CacheClearScope, LocalCacheInfo } from "../../types";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";
 
 interface ClearCacheModalProps {
@@ -18,6 +19,9 @@ export function ClearCacheModal({
 }: ClearCacheModalProps) {
   const { t } = useTranslation();
   const [pendingScope, setPendingScope] = useState<CacheClearScope | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(dialogRef, { focusTriggerKey: pendingScope });
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -71,6 +75,8 @@ export function ClearCacheModal({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className={`card modal-dialog ${
           pendingScope ? "is-danger settings-cache-confirm-dialog" : "settings-cache-modal-dialog"
         }`}

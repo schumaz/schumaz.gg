@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CacheClearScope, LocalCacheInfo } from "../../types";
 import type { LocalCacheStatus } from "./useLocalCache";
 import { ClearCacheModal } from "./ClearCacheModal";
@@ -19,6 +19,7 @@ export function formatCacheBytes(bytes: number): string {
 }
 
 interface SettingsCacheSubsectionProps {
+  isActive?: boolean;
   cacheInfo?: LocalCacheInfo | null;
   cacheLoading?: boolean;
   cacheClearing?: boolean;
@@ -27,6 +28,7 @@ interface SettingsCacheSubsectionProps {
 }
 
 export function SettingsCacheSubsection({
+  isActive = true,
   cacheInfo = null,
   cacheLoading = false,
   cacheClearing = false,
@@ -35,6 +37,12 @@ export function SettingsCacheSubsection({
 }: SettingsCacheSubsectionProps) {
   const { t } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isActive) {
+      setModalOpen(false);
+    }
+  }, [isActive]);
 
   const sizeLabel =
     cacheLoading && !cacheInfo

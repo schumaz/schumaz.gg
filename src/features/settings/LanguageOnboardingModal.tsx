@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { AppLocale, useTranslation } from "../../i18n";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { LanguageFlag } from "../../components/ui/LanguageFlag";
 
 interface LanguageOnboardingModalProps {
@@ -13,9 +15,14 @@ export function LanguageOnboardingModal({
   onConfirm,
 }: LanguageOnboardingModalProps) {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(dialogRef);
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="language-onboarding-backdrop"
       data-testid="language-onboarding-modal"
       role="dialog"

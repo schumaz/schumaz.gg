@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import appIconUrl from "../../assets/app-icon.png";
 import type { StartupStageKey } from "../../hooks/useAppBootstrap";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";
 
 interface StartupLoadingScreenProps {
@@ -14,11 +16,15 @@ export function StartupLoadingScreen({
   isExiting,
 }: StartupLoadingScreenProps) {
   const { t } = useTranslation();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(dialogRef, { active: !isExiting, restoreFocus: false });
   const clampedProgress = Math.max(0, Math.min(100, Math.round(progress)));
   const statusLabel = t(`startup.stages.${stageKey}`);
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className={`startup-overlay ${isExiting ? "is-exiting" : ""}`.trim()}
       role="dialog"
       aria-modal="true"

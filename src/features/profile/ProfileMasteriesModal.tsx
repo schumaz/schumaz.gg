@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChampionMasteryInfo } from "../../types";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";
 import { SearchInput } from "../../components/ui";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -40,6 +41,9 @@ export function ProfileMasteriesModal({
   const { t, locale, formatNumber, formatRelativeTime } = useTranslation();
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<MasterySortKey>("points");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalFocusTrap(dialogRef);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -64,6 +68,8 @@ export function ProfileMasteriesModal({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="card modal-dialog masteries-modal-dialog"
         role="dialog"
         aria-modal="true"
@@ -84,16 +90,7 @@ export function ProfileMasteriesModal({
             aria-label={t("profile.masteriesModalCloseAria")}
             onClick={onClose}
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
