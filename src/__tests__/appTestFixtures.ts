@@ -44,6 +44,8 @@ export function makeDefaultMockAppSettings(): AppSettings {
       rankedFilterLane: "all",
       rankedFilterPatch: null,
       rankedChampionTierFilter: "all",
+      arenaFilterPatch: null,
+      arenaChampionTierFilter: "all",
       lastSummonerId: null,
     },
     updater: {

@@ -75,33 +75,24 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const currentChampionId = lcu.champSelect?.champion_id ?? lcu.build?.champion_id ?? null;
 
   const aramPersistence = useMemo(
-    () => ({
-      savedAramMode: navigationState?.savedAramMode ?? null,
-      savedLastChampion: navigationState?.aramMayhemLastChampion ?? null,
-      onNavigationPatch: updateNavigationState,
-    }),
+    () => ({ savedAramMode: navigationState?.savedAramMode ?? null, savedLastChampion: navigationState?.aramMayhemLastChampion ?? null, onNavigationPatch: updateNavigationState }),
     [navigationState?.savedAramMode, navigationState?.aramMayhemLastChampion, updateNavigationState]
   );
 
   const rankedPersistence = useMemo(
-    () => ({
-      savedFilters: navigationState
-        ? {
-            region: navigationState.rankedFilterRegion,
-            tier: navigationState.rankedFilterTier,
-            lane: navigationState.rankedFilterLane,
-            patch: navigationState.rankedFilterPatch ?? null,
-          }
-        : undefined,
-      onNavigationPatch: updateNavigationState,
-    }),
+    () => ({ savedFilters: navigationState ? { region: navigationState.rankedFilterRegion, tier: navigationState.rankedFilterTier, lane: navigationState.rankedFilterLane, patch: navigationState.rankedFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
     [navigationState, updateNavigationState]
+  );
+
+  const arenaPersistence = useMemo(
+    () => ({ savedFilters: navigationState ? { patch: navigationState.arenaFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
+    [navigationState?.arenaFilterPatch, updateNavigationState]
   );
 
   const patch48hProtection = preferences.patch48hProtection ?? true;
   const aram = useAram(activeTab === "aram", currentChampionId, locale, aramPersistence, preferences.flashKey);
   const ranked = useRanked(activeTab === "ranked", preferences.flashKey, patch48hProtection, locale, rankedPersistence);
-  const arena = useArena(activeTab === "arena", patch48hProtection, locale);
+  const arena = useArena(activeTab === "arena", patch48hProtection, locale, arenaPersistence);
 
   useEffect(() => {
     patchChangeHandlersRef.current = [ranked.handlePatchProtectionChange, arena.handlePatchProtectionChange, aram.handlePatchProtectionChange];

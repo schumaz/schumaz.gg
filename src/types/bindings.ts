@@ -972,6 +972,9 @@ export type NavigationStatePatch_Deserialize = {
 	/**  Empty string clears `ranked_filter_patch` to `None`. */
 	rankedFilterPatch?: string | null,
 	rankedChampionTierFilter?: string | null,
+	/**  Empty string clears `arena_filter_patch` to `None`. */
+	arenaFilterPatch?: string | null,
+	arenaChampionTierFilter?: string | null,
 	lastSummonerId?: number | null,
 };
 
@@ -986,6 +989,9 @@ export type NavigationStatePatch_Serialize = {
 	/**  Empty string clears `ranked_filter_patch` to `None`. */
 	rankedFilterPatch: string | null,
 	rankedChampionTierFilter: string | null,
+	/**  Empty string clears `arena_filter_patch` to `None`. */
+	arenaFilterPatch: string | null,
+	arenaChampionTierFilter: string | null,
 	lastSummonerId: number | null,
 };
 
@@ -998,6 +1004,8 @@ export type NavigationState_Deserialize = {
 	rankedFilterLane: string,
 	rankedFilterPatch?: string | null,
 	rankedChampionTierFilter: string,
+	arenaFilterPatch?: string | null,
+	arenaChampionTierFilter: string,
 	lastSummonerId?: number | null,
 };
 
@@ -1010,6 +1018,8 @@ export type NavigationState_Serialize = {
 	rankedFilterLane: string,
 	rankedFilterPatch: string | null,
 	rankedChampionTierFilter: string,
+	arenaFilterPatch: string | null,
+	arenaChampionTierFilter: string,
 	lastSummonerId: number | null,
 };
 

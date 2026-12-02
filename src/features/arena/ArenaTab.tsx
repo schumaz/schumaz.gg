@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type {
@@ -7,11 +7,7 @@ import type {
   ChampionBuild,
 } from "../../types";
 import { getChampionTierLabel } from "../aram/aramHelpers";
-import {
-  ArenaFilters,
-  loadSavedArenaTierFilter,
-  saveArenaTierFilter,
-} from "./arenaStorage";
+import { ArenaFilters, normalizeArenaTierFilter } from "./arenaStorage";
 import { groupArenaByTier, normalizeArenaSearch } from "./arenaHelpers";
 import { ArenaToolbarCard } from "./ArenaToolbarCard";
 import { ArenaTierListCard } from "./ArenaTierListCard";
@@ -41,6 +37,8 @@ interface ArenaTabProps {
   onRetryTierList: () => void;
   onRetryBuild: () => void;
   onSelectBuild: (index: number) => void;
+  savedChampionTierFilter?: string;
+  onChampionTierFilterChange?: (tier: string) => void;
 }
 
 /**
@@ -65,14 +63,25 @@ export const ArenaTab = memo(function ArenaTab({
   onRetryTierList,
   onRetryBuild,
   onSelectBuild,
+  savedChampionTierFilter,
+  onChampionTierFilterChange,
 }: ArenaTabProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
-  const [tierFilter, setTierFilter] = useState<string>(() => loadSavedArenaTierFilter());
+  const [tierFilter, setTierFilter] = useState<string>(() =>
+    normalizeArenaTierFilter(savedChampionTierFilter)
+  );
+
+  useEffect(() => {
+    if (savedChampionTierFilter !== undefined) {
+      setTierFilter(normalizeArenaTierFilter(savedChampionTierFilter));
+    }
+  }, [savedChampionTierFilter]);
 
   const handleSelectTierFilter = (next: string) => {
-    setTierFilter(next);
-    saveArenaTierFilter(next);
+    const normalized = normalizeArenaTierFilter(next);
+    setTierFilter(normalized);
+    onChampionTierFilterChange?.(normalized);
   };
 
   const filteredChampions = useMemo(() => {

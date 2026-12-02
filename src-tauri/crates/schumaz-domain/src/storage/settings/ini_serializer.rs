@@ -133,6 +133,14 @@ pub fn serialize_user_settings_ini(s: &AppSettings) -> String {
         "RankedChampionTierFilter={}\n",
         s.navigation.ranked_champion_tier_filter
     ));
+    match &s.navigation.arena_filter_patch {
+        Some(p) => out.push_str(&format!("ArenaFilterPatch={p}\n")),
+        None => out.push_str("ArenaFilterPatch=\n"),
+    }
+    out.push_str(&format!(
+        "ArenaChampionTierFilter={}\n",
+        s.navigation.arena_champion_tier_filter
+    ));
     match s.navigation.last_summoner_id {
         Some(id) => out.push_str(&format!("LastSummonerId={id}\n\n")),
         None => out.push_str("LastSummonerId=\n\n"),

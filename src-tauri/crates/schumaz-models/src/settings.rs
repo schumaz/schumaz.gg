@@ -83,6 +83,8 @@ pub struct NavigationState {
     pub ranked_filter_lane: String,
     pub ranked_filter_patch: Option<String>,
     pub ranked_champion_tier_filter: String,
+    pub arena_filter_patch: Option<String>,
+    pub arena_champion_tier_filter: String,
     pub last_summoner_id: Option<u64>,
 }
 
@@ -97,6 +99,8 @@ impl Default for NavigationState {
             ranked_filter_lane: "all".to_string(),
             ranked_filter_patch: None,
             ranked_champion_tier_filter: "all".to_string(),
+            arena_filter_patch: None,
+            arena_champion_tier_filter: "all".to_string(),
             last_summoner_id: None,
         }
     }
@@ -135,6 +139,9 @@ pub struct NavigationStatePatch {
     /// Empty string clears `ranked_filter_patch` to `None`.
     pub ranked_filter_patch: Option<String>,
     pub ranked_champion_tier_filter: Option<String>,
+    /// Empty string clears `arena_filter_patch` to `None`.
+    pub arena_filter_patch: Option<String>,
+    pub arena_champion_tier_filter: Option<String>,
     pub last_summoner_id: Option<u64>,
 }
 

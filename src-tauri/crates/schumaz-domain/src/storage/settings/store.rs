@@ -63,6 +63,13 @@ pub fn apply_navigation_patch(nav: &mut NavigationState, patch: NavigationStateP
     if let Some(ct) = patch.ranked_champion_tier_filter {
         nav.ranked_champion_tier_filter = validate_champion_tier_filter(&ct);
     }
+    if let Some(p) = patch.arena_filter_patch {
+        let trimmed = p.trim();
+        nav.arena_filter_patch = (!trimmed.is_empty()).then(|| trimmed.to_string());
+    }
+    if let Some(ct) = patch.arena_champion_tier_filter {
+        nav.arena_champion_tier_filter = validate_champion_tier_filter(&ct);
+    }
     if let Some(id) = patch.last_summoner_id
         && id > 0
     {

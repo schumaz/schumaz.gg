@@ -16,6 +16,8 @@ export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   rankedFilterLane: "all",
   rankedFilterPatch: null,
   rankedChampionTierFilter: "all",
+  arenaFilterPatch: null,
+  arenaChampionTierFilter: "all",
   lastSummonerId: null,
 };
 
@@ -89,6 +91,16 @@ export function mergeNavigationState(
       patch.rankedChampionTierFilter !== undefined && patch.rankedChampionTierFilter !== null
         ? patch.rankedChampionTierFilter
         : base.rankedChampionTierFilter,
+    arenaFilterPatch:
+      patch.arenaFilterPatch !== undefined
+        ? patch.arenaFilterPatch === ""
+          ? null
+          : patch.arenaFilterPatch
+        : base.arenaFilterPatch ?? null,
+    arenaChampionTierFilter:
+      patch.arenaChampionTierFilter !== undefined && patch.arenaChampionTierFilter !== null
+        ? patch.arenaChampionTierFilter
+        : base.arenaChampionTierFilter,
     lastSummonerId:
       patch.lastSummonerId !== undefined ? patch.lastSummonerId : base.lastSummonerId ?? null,
   };

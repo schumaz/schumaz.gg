@@ -38,6 +38,8 @@ fn test_ini_roundtrip_and_tolerant_manual_edit_fallback() {
         ranked_filter_lane: "mid".to_string(),
         ranked_filter_patch: Some("16.21".to_string()),
         ranked_champion_tier_filter: "1".to_string(),
+        arena_filter_patch: Some("16.21".to_string()),
+        arena_champion_tier_filter: "2".to_string(),
         last_summoner_id: Some(987654321),
     };
     s.updater = UpdaterSettings {

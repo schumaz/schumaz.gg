@@ -56,15 +56,9 @@ export function AppTabsViewport({
     [openChampionShortcut, onSelectTab]
   );
 
-  const handleProfileModeFilterChange = useCallback(
-    (mode: string) => updateNavigationState({ profileMatchModeFilter: mode }),
-    [updateNavigationState]
-  );
-
-  const handleRankedTierFilterChange = useCallback(
-    (tier: string) => updateNavigationState({ rankedChampionTierFilter: tier }),
-    [updateNavigationState]
-  );
+  const handleProfileModeFilterChange = useCallback((mode: string) => updateNavigationState({ profileMatchModeFilter: mode }), [updateNavigationState]);
+  const handleRankedTierFilterChange = useCallback((tier: string) => updateNavigationState({ rankedChampionTierFilter: tier }), [updateNavigationState]);
+  const handleArenaTierFilterChange = useCallback((tier: string) => updateNavigationState({ arenaChampionTierFilter: tier }), [updateNavigationState]);
 
   const handleCheckForUpdates = useCallback(() => { void checkForUpdates({ manual: true }); }, [checkForUpdates]);
   const handleRestartToUpdate = useCallback(() => { void installAndRestart(); }, [installAndRestart]);
@@ -167,6 +161,8 @@ export function AppTabsViewport({
           onRetryTierList={arena.retryTierList}
           onRetryBuild={arena.retryChampionBuild}
           onSelectBuild={arena.setSelectedBuildIndex}
+          savedChampionTierFilter={navigationState?.arenaChampionTierFilter}
+          onChampionTierFilterChange={handleArenaTierFilterChange}
         />
       </TabErrorBoundary>
 

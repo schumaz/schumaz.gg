@@ -3,6 +3,7 @@ import { waitFor, act, renderHook } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePreferences } from "../features/settings/usePreferences";
 import { useAram } from "../features/aram/useAram";
+import { useArena } from "../features/arena/useArena";
 import { useRanked } from "../features/ranked/useRanked";
 import { buildAssetSegment, isAllowedAssetUrl, resolveCachedAssetUrl } from "../utils/assets";
 import type { AppSettings } from "../types";
@@ -59,6 +60,8 @@ function makeIniSettings(overrides: Partial<AppSettings> = {}): AppSettings {
       rankedFilterLane: "mid",
       rankedFilterPatch: "16.22",
       rankedChampionTierFilter: "0",
+      arenaFilterPatch: "16.22",
+      arenaChampionTierFilter: "1",
       lastSummonerId: 123456,
     },
     ...overrides,
@@ -192,6 +195,25 @@ describe("P9.4 Persistent Disk Cache & UserSettings.ini Integration", () => {
         rankedFilterPatch: "16.22",
       });
       expect(localStorage.getItem("schumaz_ranked_filters")).toBeNull();
+
+      const arenaHook = renderHook(() =>
+        useArena(false, true, "pt_BR", {
+          savedFilters: { patch: "16.22" },
+          onNavigationPatch,
+        })
+      );
+
+      expect(arenaHook.result.current.filters.patch).toBe("16.22");
+
+      act(() => {
+        arenaHook.result.current.handlePatchChange("16.21");
+      });
+
+      expect(onNavigationPatch).toHaveBeenCalledWith({
+        arenaFilterPatch: "16.21",
+      });
+      expect(localStorage.getItem("schumaz.arena.filterPatch")).toBeNull();
+      expect(localStorage.getItem("schumaz.arena.championTierFilter")).toBeNull();
     });
   });
 });

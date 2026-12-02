@@ -21,7 +21,10 @@ describe("ArenaTab App integration & repeated dock click", () => {
     (listen as any).mockImplementation(async () => vi.fn());
     (invoke as any).mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "get_arena_tier_list") {
-        return mockArenaTierResponse;
+        return {
+          ...mockArenaTierResponse,
+          active_patch: (args?.patch as string | null) ?? mockArenaTierResponse.active_patch,
+        };
       }
       if (cmd === "get_arena_champion_build") {
         if (args?.championId === 117) return mockArenaLuluBuild;
@@ -82,5 +85,56 @@ describe("ArenaTab App integration & repeated dock click", () => {
       expect(within(arenaView).getByTestId("arena-tierlist-view")).toBeInTheDocument();
       expect(within(arenaView).queryByTestId("arena-champion-detail")).not.toBeInTheDocument();
     });
+  });
+
+  it("hydrates Arena patch and tier filters from NavigationState and persists changes via update_navigation_state without localStorage", async () => {
+    resetMockAppSettings({
+      navigation: {
+        savedAramMode: null,
+        profileMatchModeFilter: "all",
+        aramMayhemLastChampion: null,
+        rankedFilterRegion: "global",
+        rankedFilterTier: "emerald_plus",
+        rankedFilterLane: "all",
+        rankedFilterPatch: null,
+        rankedChampionTierFilter: "all",
+        arenaFilterPatch: "16.21",
+        arenaChampionTierFilter: "1",
+        lastSummonerId: null,
+      },
+    });
+
+    render(<App />);
+
+    const arenaDockBtn = await screen.findByRole("button", { name: "Arena" });
+    fireEvent.click(arenaDockBtn);
+
+    const arenaView = screen.getByTestId("view-arena");
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: "16.21" });
+      expect(within(arenaView).getByTestId("arena-champ-lulu")).toBeInTheDocument();
+    });
+    expect(within(arenaView).queryByTestId("arena-champ-masteryi")).not.toBeInTheDocument();
+
+    fireEvent.click(within(arenaView).getByTestId("arena-filter-champ-tier"));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Tier:" })).getByRole("option", { name: "OP" }));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("update_navigation_state", {
+        patch: { arenaChampionTierFilter: "0" },
+      });
+    });
+
+    fireEvent.click(within(arenaView).getByTestId("arena-filter-patch"));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Patch:" })).getByRole("option", { name: "Patch 16.22 (Mais atual)" }));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("update_navigation_state", {
+        patch: { arenaFilterPatch: "16.22" },
+      });
+    });
+
+    expect(window.localStorage.getItem("schumaz.arena.filterPatch")).toBeNull();
+    expect(window.localStorage.getItem("schumaz.arena.championTierFilter")).toBeNull();
   });
 });

@@ -186,6 +186,17 @@ pub fn parse_user_settings_ini(raw: &str) -> AppSettings {
                     settings.navigation.ranked_champion_tier_filter =
                         validate_champion_tier_filter(val);
                 }
+                "ArenaFilterPatch" => {
+                    settings.navigation.arena_filter_patch = if val.is_empty() {
+                        None
+                    } else {
+                        Some(val.to_string())
+                    };
+                }
+                "ArenaChampionTierFilter" => {
+                    settings.navigation.arena_champion_tier_filter =
+                        validate_champion_tier_filter(val);
+                }
                 "LastSummonerId" => {
                     if let Ok(id) = val.parse::<u64>()
                         && id > 0
