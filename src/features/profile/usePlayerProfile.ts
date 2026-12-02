@@ -197,15 +197,21 @@ export function usePlayerProfile(
 
   // Force refresh on post-match events (`profile-refresh-requested` / `match-ended`)
   useEffect(() => {
+    let disposed = false;
     let unlistenRefresh: UnlistenFn | undefined;
     const setup = async () => {
       try {
-        unlistenRefresh = await profileIpc.onProfileRefreshRequested(() => {
-          if (summoner) {
+        const unlisten = await profileIpc.onProfileRefreshRequested(() => {
+          if (!disposed && summoner) {
             isFetchingRef.current = false;
             fetchProfile(false, true, true);
           }
         });
+        if (disposed) {
+          unlisten?.();
+          return;
+        }
+        unlistenRefresh = unlisten;
       } catch {
         // Ignore in non-Tauri test environments
       }
@@ -213,7 +219,9 @@ export function usePlayerProfile(
 
     setup();
     return () => {
-      if (unlistenRefresh) unlistenRefresh();
+      disposed = true;
+      unlistenRefresh?.();
+      unlistenRefresh = undefined;
     };
   }, [summoner, fetchProfile]);
 
