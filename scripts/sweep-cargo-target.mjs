@@ -415,7 +415,9 @@ export function runCargoTargetMaintenance({
     const message =
       "[cargo-sweep] cargo-sweep is not installed. Run 'cargo install cargo-sweep --locked' to enable time/toolchain cleanup.";
     if (allowMissing) {
-      console.warn(message);
+      if (!quiet) {
+        console.warn(message);
+      }
       return {
         status: "skipped-missing-tool",
         pruneResult,

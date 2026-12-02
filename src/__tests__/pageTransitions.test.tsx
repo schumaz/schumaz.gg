@@ -136,8 +136,7 @@ describe("Page & Subview Transitions", () => {
     render(<App />);
 
     await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     const viewport = document.querySelector(".tabs-viewport") as HTMLElement;
@@ -155,8 +154,8 @@ describe("Page & Subview Transitions", () => {
     expect(viewport).toHaveAttribute("data-exiting-tab", "ranked");
     expect(viewport).toHaveAttribute("data-transition-dir", "backward");
 
-    act(() => {
-      vi.advanceTimersByTime(TAB_TRANSITION_CLEANUP_MS);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TAB_TRANSITION_CLEANUP_MS);
     });
     expect(viewport).not.toHaveAttribute("data-entering-tab");
     expect(viewport).not.toHaveAttribute("data-exiting-tab");

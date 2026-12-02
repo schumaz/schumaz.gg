@@ -34,16 +34,7 @@ interface ProfileTabProps {
 }
 
 const PROFILE_IDLE_ICON = (
-  <svg
-    viewBox="0 0 24 24"
-    width="42"
-    height="42"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
+  <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
     <circle cx="12" cy="7" r="4" />
   </svg>
@@ -67,7 +58,7 @@ export const ProfileTab = memo(function ProfileTab({
   const { t } = useTranslation();
   const [selectedMode, setSelectedMode] = useState<string>(savedModeFilter || "all");
   const [refreshCount, setRefreshCount] = useState(0);
-  const [masteriesModalOpen, setMasteriesModalOpen] = useState(false);
+  const [masteriesModalSummonerId, setMasteriesModalSummonerId] = useState<number | null>(null);
 
   useEffect(() => {
     if (savedModeFilter) {
@@ -84,52 +75,48 @@ export const ProfileTab = memo(function ProfileTab({
   );
 
   const displaySummoner = summoner ?? profile?.summoner ?? null;
+  const displaySummonerId = displaySummoner?.summonerId ?? null;
   const allMasteries = useMemo(() => resolveAllMasteries(profile), [profile]);
 
+  const masteriesModalOpen = isActive && displaySummonerId !== null && masteriesModalSummonerId === displaySummonerId;
+
   useEffect(() => {
-    setMasteriesModalOpen(false);
-  }, [isActive, displaySummoner?.summonerId]);
+    if (masteriesModalSummonerId !== null && (!isActive || masteriesModalSummonerId !== displaySummonerId)) {
+      setMasteriesModalSummonerId(null);
+    }
+  }, [isActive, displaySummonerId, masteriesModalSummonerId]);
 
   const handleOpenChampionBuild = useMemo(
     () =>
       onOpenChampionBuild
         ? (target: ProfileChampionTarget) => {
-            setMasteriesModalOpen(false);
+            setMasteriesModalSummonerId(null);
             onOpenChampionBuild(target);
           }
         : undefined,
     [onOpenChampionBuild]
   );
-  const pagination = useMatchHistoryPagination(
-    profile,
-    displaySummoner?.summonerId ?? null,
-    summoner !== null
-  );
+  const pagination = useMatchHistoryPagination(profile, displaySummonerId, summoner !== null);
   const resetPagination = pagination.resetPagination;
   const handleRefresh = useCallback(() => {
     resetPagination();
     setRefreshCount((prev) => prev + 1);
     onRefresh();
   }, [resetPagination, onRefresh]);
-  const handleOpenAllMasteries = useCallback(() => setMasteriesModalOpen(true), []);
-  const handleCloseAllMasteries = useCallback(() => setMasteriesModalOpen(false), []);
+  const handleOpenAllMasteries = useCallback(() => {
+    if (displaySummonerId !== null) setMasteriesModalSummonerId(displaySummonerId);
+  }, [displaySummonerId]);
+  const handleCloseAllMasteries = useCallback(() => setMasteriesModalSummonerId(null), []);
   const handleMasteriesModalSelect = useCallback(
     (target: ProfileChampionTarget) => {
-      if (handleOpenChampionBuild) {
-        handleOpenChampionBuild(target);
-      } else {
-        setMasteriesModalOpen(false);
-      }
+      if (handleOpenChampionBuild) handleOpenChampionBuild(target);
+      else setMasteriesModalSummonerId(null);
     },
     [handleOpenChampionBuild]
   );
   const matchesResetKey = useMemo(
-    () => ({
-      summonerId: displaySummoner?.summonerId ?? null,
-      profile,
-      refreshCount,
-    }),
-    [displaySummoner?.summonerId, profile, refreshCount]
+    () => ({ summonerId: displaySummonerId, profile, refreshCount }),
+    [displaySummonerId, profile, refreshCount]
   );
 
   const validMatches = useMemo(

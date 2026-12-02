@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
 import { SettingsTab } from "../features/settings/SettingsTab";
+import { ProfileTab } from "../features/profile/ProfileTab";
 import { ProfileMasteriesModal } from "../features/profile/ProfileMasteriesModal";
+import { mockProfile, mockSummoner } from "../features/profile/__tests__/profileFixtures";
 import { DEFAULT_PREFERENCES, type ChampionMasteryInfo } from "../types";
 import {
   defaultAppInvokeMock,
@@ -203,5 +205,27 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
       expect(screen.queryByTestId("clear-cache-modal")).not.toBeInTheDocument();
     });
     expect(screen.getByTestId("view-runes")).toHaveClass("active-tab");
+  });
+
+  it("keeps ProfileMasteriesModal open when live summoner hydrates same account, and closes on tab switch or account change", () => {
+    const props = { profile: mockProfile, loading: false, errorMsg: null, onRefresh: vi.fn(), isActive: true };
+    const { rerender } = render(<ProfileTab summoner={null} {...props} />);
+
+    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
+    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+
+    rerender(<ProfileTab summoner={mockSummoner} {...props} />);
+    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+
+    rerender(<ProfileTab summoner={mockSummoner} {...props} isActive={false} />);
+    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
+
+    rerender(<ProfileTab summoner={mockSummoner} {...props} isActive={true} />);
+    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
+    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+
+    const otherSummoner = { ...mockSummoner, summonerId: 123456789 };
+    rerender(<ProfileTab summoner={otherSummoner} {...props} profile={{ ...mockProfile, summoner: otherSummoner }} />);
+    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
   });
 });

@@ -162,7 +162,13 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByTestId("view-all-masteries-btn")).toBeInTheDocument());
+    await waitFor(() => {
+      expect(screen.getByTestId("status-connected")).toBeInTheDocument();
+      expect(screen.getByTestId("view-all-masteries-btn")).toBeInTheDocument();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
     expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
 
@@ -174,6 +180,9 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
       expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
       expect(screen.getByTestId("view-ranked")).toHaveClass("active-tab");
       expect(screen.getByTestId("ranked-champion-detail")).toBeInTheDocument();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(invoke).toHaveBeenCalledWith(
       "get_ranked_champion_build",
