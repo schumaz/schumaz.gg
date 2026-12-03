@@ -144,8 +144,8 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
     const firstPill = streakBlock.querySelector(".streak-pill")!;
     const firstPillStyle = window.getComputedStyle(firstPill);
     expect(firstPillStyle.flexShrink).toBe("0");
-    expect(firstPillStyle.width).toBe("22px");
-    expect(firstPillStyle.height).toBe("22px");
+    expect(firstPillStyle.width).toBe(firstPillStyle.height);
+    expect(profileLeftColumnCss).toMatch(/\.streak-pill\s*\{[^}]*width:\s*clamp\(22px,/);
 
     const leftColStyle = window.getComputedStyle(container.querySelector(".profile-col-left")!);
     expect(leftColStyle.overflowY).toBe("auto");

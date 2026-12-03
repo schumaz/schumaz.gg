@@ -7,19 +7,19 @@
 }
 
 .match-scoreboard-drawer {
-  --slot-size: 19px;
+  --slot-size: clamp(19px, calc(19px + var(--ui-grow) * 1.0), 32px);
   --slot-radius: 4px;
-  --trinket-size: 19px;
+  --trinket-size: clamp(19px, calc(19px + var(--ui-grow) * 1.0), 32px);
   --trinket-margin-left: 2px;
   --trinket-ring-alpha: 0.1;
   --loadout-col-gap: 2px;
-  --spell-size: 13px;
+  --spell-size: clamp(13px, calc(13px + var(--ui-grow) * 0.7), 22px);
   --spell-radius: 3px;
   --spell-icon-scale: 1;
-  --rune-keystone-size: 14px;
-  --rune-secondary-size: 11px;
-  --augment-size: 14px;
-  --augment-wide-size: 14px;
+  --rune-keystone-size: clamp(14px, calc(14px + var(--ui-grow) * 0.8), 24px);
+  --rune-secondary-size: clamp(11px, calc(11px + var(--ui-grow) * 0.65), 19px);
+  --augment-size: clamp(14px, calc(14px + var(--ui-grow) * 0.8), 24px);
+  --augment-wide-size: clamp(14px, calc(14px + var(--ui-grow) * 0.8), 24px);
   --augment-radius: 4px;
   --augment-fallback-size: 0.56rem;
   display: flex;
@@ -249,7 +249,7 @@
 .sb-team-columns,
 .sb-player-row {
   display: grid;
-  grid-template-columns: minmax(145px, 14.5fr) minmax(76px, 7.2fr) minmax(72px, 6.8fr) 48px 54px auto;
+  grid-template-columns: minmax(145px, 14.5fr) minmax(76px, 7.2fr) minmax(72px, 6.8fr) 3.45rem 3.86rem auto;
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
@@ -306,8 +306,8 @@
 
 .sb-champ-cell {
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: clamp(26px, calc(26px + var(--ui-grow) * 1.25), 42px);
+  height: clamp(26px, calc(26px + var(--ui-grow) * 1.25), 42px);
   flex-shrink: 0;
 }
 
@@ -351,8 +351,8 @@
 }
 
 .sb-champ-frame {
-  width: 26px;
-  height: 26px;
+  width: clamp(26px, calc(26px + var(--ui-grow) * 1.25), 42px);
+  height: clamp(26px, calc(26px + var(--ui-grow) * 1.25), 42px);
   border-radius: 7px;
 }
 
@@ -365,8 +365,8 @@
 }
 
 .sb-champ-placeholder {
-  width: 26px;
-  height: 26px;
+  width: clamp(26px, calc(26px + var(--ui-grow) * 1.25), 42px);
+  height: clamp(26px, calc(26px + var(--ui-grow) * 1.25), 42px);
   border-radius: 7px;
   border: 1px solid var(--border-highlight);
   background-color: var(--bg-input);

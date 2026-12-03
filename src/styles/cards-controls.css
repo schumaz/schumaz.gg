@@ -141,9 +141,9 @@
 }
 
 .champ-avatar-frame {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: var(--icon-champ-hero-size);
+  height: var(--icon-champ-hero-size);
+  border-radius: clamp(14px, calc(14px + var(--ui-grow) * 0.35), 18px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
 }
 
@@ -160,9 +160,9 @@
 }
 
 .champ-avatar-placeholder {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: var(--icon-champ-hero-size);
+  height: var(--icon-champ-hero-size);
+  border-radius: clamp(14px, calc(14px + var(--ui-grow) * 0.35), 18px);
   background-color: var(--bg-surface);
   border: 2px solid var(--border-subtle);
   display: flex;
@@ -178,7 +178,7 @@
 .champ-hero-card .champ-name,
 .champ-name {
   margin: 0;
-  font-size: clamp(2.65rem, 5.05vw, 4.4rem);
+  font-size: clamp(37px, min(5.05vw, calc(61.6px + var(--ui-grow) * 0.9)), 73px);
   font-weight: 800;
   line-height: 1.16;
   padding-bottom: 0.08em;
@@ -265,7 +265,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 29px;
+  min-height: 2.08rem;
   padding: 4px 10px;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -307,29 +307,29 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 1.29rem;
+  height: 1.29rem;
   flex-shrink: 0;
 }
 
 .filter-option-icon {
-  width: 17px;
-  height: 17px;
+  width: 1.22rem;
+  height: 1.22rem;
   object-fit: contain;
   display: block;
 }
 
 .filter-flag-svg {
-  width: 18px;
-  height: 13px;
+  width: 1.29rem;
+  height: 0.93rem;
   border-radius: 2.5px;
   display: block;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
 .filter-globe-svg {
-  width: 16px;
-  height: 16px;
+  width: 1.15rem;
+  height: 1.15rem;
   display: block;
 }
 
@@ -350,8 +350,8 @@
   left: 0;
   min-width: 100%;
   width: max-content;
-  max-width: 260px;
-  max-height: 260px;
+  max-width: 19rem;
+  max-height: 19rem;
   overflow-y: auto;
   z-index: 60;
   margin: 0;

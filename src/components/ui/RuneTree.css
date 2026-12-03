@@ -63,8 +63,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 3px 9px;
+  min-height: 2.15rem;
+  padding: 4px 9px;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 9px;
@@ -100,21 +100,21 @@
   display: flex;
   align-items: center;
   position: relative;
-  width: 22px;
-  height: 22px;
+  width: calc(var(--icon-rune-page-keystone-size) + 2px);
+  height: calc(var(--icon-rune-page-keystone-size) + 2px);
   flex-shrink: 0;
 }
 
 .rune-page-keystone-icon {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-rune-page-keystone-size);
+  height: var(--icon-rune-page-keystone-size);
   border-radius: 50%;
   border: 1px solid var(--border-subtle);
 }
 
 .rune-page-sub-icon {
-  width: 11px;
-  height: 11px;
+  width: var(--icon-rune-page-sub-size);
+  height: var(--icon-rune-page-sub-size);
   border-radius: 50%;
   position: absolute;
   bottom: -1px;
@@ -159,11 +159,11 @@
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 11px;
-  padding: 9px 10px;
+  padding: 0.65rem 0.78rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 0.52rem;
   transition: border-color 0.18s ease;
 }
 
@@ -199,8 +199,8 @@
 }
 
 .tree-icon {
-  width: 17px;
-  height: 17px;
+  width: var(--icon-rune-tree-size);
+  height: var(--icon-rune-tree-size);
   object-fit: contain;
   flex-shrink: 0;
 }
@@ -228,8 +228,8 @@
 .keystone-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 9px;
+  gap: 0.65rem;
+  padding: 0.45rem 0.68rem;
   background: linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(19, 20, 26, 0.9));
   border: 1px solid var(--accent-border);
   border-radius: 9px;
@@ -242,8 +242,8 @@
 }
 
 .keystone-icon {
-  width: 28px;
-  height: 28px;
+  width: var(--icon-rune-keystone-size);
+  height: var(--icon-rune-keystone-size);
   border-radius: 50%;
   border: 1.5px solid var(--accent-primary);
   background-color: var(--bg-base);
@@ -272,8 +272,8 @@
 .perk-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
+  gap: 0.6rem;
+  padding: 0.38rem 0.6rem;
   background-color: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -288,8 +288,8 @@
 }
 
 .rune-medallion {
-  width: 24px;
-  height: 24px;
+  width: var(--icon-rune-medallion-size);
+  height: var(--icon-rune-medallion-size);
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -306,8 +306,8 @@
 }
 
 .rune-medallion-icon {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-rune-perk-size);
+  height: var(--icon-rune-perk-size);
   border-radius: 50%;
   display: block;
 }
@@ -345,8 +345,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 6px 4px;
+  gap: 0.32rem;
+  padding: 0.45rem 0.3rem;
   background-color: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -361,8 +361,8 @@
 }
 
 .shard-medallion {
-  width: 24px;
-  height: 24px;
+  width: var(--icon-rune-shard-medallion-size);
+  height: var(--icon-rune-shard-medallion-size);
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -379,8 +379,8 @@
 }
 
 .shard-medallion-icon {
-  width: 17px;
-  height: 17px;
+  width: var(--icon-rune-shard-size);
+  height: var(--icon-rune-shard-size);
   border-radius: 50%;
   display: block;
 }

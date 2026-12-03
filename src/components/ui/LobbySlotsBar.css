@@ -51,8 +51,8 @@
 }
 
 .lobby-slot-avatar-frame {
-  width: 22px;
-  height: 22px;
+  width: clamp(22px, calc(22px + var(--ui-grow) * 0.65), 30px);
+  height: clamp(22px, calc(22px + var(--ui-grow) * 0.65), 30px);
   border-radius: 6px;
 }
 
@@ -65,8 +65,8 @@
 }
 
 .lobby-slot-avatar-fallback {
-  width: 22px;
-  height: 22px;
+  width: clamp(22px, calc(22px + var(--ui-grow) * 0.65), 30px);
+  height: clamp(22px, calc(22px + var(--ui-grow) * 0.65), 30px);
   border-radius: 6px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);

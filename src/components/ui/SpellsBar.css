@@ -41,7 +41,7 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 2.86rem;
   padding: 6px 9px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -108,9 +108,9 @@
 }
 
 .spell-card-icon-frame {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: var(--icon-spell-size);
+  height: var(--icon-spell-size);
+  border-radius: clamp(7px, calc(7px + var(--ui-grow) * 0.2), 10px);
 }
 
 .spell-card-icon-frame::after {
@@ -136,8 +136,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 1.05rem;
+  height: 1.05rem;
   background-color: var(--bg-base);
   border: 1px solid var(--accent-border);
   border-radius: 4px;
@@ -153,8 +153,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 1.3rem;
+  height: 1.3rem;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
@@ -203,7 +203,7 @@
   gap: 12px;
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: 2.86rem;
   padding: 6px 9px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -219,8 +219,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 1.9rem;
+  height: 1.9rem;
   padding: 0;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);

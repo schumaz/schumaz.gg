@@ -12,7 +12,7 @@
 }
 
 .settings-restart-text {
-  font-size: 0.82rem;
+  font-size: 0.82em;
   line-height: 1.45;
   color: var(--text-primary);
 }
@@ -25,7 +25,7 @@
   background-color: var(--accent-primary);
   color: #ffffff;
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: 0.82em;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.12s ease;
@@ -102,7 +102,7 @@
   padding: 7px 14px;
   border-radius: 9px;
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: 0.82em;
   font-weight: 600;
   cursor: pointer;
   outline: none;

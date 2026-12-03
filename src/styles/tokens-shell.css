@@ -23,15 +23,41 @@
   --accent-warning: #fbbf24;
   --accent-danger: #f87171;
 
-  /* Centralized Editorial Title Scale (1rem = 14px root) */
-  --title-card-size: clamp(1.4rem, 1.95vw, 1.72rem);
+  /* Viewport-Aware Growth Unit (0px at <=1280x720; scales smoothly up to 1440p+) */
+  --ui-vp-unit: min(1vw, 1.85vh);
+  --ui-grow: max(0px, calc(var(--ui-vp-unit) - 12.8px));
+
+  /* Centralized Editorial Title Scale */
+  --title-card-size: clamp(19.6px, min(1.95vw, 1.72rem), 42px);
   --title-card-weight: 800;
   --title-card-lh: 1.15;
   --title-card-tracking: -0.028em;
 
-  --title-sub-size: 0.9rem;
+  --title-sub-size: 0.95rem;
   --title-sub-weight: 700;
   --title-sub-tracking: -0.015em;
+
+  /* Centralized Fluid Icon Scale (Preserves <=1280x720 baseline, scales proportionally on larger windows) */
+  --icon-item-size: clamp(38px, calc(38px + var(--ui-grow) * 3.0), 80px);
+  --icon-item-core-size: clamp(40px, calc(40px + var(--ui-grow) * 3.2), 84px);
+  --icon-build-mini-size: clamp(24px, min(2.55vw, calc(32.64px + var(--ui-grow) * 2.1)), 60px);
+  --icon-rune-keystone-size: clamp(28px, calc(28px + var(--ui-grow) * 2.4), 60px);
+  --icon-rune-medallion-size: clamp(24px, calc(24px + var(--ui-grow) * 2.1), 52px);
+  --icon-rune-perk-size: clamp(18px, calc(18px + var(--ui-grow) * 1.65), 40px);
+  --icon-rune-shard-medallion-size: clamp(24px, calc(24px + var(--ui-grow) * 1.9), 48px);
+  --icon-rune-shard-size: clamp(17px, calc(17px + var(--ui-grow) * 1.35), 35px);
+  --icon-rune-tree-size: clamp(17px, calc(17px + var(--ui-grow) * 1.1), 32px);
+  --icon-rune-page-keystone-size: clamp(20px, calc(20px + var(--ui-grow) * 1.2), 36px);
+  --icon-rune-page-sub-size: clamp(11px, calc(11px + var(--ui-grow) * 0.7), 20px);
+  --icon-spell-size: clamp(26px, calc(26px + var(--ui-grow) * 2.0), 52px);
+  --icon-champ-hero-size: clamp(56px, calc(56px + var(--ui-grow) * 3.0), 96px);
+  --icon-champ-row-size: clamp(32px, calc(32px + var(--ui-grow) * 2.0), 58px);
+  --icon-augment-size: clamp(34px, calc(34px + var(--ui-grow) * 2.2), 62px);
+  --icon-augment-mayhem-size: clamp(36px, calc(36px + var(--ui-grow) * 2.2), 64px);
+  --icon-synergy-size: clamp(30px, calc(30px + var(--ui-grow) * 1.9), 54px);
+  --icon-lane-size: clamp(14px, calc(14px + var(--ui-grow) * 0.85), 25px);
+  --icon-lane-section-size: clamp(18px, calc(18px + var(--ui-grow) * 1.05), 32px);
+  --icon-dock-size: clamp(18px, calc(18px + var(--ui-grow) * 0.75), 28px);
 
   /* Crisp Augment Rarity Surfaces (Shared Across ARAM Mayhem & Arena, Zero Blur) */
   --rarity-silver-bg: linear-gradient(145deg, rgba(226, 232, 240, 0.16), rgba(148, 163, 184, 0.1));
@@ -61,7 +87,7 @@
   --status-badge-disconnected-border: rgba(255, 159, 10, 0.35);
 
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 14px;
+  font-size: clamp(14px, calc(14px + var(--ui-grow) * 0.9), 25.5px);
   line-height: 1.5;
   color: var(--text-primary);
   background-color: var(--bg-base);
@@ -161,7 +187,7 @@ img {
 .title,
 .header-brand-title {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: clamp(16px, calc(16px + var(--ui-grow) * 0.15), 18px);
   font-weight: 800;
   line-height: 1;
   color: var(--text-primary);
@@ -235,7 +261,7 @@ img {
   gap: 8px;
   padding: 4px 12px;
   border-radius: 9999px;
-  font-size: 0.82rem;
+  font-size: clamp(11.5px, 0.82rem, 13.5px);
   background-color: var(--status-badge-glass-bg);
   background-image: linear-gradient(var(--status-badge-tint), var(--status-badge-tint));
   border: 1px solid var(--border-subtle);
@@ -267,7 +293,7 @@ img {
   background-image: linear-gradient(var(--accent-subtle), var(--accent-subtle));
   border: 1px solid var(--accent-border);
   color: var(--text-primary);
-  font-size: 0.78rem;
+  font-size: clamp(11px, 0.78rem, 13px);
   line-height: 1.2;
   white-space: nowrap;
   transition: border-color 0.2s ease, background-color 0.2s ease;

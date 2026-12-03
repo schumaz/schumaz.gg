@@ -21,7 +21,7 @@
 
 .aram-chooser-title {
   margin: 0 0 6px 0;
-  font-size: clamp(2rem, 3.6vw, 2.8rem);
+  font-size: clamp(28px, min(3.6vw, calc(39.2px + var(--ui-grow) * 0.7)), 48px);
   font-weight: 800;
   line-height: 1.16;
   color: #ffffff;
@@ -37,7 +37,7 @@
 
 .aram-chooser-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(220px, 280px));
+  grid-template-columns: repeat(2, minmax(220px, clamp(280px, 20rem, 380px)));
   gap: 14px;
   width: 100%;
   justify-content: center;
@@ -83,9 +83,9 @@
 }
 
 .aram-choice-icon {
-  width: 44px;
-  height: 44px;
-  padding: 5px;
+  width: clamp(44px, calc(44px + var(--ui-grow) * 1.4), 62px);
+  height: clamp(44px, calc(44px + var(--ui-grow) * 1.4), 62px);
+  padding: clamp(5px, calc(5px + var(--ui-grow) * 0.2), 8px);
   border-radius: 12px;
   display: flex;
   align-items: center;

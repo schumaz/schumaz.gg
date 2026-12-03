@@ -24,15 +24,15 @@
 
 .profile-avatar-wrap {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  height: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
   flex-shrink: 0;
 }
 
 .profile-avatar-frame {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  height: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  border-radius: clamp(16px, calc(16px + var(--ui-grow) * 0.6), 24px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
 }
 
@@ -49,9 +49,9 @@
 }
 
 .profile-avatar-placeholder {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  height: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  border-radius: clamp(16px, calc(16px + var(--ui-grow) * 0.6), 24px);
   border: 1.5px solid var(--accent-border);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
   background-color: var(--bg-surface);
@@ -89,7 +89,7 @@
 .profile-hero-card .profile-summoner-name,
 .profile-summoner-name {
   margin: 0;
-  font-size: clamp(2.3rem, 4.6vw, 4.4rem);
+  font-size: clamp(32.2px, min(4.6vw, calc(61.6px + var(--ui-grow) * 0.9)), 72px);
   font-weight: 800;
   line-height: 1.16;
   padding-bottom: 0.08em;
@@ -130,7 +130,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 58px;
+  min-height: 4.15rem;
   padding: 5px 12px 5px 8px;
   border-radius: 12px;
   background-color: rgba(19, 20, 26, 0.36);
@@ -149,8 +149,8 @@
 }
 
 .ranked-crest-wrap {
-  width: 46px;
-  height: 46px;
+  width: clamp(46px, calc(46px + var(--ui-grow) * 2.6), 80px);
+  height: clamp(46px, calc(46px + var(--ui-grow) * 2.6), 80px);
   display: flex;
   align-items: center;
   justify-content: center;

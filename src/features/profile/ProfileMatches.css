@@ -127,9 +127,9 @@
 }
 
 .match-champ-frame {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: clamp(38px, calc(38px + var(--ui-grow) * 2.4), 70px);
+  height: clamp(38px, calc(38px + var(--ui-grow) * 2.4), 70px);
+  border-radius: clamp(10px, calc(10px + var(--ui-grow) * 0.35), 14px);
 }
 
 .match-champ-icon {
@@ -141,9 +141,9 @@
 }
 
 .match-champ-placeholder {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: clamp(38px, calc(38px + var(--ui-grow) * 2.4), 70px);
+  height: clamp(38px, calc(38px + var(--ui-grow) * 2.4), 70px);
+  border-radius: clamp(10px, calc(10px + var(--ui-grow) * 0.35), 14px);
   border: 1px solid var(--border-highlight);
   background-color: var(--bg-input);
   display: flex;
@@ -277,13 +277,13 @@
 
 .match-items-grid {
   display: grid;
-  grid-template-columns: repeat(3, var(--slot-size, 22px));
+  grid-template-columns: repeat(3, var(--slot-size, clamp(22px, calc(22px + var(--ui-grow) * 1.4), 40px)));
   gap: 3px;
 }
 
 .match-trinket-col {
-  width: var(--trinket-size, 24px);
-  height: var(--trinket-size, 24px);
+  width: var(--trinket-size, clamp(24px, calc(24px + var(--ui-grow) * 1.5), 44px));
+  height: var(--trinket-size, clamp(24px, calc(24px + var(--ui-grow) * 1.5), 44px));
   flex-shrink: 0;
   display: flex;
   align-items: center;

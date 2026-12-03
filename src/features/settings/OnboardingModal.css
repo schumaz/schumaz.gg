@@ -17,6 +17,7 @@
   max-width: 520px;
   margin: 0;
   padding: 28px;
+  font-size: clamp(14px, calc(14px + var(--ui-grow) * 0.35), 18px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -34,7 +35,7 @@
 
 .language-onboarding-title {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: 1.45em;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -43,7 +44,7 @@
 .language-onboarding-subtitle {
   margin: 0;
   max-width: 420px;
-  font-size: 0.88rem;
+  font-size: 0.88em;
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -166,13 +167,13 @@
 }
 
 .language-flag-name {
-  font-size: 0.96rem;
+  font-size: 0.96em;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .language-flag-region {
-  font-size: 0.78rem;
+  font-size: 0.78em;
   color: var(--text-secondary);
 }
 
@@ -185,7 +186,7 @@
   background: var(--accent-primary);
   color: #ffffff;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.95em;
   font-weight: 600;
   cursor: pointer;
   outline: none;

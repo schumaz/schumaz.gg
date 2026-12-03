@@ -202,7 +202,7 @@
 
 .idle-card .idle-title {
   margin: 0 0 10px 0;
-  font-size: clamp(1.5rem, 2.8vw, 1.85rem);
+  font-size: clamp(21px, 2.8vw, 1.85rem);
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.03em;

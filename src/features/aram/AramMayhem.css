@@ -42,7 +42,7 @@
 .aram-mayhem-hero-title {
   margin: 0;
   width: 100%;
-  font-size: clamp(2.15rem, 4.1vw, 4.1rem);
+  font-size: clamp(30.1px, min(4.1vw, calc(57.4px + var(--ui-grow) * 0.75)), 66px);
   font-weight: 800;
   line-height: 1.16;
   padding-bottom: 0.08em;
@@ -57,7 +57,7 @@
 
 .aram-panel-title {
   margin: 0;
-  font-size: clamp(1.45rem, 2.15vw, 1.85rem);
+  font-size: clamp(20.3px, min(2.15vw, 1.85rem), 44px);
   font-weight: 800;
   line-height: 1.16;
   letter-spacing: -0.03em;
@@ -111,9 +111,9 @@
 }
 
 .aram-hero-frame {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: clamp(38px, calc(38px + var(--ui-grow) * 2.4), 70px);
+  height: clamp(38px, calc(38px + var(--ui-grow) * 2.4), 70px);
+  border-radius: clamp(10px, calc(10px + var(--ui-grow) * 0.35), 14px);
 }
 
 .aram-hero-frame::after {
@@ -235,7 +235,7 @@
 }
 
 .aram-aug-search {
-  width: 175px;
+  width: clamp(175px, 12.5rem, 240px);
 }
 
 .aram-augment-row {
@@ -257,8 +257,8 @@
 }
 
 .aram-augment-icon-frame {
-  width: 36px;
-  height: 36px;
+  width: var(--icon-augment-mayhem-size);
+  height: var(--icon-augment-mayhem-size);
   border-radius: 9px;
   padding: 2px;
   display: flex;
@@ -300,8 +300,8 @@
 }
 
 .aram-aug-tier-badge {
-  width: 24px;
-  height: 24px;
+  width: clamp(24px, calc(24px + var(--ui-grow) * 0.75), 34px);
+  height: clamp(24px, calc(24px + var(--ui-grow) * 0.75), 34px);
   margin-top: 6px;
   border-radius: 7px;
   display: inline-flex;

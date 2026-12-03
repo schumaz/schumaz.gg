@@ -9,8 +9,8 @@
 }
 
 .match-spell-frame {
-  width: var(--spell-size, 17px);
-  height: var(--spell-size, 17px);
+  width: var(--spell-size, clamp(17px, calc(17px + var(--ui-grow) * 1.1), 32px));
+  height: var(--spell-size, clamp(17px, calc(17px + var(--ui-grow) * 1.1), 32px));
   border-radius: var(--spell-radius, 4px);
 }
 
@@ -31,13 +31,13 @@
 }
 
 .match-rune-frame.is-keystone {
-  width: var(--rune-keystone-size, 19px);
-  height: var(--rune-keystone-size, 19px);
+  width: var(--rune-keystone-size, clamp(19px, calc(19px + var(--ui-grow) * 1.2), 35px));
+  height: var(--rune-keystone-size, clamp(19px, calc(19px + var(--ui-grow) * 1.2), 35px));
 }
 
 .match-rune-frame.is-secondary {
-  width: var(--rune-secondary-size, 15px);
-  height: var(--rune-secondary-size, 15px);
+  width: var(--rune-secondary-size, clamp(15px, calc(15px + var(--ui-grow) * 0.95), 28px));
+  height: var(--rune-secondary-size, clamp(15px, calc(15px + var(--ui-grow) * 0.95), 28px));
   opacity: 0.9;
 }
 
@@ -50,19 +50,19 @@
 
 .match-augments-grid {
   display: grid;
-  grid-template-columns: repeat(2, var(--augment-size, 17px));
+  grid-template-columns: repeat(2, var(--augment-size, clamp(17px, calc(17px + var(--ui-grow) * 1.1), 32px)));
   gap: var(--loadout-col-gap, 3px);
   align-content: center;
 }
 
 .match-augments-grid.is-wide {
-  grid-template-columns: repeat(3, var(--augment-wide-size, 16px));
+  grid-template-columns: repeat(3, var(--augment-wide-size, clamp(16px, calc(16px + var(--ui-grow) * 1.05), 30px)));
 }
 
 .match-augment-frame {
   position: relative;
-  width: var(--augment-size, 17px);
-  height: var(--augment-size, 17px);
+  width: var(--augment-size, clamp(17px, calc(17px + var(--ui-grow) * 1.1), 32px));
+  height: var(--augment-size, clamp(17px, calc(17px + var(--ui-grow) * 1.1), 32px));
   border-radius: var(--augment-radius, 5px);
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
@@ -73,8 +73,8 @@
 }
 
 .match-augments-grid.is-wide .match-augment-frame {
-  width: var(--augment-wide-size, 16px);
-  height: var(--augment-wide-size, 16px);
+  width: var(--augment-wide-size, clamp(16px, calc(16px + var(--ui-grow) * 1.05), 30px));
+  height: var(--augment-wide-size, clamp(16px, calc(16px + var(--ui-grow) * 1.05), 30px));
 }
 
 .match-augment-frame.rarity-silver {
@@ -109,8 +109,8 @@
 .match-item-slot,
 .match-trinket-slot {
   position: relative;
-  width: var(--slot-size, 22px);
-  height: var(--slot-size, 22px);
+  width: var(--slot-size, clamp(22px, calc(22px + var(--ui-grow) * 1.4), 40px));
+  height: var(--slot-size, clamp(22px, calc(22px + var(--ui-grow) * 1.4), 40px));
   background-color: var(--bg-input);
   overflow: hidden;
   flex-shrink: 0;
@@ -121,8 +121,8 @@
 }
 
 .match-trinket-slot {
-  width: var(--trinket-size, var(--slot-size, 24px));
-  height: var(--trinket-size, var(--slot-size, 24px));
+  width: var(--trinket-size, var(--slot-size, clamp(24px, calc(24px + var(--ui-grow) * 1.5), 44px)));
+  height: var(--trinket-size, var(--slot-size, clamp(24px, calc(24px + var(--ui-grow) * 1.5), 44px)));
   border-radius: 50%;
   margin-left: var(--trinket-margin-left, 0);
 }

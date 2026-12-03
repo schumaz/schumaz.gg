@@ -25,13 +25,13 @@
 }
 
 .settings-cache-confirm-scope-title {
-  font-size: 0.86rem;
+  font-size: 0.86em;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .settings-cache-confirm-scope-size {
-  font-size: 0.8rem;
+  font-size: 0.8em;
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -97,13 +97,13 @@
 }
 
 .settings-cache-option-title {
-  font-size: 0.9rem;
+  font-size: 0.9em;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .settings-cache-option-desc {
-  font-size: 0.8rem;
+  font-size: 0.8em;
   line-height: 1.4;
   color: var(--text-secondary);
 }

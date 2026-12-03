@@ -9,15 +9,15 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.45rem;
 }
 
 .mastery-row {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: 0.78rem;
+  padding: 0.48rem 0.78rem;
   border-radius: 12px;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -41,7 +41,7 @@
 .mastery-rank {
   font-size: 0.78rem;
   font-weight: 800;
-  width: 24px;
+  width: 1.75rem;
   text-align: center;
   color: var(--text-secondary);
 }
@@ -59,9 +59,9 @@
 }
 
 .mastery-champ-frame {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: clamp(38px, calc(38px + var(--ui-grow) * 2.8), 74px);
+  height: clamp(38px, calc(38px + var(--ui-grow) * 2.8), 74px);
+  border-radius: clamp(10px, calc(10px + var(--ui-grow) * 0.45), 16px);
 }
 
 .mastery-champ-icon {
@@ -73,9 +73,9 @@
 }
 
 .mastery-champ-placeholder {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: clamp(38px, calc(38px + var(--ui-grow) * 2.8), 74px);
+  height: clamp(38px, calc(38px + var(--ui-grow) * 2.8), 74px);
+  border-radius: clamp(10px, calc(10px + var(--ui-grow) * 0.45), 16px);
   border: 1px solid var(--border-highlight);
   flex-shrink: 0;
   background-color: var(--bg-input);
@@ -180,8 +180,8 @@
 }
 
 .winloss-donut-wrap {
-  width: 96px;
-  height: 96px;
+  width: clamp(96px, calc(96px + var(--ui-grow) * 5.2), 164px);
+  height: clamp(96px, calc(96px + var(--ui-grow) * 5.2), 164px);
   flex-shrink: 0;
 }
 
@@ -250,8 +250,8 @@
 }
 
 .highlighted-champ-frame {
-  width: 28px;
-  height: 28px;
+  width: clamp(28px, calc(28px + var(--ui-grow) * 2.0), 54px);
+  height: clamp(28px, calc(28px + var(--ui-grow) * 2.0), 54px);
   border-radius: 8px;
 }
 
@@ -314,8 +314,8 @@
 }
 
 .streak-pill {
-  width: 22px;
-  height: 22px;
+  width: clamp(22px, calc(22px + var(--ui-grow) * 1.15), 37px);
+  height: clamp(22px, calc(22px + var(--ui-grow) * 1.15), 37px);
   flex-shrink: 0;
   border-radius: 6px;
   display: inline-flex;

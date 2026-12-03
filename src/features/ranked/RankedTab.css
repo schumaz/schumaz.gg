@@ -66,8 +66,8 @@
 }
 
 .ranked-lane-icon-box {
-  width: 15px;
-  height: 15px;
+  width: calc(var(--icon-lane-size) + 1px);
+  height: calc(var(--icon-lane-size) + 1px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -76,8 +76,8 @@
 
 .ranked-lane-pill-icon,
 .ranked-champ-lane-icon {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-lane-size);
+  height: var(--icon-lane-size);
   object-fit: contain;
   display: block;
   flex-shrink: 0;
@@ -125,8 +125,8 @@
 }
 
 .ranked-lane-section-icon {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-lane-section-size);
+  height: var(--icon-lane-section-size);
   object-fit: contain;
   display: block;
 }
@@ -143,8 +143,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  width: 96px;
-  min-width: 96px;
+  width: 6.9rem;
+  min-width: 6.9rem;
   padding: 3px 8px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.04);

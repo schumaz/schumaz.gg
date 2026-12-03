@@ -64,7 +64,28 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
 
     expect(slotsCss).toContain("--slot-size");
     expect(matchesCss).toContain("var(--slot-size");
-    expect(scoreboardCss).toMatch(/\.match-scoreboard-drawer\s*\{[^}]*--slot-size:\s*19px;/);
+    expect(scoreboardCss).toMatch(/\.match-scoreboard-drawer\s*\{[^}]*--slot-size:\s*clamp\(19px,/);
+  });
+
+  it("scales root typography, icons, and titles proportionally beyond 1280x720 via viewport tokens", () => {
+    const tokensCss = readFileSync("src/styles/tokens-shell.css", "utf8") as string;
+    const itemBlocksCss = readFileSync("src/components/ui/ItemBlocks.css", "utf8") as string;
+    const runeTreeCss = readFileSync("src/components/ui/RuneTree.css", "utf8") as string;
+    const spellsBarCss = readFileSync("src/components/ui/SpellsBar.css", "utf8") as string;
+    const tierListCss = readFileSync("src/styles/TierListShared.css", "utf8") as string;
+    const rankedCss = readFileSync("src/features/ranked/RankedTab.css", "utf8") as string;
+
+    expect(tokensCss).toContain("--ui-vp-unit");
+    expect(tokensCss).toContain("--ui-grow");
+    expect(tokensCss).toMatch(/font-size:\s*clamp\(14px,/);
+    expect(tokensCss).toContain("--icon-item-size:");
+    expect(tokensCss).toContain("--icon-rune-keystone-size:");
+    expect(tokensCss).toContain("--icon-champ-row-size:");
+    expect(itemBlocksCss).toContain("var(--icon-item-size)");
+    expect(runeTreeCss).toContain("var(--icon-rune-keystone-size)");
+    expect(spellsBarCss).toContain("var(--icon-spell-size)");
+    expect(tierListCss).toContain("var(--icon-champ-row-size)");
+    expect(rankedCss).toContain("var(--icon-lane-size)");
   });
 
   it("keeps modularized stylesheets within <= 450 lines and isolated by domain owner", () => {

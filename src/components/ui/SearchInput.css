@@ -3,7 +3,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  width: 220px;
+  width: clamp(220px, 15.8rem, 300px);
   flex-shrink: 0;
 }
 
@@ -13,15 +13,17 @@
 
 .search-input-icon {
   position: absolute;
-  left: 10px;
+  left: 0.72rem;
+  width: 1.05rem;
+  height: 1.05rem;
   color: var(--text-muted);
   pointer-events: none;
 }
 
 .search-input-field {
   width: 100%;
-  height: 34px;
-  padding: 0 10px 0 30px;
+  height: 2.45rem;
+  padding: 0 0.72rem 0 2.15rem;
   border-radius: 9px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
