@@ -82,8 +82,9 @@ pub(crate) fn sort_mayhem_augments(augments: &mut [AramAugmentEntry]) {
 }
 
 /// Hydrates raw OP.GG augment statistical indicators (`id`, `tier`, `performance`, `popular`)
-/// strictly against the local CommunityDragon catalog (`DataDragonCache.arena_augments`) for
-/// `name`, `rarity`, `icon_url`, and primary localized description.
+/// against the local CommunityDragon catalog (`DataDragonCache.arena_augments`) for `name`,
+/// `rarity`, and `icon_url`, prioritizing ARAM Mayhem's mode-specific `desc` / `tooltip` before
+/// falling back to Arena catalog descriptions (`meta.desc`).
 pub(crate) fn hydrate_mayhem_augments(
     raw_items: Vec<RawMayhemAugmentStat>,
     ddragon: &DataDragonCache,
@@ -97,28 +98,26 @@ pub(crate) fn hydrate_mayhem_augments(
             if name.is_empty() || is_internal_augment_key(name) {
                 return None;
             }
-            let meta_desc = if has_raw_riot_augment_markup(&meta.desc) {
-                let localized = strip_riot_inline_markup(&meta.desc, Some(locale));
-                clean_augment_description(&localized)
+            let from_desc = clean_augment_description_with_context(
+                item.desc.as_deref().unwrap_or(""),
+                locale,
+                meta.ability_slot.as_deref(),
+            );
+            let desc = if !from_desc.is_empty() {
+                from_desc
             } else {
-                meta.desc.trim().to_string()
-            };
-            let desc = if !meta_desc.is_empty() {
-                meta_desc
-            } else {
-                let from_desc = clean_augment_description_with_context(
-                    item.desc.as_deref().unwrap_or(""),
+                let from_tooltip = clean_augment_tooltip_with_context(
+                    item.tooltip.as_deref().unwrap_or(""),
                     locale,
                     meta.ability_slot.as_deref(),
                 );
-                if !from_desc.is_empty() {
-                    from_desc
+                if !from_tooltip.is_empty() {
+                    from_tooltip
+                } else if has_raw_riot_augment_markup(&meta.desc) {
+                    let localized = strip_riot_inline_markup(&meta.desc, Some(locale));
+                    clean_augment_description(&localized)
                 } else {
-                    clean_augment_tooltip_with_context(
-                        item.tooltip.as_deref().unwrap_or(""),
-                        locale,
-                        meta.ability_slot.as_deref(),
-                    )
+                    meta.desc.trim().to_string()
                 }
             };
 

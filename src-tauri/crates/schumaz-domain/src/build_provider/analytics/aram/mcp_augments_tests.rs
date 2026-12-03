@@ -48,6 +48,16 @@ fn make_dd() -> DataDragonCache {
                     8,
                 ),
             ),
+            (
+                1030,
+                aug_meta(
+                    1030,
+                    "Eureca",
+                    "Recebe Aceleração de Habilidade equivalente a 20/30/45% do Poder de Habilidade.",
+                    "eureka_small.png",
+                    8,
+                ),
+            ),
             (3075, aug_meta(3075, "Coice", "", "recoil_small.png", 4)),
         ]),
         ..Default::default()
@@ -79,28 +89,45 @@ fn test_parse_mcp_augments_dsl_handles_commas_parens_quotes_and_cdragon_hydratio
 class Data: augments
 class Augment: id,name,desc,tier,performance,popular
 
-LolListAramAugments(Data([Augment(1074,"OPGG Ignored Name","Ataques reduzem dano (15%), e aplicam \"efeito\" <OnHit>ao contato</OnHit>.",3,79.754,0.224),Augment(2062,"Ignored","OPGG desc ignored because CDragon has desc",4,91.2,0.15),Augment(9999,"Uncatalogued","ignored",3,50.0,0.1)]))"#;
+LolListAramAugments(Data([Augment(1074,"OPGG Ignored Name","Ataques reduzem dano (15%), e aplicam \"efeito\" <OnHit>ao contato</OnHit>.",3,79.754,0.224),Augment(1030,"Eureca","Recebe Aceleração de Habilidade equivalente a 30% do Poder de Habilidade.",1,94.69,3.24),Augment(2062,"Ignored","",4,91.2,0.15),Augment(9999,"Uncatalogued","ignored",3,50.0,0.1)]))"#;
 
-    let res = parse_aram_mayhem_augments_mcp_for_locale(
+    let dd = make_dd();
+    let mut res = parse_aram_mayhem_augments_mcp_for_locale(
         &mcp_text_response(dsl),
-        &make_dd(),
+        &dd,
         AppLocale::PtBr,
     )
     .unwrap();
 
-    assert_eq!(res.len(), 2);
-    assert_eq!((res[0].id, res[0].tier, res[0].rarity), (1074, 3, Some(4)));
-    assert_eq!(res[0].name, "Raio Encolhedor");
-    assert_eq!((res[0].performance, res[0].popular), (79.75, 0.22));
+    assert_eq!(res.len(), 3);
+    // Eureca (id 1030, tier 1): ARAM Mayhem desc (30%) overrides Arena CDragon fallback (20/30/45%)
+    assert_eq!((res[0].id, res[0].tier, res[0].rarity), (1030, 1, Some(8)));
+    assert_eq!(res[0].name, "Eureca");
     assert_eq!(
         res[0].desc,
+        "Recebe Aceleração de Habilidade equivalente a 30% do Poder de Habilidade."
+    );
+
+    assert_eq!((res[1].id, res[1].tier, res[1].rarity), (1074, 3, Some(4)));
+    assert_eq!(res[1].name, "Raio Encolhedor");
+    assert_eq!((res[1].performance, res[1].popular), (79.75, 0.22));
+    assert_eq!(
+        res[1].desc,
         "Ataques reduzem dano (15%), e aplicam \"efeito\" ao contato."
     );
-    assert!(res[0].icon_url.starts_with(CDRAGON_PREFIX));
+    assert!(res[1].icon_url.starts_with(CDRAGON_PREFIX));
 
-    assert_eq!((res[1].id, res[1].rarity), (2062, Some(8)));
-    assert_eq!(res[1].name, "Conjuração Ecoante");
-    assert_eq!(res[1].desc, "Conjura duas vezes.");
+    // Empty OP.GG desc/tooltip falls back to CDragon meta.desc
+    assert_eq!((res[2].id, res[2].rarity), (2062, Some(8)));
+    assert_eq!(res[2].name, "Conjuração Ecoante");
+    assert_eq!(res[2].desc, "Conjura duas vezes.");
+
+    // Cache rehydration preserves ARAM Mayhem desc (30%) without overwriting with Arena meta.desc
+    crate::build_provider::analytics::aram::cache::rehydrate_aram_augments(&mut res, &dd);
+    assert_eq!(
+        res[0].desc,
+        "Recebe Aceleração de Habilidade equivalente a 30% do Poder de Habilidade."
+    );
 }
 
 #[test]

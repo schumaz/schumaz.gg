@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use super::paths::{atomic_write, force_touch_mtime_at, now_unix_secs, should_touch_mtime};
 
-pub const CACHE_SCHEMA_VERSION: u32 = 13;
+pub const CACHE_SCHEMA_VERSION: u32 = 14;
 pub const LZ4_ENVELOPE_HEADER_LEN: usize = 64;
 const LZ4_HEADER_MAGIC: [u8; 4] = *b"SLZ4";
 const LZ4_MAX_PATCH_BYTES: usize = 47;

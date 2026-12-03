@@ -1,4 +1,5 @@
-﻿mod augment_interpolate;
+﻿mod augment_calc;
+mod augment_interpolate;
 mod augments;
 pub mod cache;
 mod catalog_parsers;
@@ -38,6 +39,9 @@ pub fn peek_cached_ddragon_version(locale: AppLocale) -> Option<String> {
     (!version.is_empty()).then(|| version.to_string())
 }
 
+#[cfg(test)]
+#[path = "ddragon/augment_interpolate_tests.rs"]
+mod augment_interpolate_tests;
 #[cfg(test)]
 #[path = "ddragon/cache_tests.rs"]
 mod cache_tests;

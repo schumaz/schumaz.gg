@@ -181,7 +181,9 @@ pub(super) fn supplement_arena_augment_descriptions_with_api_names(
         };
         let raw_desc = entry.get("desc").or_else(|| entry.get("tooltip")).and_then(|v| v.as_str()).unwrap_or("");
         let data_values = entry.get("dataValues").and_then(|v| v.as_object());
-        let cleaned = interpolate_arena_desc_for_locale(raw_desc, data_values, locale);
+        let calculations = entry.get("calculations").and_then(|v| v.as_object());
+        let cleaned =
+            interpolate_arena_desc_for_locale(raw_desc, data_values, calculations, locale);
         let inferred_slot = infer_ability_slot_from_desc(raw_desc);
         let entry_name = entry
             .get("name").and_then(|v| v.as_str()).map(str::trim)

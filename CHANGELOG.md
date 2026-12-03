@@ -5,18 +5,6 @@ All notable changes to **schumaz.gg** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### English
-
-#### Removed
-- **Finalization Rune Re-Application (`reconcile_state.rs`, `reconcile.rs`, `injection.rs`)**: Removed automatic rune re-application during the final seconds of Champion Select (`FINALIZATION` / `GAME_STARTING`) when runes have already been injected for the active champion, preserving manual rune edits made in the LoL client while keeping late-join injection and last-second champion swap protection intact.
-
-### Português (BR)
-
-#### Removido
-- **Reaplicação Automática de Runas na Finalização (`reconcile_state.rs`, `reconcile.rs`, `injection.rs`)**: Removida a reaplicação automática de runas nos segundos finais da seleção de campeões (`FINALIZATION` / `GAME_STARTING`) quando as runas já foram injetadas para o campeão atual, preservando edições manuais feitas no cliente do LoL sem afetar a injeção em aberturas tardias nem a proteção contra trocas de campeão de último segundo.
-
 ## [0.5.1] - 2026-11-26
 
 ### English

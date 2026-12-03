@@ -195,7 +195,7 @@ pub(crate) fn rehydrate_aram_augments(list: &mut Vec<AramAugmentEntry>, ddragon:
             return false;
         }
         entry.name = name.to_string();
-        if !meta.desc.trim().is_empty() {
+        if entry.desc.trim().is_empty() && !meta.desc.trim().is_empty() {
             entry.desc = if has_raw_riot_augment_markup(&meta.desc) {
                 clean_augment_description(&meta.desc)
             } else {

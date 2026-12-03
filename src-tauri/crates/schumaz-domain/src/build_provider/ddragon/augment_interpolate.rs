@@ -1,3 +1,6 @@
+use super::augment_calc::{
+    format_series, lookup_data_values_series, resolve_calculation_token,
+};
 use crate::build_provider::analytics::aram::clean_augment_description;
 use crate::models::AppLocale;
 
@@ -141,31 +144,10 @@ pub(crate) fn strip_riot_inline_markup(raw: &str, locale: Option<AppLocale>) -> 
     out
 }
 
-fn format_data_value(val: f64) -> String {
-    let rounded = (val * 10.0).round() / 10.0;
-    if (rounded.fract()).abs() < 1e-6 {
-        format!("{}", rounded as i64)
-    } else {
-        format!("{:.1}", rounded)
-    }
-}
-
-fn lookup_data_value(dv: &serde_json::Map<String, serde_json::Value>, key: &str) -> Option<f64> {
-    let val = dv.get(key).or_else(|| {
-        dv.iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(key))
-            .map(|(_, v)| v)
-    })?;
-    val.as_f64().or_else(|| {
-        val.as_array()
-            .and_then(|a| a.first())
-            .and_then(|x| x.as_f64())
-    })
-}
-
 pub(super) fn interpolate_arena_desc_for_locale(
     raw: &str,
     data_values: Option<&serde_json::Map<String, serde_json::Value>>,
+    calculations: Option<&serde_json::Map<String, serde_json::Value>>,
     locale: AppLocale,
 ) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -207,25 +189,26 @@ pub(super) fn interpolate_arena_desc_for_locale(
             _ => {}
         }
 
-        if let Some(num) = data_values.and_then(|dv| lookup_data_value(dv, key)) {
-            out.push_str(&format_data_value(num * mult));
+        if let Some(series) = data_values.and_then(|dv| lookup_data_values_series(dv, key))
+            && let Some(formatted) = format_series(&series, mult, "")
+        {
+            out.push_str(&formatted);
         } else if key.eq_ignore_ascii_case("rangeincrease")
             && let Some(dv) = data_values
         {
-            match (
-                lookup_data_value(dv, "MeleeRangeIncrease"),
-                lookup_data_value(dv, "RangedRangeIncrease"),
-            ) {
-                (Some(melee), Some(ranged)) => {
-                    out.push_str(&format!(
-                        "{}/{}",
-                        format_data_value(melee * mult),
-                        format_data_value(ranged * mult)
-                    ));
-                }
-                (Some(v), None) | (None, Some(v)) => out.push_str(&format_data_value(v * mult)),
+            let melee = lookup_data_values_series(dv, "MeleeRangeIncrease")
+                .and_then(|s| format_series(&s, mult, ""));
+            let ranged = lookup_data_values_series(dv, "RangedRangeIncrease")
+                .and_then(|s| format_series(&s, mult, ""));
+            match (melee, ranged) {
+                (Some(m), Some(r)) => out.push_str(&format!("{m}/{r}")),
+                (Some(v), None) | (None, Some(v)) => out.push_str(&v),
                 (None, None) => {}
             }
+        } else if let Some(resolved) = calculations.and_then(|calcs| {
+            resolve_calculation_token(calcs, data_values, key, mult, rest.starts_with('%'))
+        }) {
+            out.push_str(&resolved);
         } else if let Some(stripped) = rest.strip_prefix('%') {
             rest = stripped;
         }

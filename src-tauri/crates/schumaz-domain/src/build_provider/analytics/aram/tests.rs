@@ -38,6 +38,16 @@ fn test_ddragon() -> DataDragonCache {
         ]),
         arena_augments: HashMap::from([
             (
+                1030,
+                aug_meta(
+                    1030,
+                    "Eureca",
+                    "Recebe 20/30/45% do Poder de Habilidade.",
+                    "eureka_small.png",
+                    8,
+                ),
+            ),
+            (
                 1074,
                 aug_meta(1074, "Raio Encolhedor", "", "shrinkray_small.png", 4),
             ),
@@ -177,7 +187,7 @@ fn test_rehydrate_aram_names_and_augments_preserve_desc_and_clean_icons() {
 
 #[test]
 fn test_parse_aram_mayhem_augments_hydrates_assets_from_cdragon_and_falls_back_desc() {
-    let inner = r#"6c:["$","$L6d",null,{"data":[{"id":1032,"tier":5,"performance":97.14,"popular":0},{"id":1033,"name":"Uncatalogued","tier":5,"performance":50.0,"popular":0,"smallIcon":"https://legacy-cdn.example/x.png","desc":"ignored"},{"id":1074,"tier":3,"performance":76.82,"popular":0.23,"name":"OPGG Wrong","smallIcon":"https://legacy-cdn.example/shrink.png","rarity":1,"desc":"<OnHit>Ao contato</OnHit><br />Reduz dano."},{"id":3075,"tier":0,"performance":99.62,"popular":3.8,"name":"OPGG Recoil","smallIcon":"https://legacy-cdn.example/recoil.png","rarity":1,"desc":"<font color='#F0C200'>?</font> causa dano."},{"id":2062,"tier":0,"performance":114.24,"popular":3.2,"name":"OPGG Echo","smallIcon":"https://legacy-cdn.example/echo.png","rarity":1,"desc":"OPGG Echo Desc"}]}]"#;
+    let inner = r#"6c:["$","$L6d",null,{"data":[{"id":1032,"tier":5,"performance":97.14,"popular":0},{"id":1033,"name":"Uncatalogued","tier":5,"performance":50.0,"popular":0,"smallIcon":"https://legacy-cdn.example/x.png","desc":"ignored"},{"id":1074,"tier":3,"performance":76.82,"popular":0.23,"name":"OPGG Wrong","smallIcon":"https://legacy-cdn.example/shrink.png","rarity":1,"desc":"<OnHit>Ao contato</OnHit><br />Reduz dano."},{"id":3075,"tier":0,"performance":99.62,"popular":3.8,"name":"OPGG Recoil","smallIcon":"https://legacy-cdn.example/recoil.png","rarity":1,"desc":"<font color='#F0C200'>?</font> causa dano."},{"id":1030,"tier":0,"performance":94.69,"popular":3.24,"name":"OPGG Eureka","smallIcon":"https://legacy-cdn.example/eureka.png","rarity":1,"desc":"Recebe 30% do Poder de Habilidade."},{"id":2062,"tier":0,"performance":114.24,"popular":3.2,"name":"OPGG Echo","smallIcon":"https://legacy-cdn.example/echo.png","rarity":1,"desc":""}]}]"#;
     let html = format!(
         r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
         serde_json::to_string(inner).unwrap()
@@ -186,7 +196,7 @@ fn test_parse_aram_mayhem_augments_hydrates_assets_from_cdragon_and_falls_back_d
     let augments =
         parse_aram_mayhem_augments_html_for_locale(&html, &test_ddragon(), AppLocale::PtBr)
             .unwrap();
-    assert_eq!(augments.len(), 3);
+    assert_eq!(augments.len(), 4);
     assert_eq!((augments[0].id, augments[0].rarity), (3075, Some(4)));
     assert_eq!(augments[0].name, "Coice");
     assert_eq!(augments[0].desc, "Uma habilidade causa dano.");
@@ -195,11 +205,14 @@ fn test_parse_aram_mayhem_augments_hydrates_assets_from_cdragon_and_falls_back_d
             .icon_url
             .starts_with("https://raw.communitydragon.org/")
     );
-    assert_eq!((augments[1].id, augments[1].rarity), (2062, Some(8)));
-    assert_eq!(augments[1].name, "Conjuração Ecoante");
-    assert_eq!(augments[1].desc, "Conjura duas vezes.");
-    assert_eq!(augments[2].id, 1074);
-    assert_eq!(augments[2].desc, "Ao contato Reduz dano.");
+    assert_eq!((augments[1].id, augments[1].rarity), (1030, Some(8)));
+    assert_eq!(augments[1].name, "Eureca");
+    assert_eq!(augments[1].desc, "Recebe 30% do Poder de Habilidade.");
+    assert_eq!((augments[2].id, augments[2].rarity), (2062, Some(8)));
+    assert_eq!(augments[2].name, "Conjuração Ecoante");
+    assert_eq!(augments[2].desc, "Conjura duas vezes.");
+    assert_eq!(augments[3].id, 1074);
+    assert_eq!(augments[3].desc, "Ao contato Reduz dano.");
 }
 
 #[tokio::test]

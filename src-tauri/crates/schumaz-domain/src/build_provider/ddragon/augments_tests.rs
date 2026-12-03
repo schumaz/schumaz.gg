@@ -155,7 +155,7 @@ fn test_parse_cherry_augments_and_supplement_descriptions() {
                 "id": 151,
                 "name": "Bread And Cheese",
                 "desc": "Your @spell3KeyBind@ gains @EAbilityHaste@ Ability Haste.",
-                "dataValues": { "EAbilityHaste": [100.0, 200.0] }
+                "dataValues": { "EAbilityHaste": [100.0, 100.0, 200.0, 300.0], "MaxLevel": [2, 2, 2, 2] }
             },
             {
                 "id": 115,
@@ -176,8 +176,8 @@ fn test_parse_cherry_augments_and_supplement_descriptions() {
     supplement_arena_augment_descriptions_with_api_names(&mut map, &api_names, &desc_json, AppLocale::EnUs);
     assert_eq!(map[&48].desc, "Recebe 25% de Cura e Escudo.");
     assert_eq!(map[&1037].desc, "Recebe 25% de Cura e Escudo.");
-    // @spell3KeyBind@ -> E, propagated to ARAM Mayhem counterpart 1151 along with ability_slot
-    assert_eq!(map[&1151].desc, "Your E gains 100 Ability Haste.");
+    // @spell3KeyBind@ -> E with MaxLevel=2 progression, propagated to ARAM Mayhem counterpart 1151
+    assert_eq!(map[&1151].desc, "Your E gains 100/200 Ability Haste.");
     assert_eq!(map[&1151].ability_slot.as_deref(), Some("E"));
     // @RangeIncrease@ -> Melee/Ranged pair 150/90
     assert_eq!(map[&1115].desc, "Gain 150/90 Attack Range.");
