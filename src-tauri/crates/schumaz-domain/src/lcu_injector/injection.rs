@@ -109,6 +109,37 @@ pub async fn inject_champion_build_with_sink(
 }
 
 /// Performs a full safety re-injection before match load using an injectable sink,
+/// forcing spell re-patching (`spells_already_injected = false`) while preserving manual selections
+/// and optionally skipping rune re-application when runes were already applied.
+pub async fn safety_reinject_build_with_sink_options(
+    sink: &impl SafetyInjectionSink,
+    summoner_id: u64,
+    queue_id: i32,
+    build: &ChampionBuild,
+    prefs: &UserPreferences,
+    skip_runes: bool,
+) -> (InjectionReport, AppliedInjectionState) {
+    let mut effective_prefs = prefs.clone();
+    if skip_runes {
+        effective_prefs.auto_inject_runes = false;
+    }
+    let report = inject_champion_build_with_sink_for_queue(
+        sink,
+        summoner_id,
+        Some(queue_id),
+        build,
+        false,
+        &effective_prefs,
+    )
+    .await;
+    let mut applied = AppliedInjectionState::from_report(queue_id, build, &report);
+    if skip_runes && build.supports_runes {
+        applied.runes_injected = true;
+    }
+    (report, applied)
+}
+
+/// Performs a full safety re-injection before match load using an injectable sink,
 /// forcing spell re-patching (`spells_already_injected = false`) while preserving manual selections.
 pub async fn safety_reinject_build_with_sink(
     sink: &impl SafetyInjectionSink,
@@ -117,11 +148,7 @@ pub async fn safety_reinject_build_with_sink(
     build: &ChampionBuild,
     prefs: &UserPreferences,
 ) -> (InjectionReport, AppliedInjectionState) {
-    let report =
-        inject_champion_build_with_sink_for_queue(sink, summoner_id, Some(queue_id), build, false, prefs)
-            .await;
-    let applied = AppliedInjectionState::from_report(queue_id, build, &report);
-    (report, applied)
+    safety_reinject_build_with_sink_options(sink, summoner_id, queue_id, build, prefs, false).await
 }
 
 #[cfg(test)]
@@ -131,3 +158,7 @@ mod tests;
 #[cfg(test)]
 #[path = "injection_arena_tests.rs"]
 mod arena_tests;
+
+#[cfg(test)]
+#[path = "injection_reinject_tests.rs"]
+mod reinject_tests;

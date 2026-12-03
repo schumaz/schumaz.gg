@@ -9,7 +9,7 @@ use super::{
     build_rune_page_payload, build_rune_page_payload_from_parts, build_spells_payload,
     find_first_deletable_page_id, find_schumaz_page_id, get_user_preferences,
     inject_champion_build_with_sink_for_queue, resolve_injection_spell_pair_from_raw_for_queue,
-    safety_reinject_build_with_sink, set_selected_rune_page, sync_item_sets_with_store,
+    safety_reinject_build_with_sink_options, set_selected_rune_page, sync_item_sets_with_store,
 };
 
 impl ItemSetsStore for LcuConnection {
@@ -239,6 +239,21 @@ pub async fn inject_champion_build_with_options(
     .await
 }
 
+/// Performs a safety re-injection into the live LCU before match load without skipping spells,
+/// respecting mode rune/spell support, preserving manual ChampionSelections, and optionally skipping
+/// rune re-application when runes were already applied.
+pub async fn safety_reinject_build_with_options(
+    conn: &LcuConnection,
+    summoner_id: u64,
+    queue_id: i32,
+    build: &ChampionBuild,
+    skip_runes: bool,
+) -> (InjectionReport, AppliedInjectionState) {
+    let prefs = get_user_preferences();
+    safety_reinject_build_with_sink_options(conn, summoner_id, queue_id, build, &prefs, skip_runes)
+        .await
+}
+
 /// Performs a full safety re-injection into the live LCU before match load without skipping spells,
 /// respecting mode rune/spell support and preserving manual ChampionSelections.
 pub async fn safety_reinject_build(
@@ -247,8 +262,7 @@ pub async fn safety_reinject_build(
     queue_id: i32,
     build: &ChampionBuild,
 ) -> (InjectionReport, AppliedInjectionState) {
-    let prefs = get_user_preferences();
-    safety_reinject_build_with_sink(conn, summoner_id, queue_id, build, &prefs).await
+    safety_reinject_build_with_options(conn, summoner_id, queue_id, build, false).await
 }
 
 /// High-level orchestrator injecting runes, summoner spells, and item sets respecting user preferences.

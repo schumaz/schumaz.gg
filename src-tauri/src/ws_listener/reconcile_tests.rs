@@ -25,12 +25,7 @@ impl FinalReconcileGateway for MockGateway {
         Ok(self.summoner_id)
     }
 
-    async fn fetch_build(
-        &self,
-        _champion_id: i32,
-        _queue_id: i32,
-        _assigned_position: Option<&str>,
-    ) -> Result<ChampionBuild, String> {
+    async fn fetch_build(&self, _: i32, _: i32, _: Option<&str>) -> Result<ChampionBuild, String> {
         Ok(self.build.clone())
     }
 
@@ -39,6 +34,7 @@ impl FinalReconcileGateway for MockGateway {
         _summoner_id: u64,
         queue_id: i32,
         build: &ChampionBuild,
+        _skip_runes: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
         self.reinject_calls
             .lock()

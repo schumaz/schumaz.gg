@@ -51,6 +51,7 @@ pub trait FinalReconcileGateway: Send + Sync {
         summoner_id: u64,
         queue_id: i32,
         build: &ChampionBuild,
+        skip_runes: bool,
     ) -> impl std::future::Future<Output = (InjectionReport, AppliedInjectionState)> + Send;
 
     fn clear_selections(&self);
@@ -143,9 +144,17 @@ impl FinalReconcileGateway for LiveLcuReconcileGateway {
         summoner_id: u64,
         queue_id: i32,
         build: &ChampionBuild,
+        skip_runes: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
         let _inject_guard = self.coordinator.lock_injection().await;
-        crate::lcu_injector::safety_reinject_build(&self.conn, summoner_id, queue_id, build).await
+        crate::lcu_injector::safety_reinject_build_with_options(
+            &self.conn,
+            summoner_id,
+            queue_id,
+            build,
+            skip_runes,
+        )
+        .await
     }
 
     fn clear_selections(&self) {
@@ -216,18 +225,21 @@ where
         (decision, guard.last_build.clone())
     };
 
-    let (champion_diverged, clear_previous_selections, need_build_fetch) = match decision {
-        ReconciliationDecision::AlreadyReconciled => {
-            return Ok(FinalReconcileOutcome::AlreadyReconciled);
-        }
-        ReconciliationDecision::Diverged {
-            clear_previous_selections,
-            need_build_fetch,
-        } => (true, clear_previous_selections, need_build_fetch),
-        ReconciliationDecision::SafetyReinject { need_build_fetch } => {
-            (false, false, need_build_fetch)
-        }
-    };
+    let (champion_diverged, clear_previous_selections, need_build_fetch, skip_runes) =
+        match decision {
+            ReconciliationDecision::AlreadyReconciled => {
+                return Ok(FinalReconcileOutcome::AlreadyReconciled);
+            }
+            ReconciliationDecision::Diverged {
+                clear_previous_selections,
+                need_build_fetch,
+                skip_runes,
+            } => (true, clear_previous_selections, need_build_fetch, skip_runes),
+            ReconciliationDecision::SafetyReinject {
+                need_build_fetch,
+                skip_runes,
+            } => (false, false, need_build_fetch, skip_runes),
+        };
 
     if champion_diverged {
         if clear_previous_selections {
@@ -252,17 +264,28 @@ where
             .await?
     };
 
-    let summoner_id = gateway.get_summoner_id().await?;
-    let (report, applied) = gateway
-        .safety_reinject(summoner_id, build_q_id, &build)
-        .await;
+    let needs_lcu_inject = (!skip_runes && prefs.auto_inject_runes && build.supports_runes)
+        || (prefs.auto_inject_spells && build.supports_spells)
+        || prefs.auto_inject_items;
+
+    let (report_opt, applied_opt) = if needs_lcu_inject {
+        let summoner_id = gateway.get_summoner_id().await?;
+        let (report, applied) = gateway
+            .safety_reinject(summoner_id, build_q_id, &build, skip_runes)
+            .await;
+        (Some(report), Some(applied))
+    } else {
+        (None, None)
+    };
 
     let should_notify_lock = {
         let mut guard = state_ref.lock().await;
         let notify = should_request_lock_in_attention(guard.last_payload.as_ref(), &actual);
         guard.last_payload = Some(actual.clone());
         guard.last_build = Some(build.clone());
-        guard.last_applied = Some(applied);
+        if let Some(applied) = applied_opt {
+            guard.last_applied = Some(applied);
+        }
         guard.reconciled_champion_id = Some(actual.champion_id);
         notify
     };
@@ -281,7 +304,9 @@ where
         build: Some(build),
         champion_diverged,
     });
-    emitter.emit_build_injected(report);
+    if let Some(report) = report_opt {
+        emitter.emit_build_injected(report);
+    }
 
     Ok(FinalReconcileOutcome::Reconciled {
         champion_id: actual.champion_id,
@@ -293,3 +318,7 @@ where
 #[cfg(test)]
 #[path = "reconcile_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "reconcile_rune_skip_tests.rs"]
+mod rune_skip_tests;

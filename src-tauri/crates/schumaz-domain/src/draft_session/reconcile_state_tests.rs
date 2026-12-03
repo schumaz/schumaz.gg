@@ -70,3 +70,95 @@ fn test_arena_reconciliation_recognizes_item_only_injection() {
         crate::models::QUEUE_SWIFTPLAY
     );
 }
+
+#[test]
+fn test_finalization_never_reapplies_runes_when_already_applied_for_same_champion() {
+    let payload = ChampSelectedPayload {
+        champion_id: 157,
+        queue_id: QUEUE_SOLO_DUO,
+        queue_mode: QueueMode::SummonersRift,
+        locked_in: true,
+        assigned_position: Some("mid".to_string()),
+        ..Default::default()
+    };
+    let build = ChampionBuild {
+        champion_id: 157,
+        champion_name: "Yasuo".to_string(),
+        supports_runes: true,
+        supports_spells: true,
+        ..Default::default()
+    };
+    let applied = AppliedInjectionState {
+        champion_id: 157,
+        queue_id: QUEUE_SOLO_DUO,
+        supports_runes: true,
+        supports_spells: true,
+        runes_injected: true,
+        spells_injected: true,
+        items_injected: true,
+    };
+
+    // Same champion with runes/spells/items already applied: skips runes during finalization
+    let state_applied = ChampSelectSessionState {
+        last_payload: Some(payload.clone()),
+        last_build: Some(build.clone()),
+        last_applied: Some(applied.clone()),
+        ui_displayed_champion_id: Some(157),
+        reconciled_champion_id: None,
+        ..Default::default()
+    };
+    let prefs_all = UserPreferences::default();
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_applied, &payload, &prefs_all, QUEUE_SOLO_DUO),
+        ReconciliationDecision::SafetyReinject {
+            need_build_fetch: false,
+            skip_runes: true,
+        }
+    );
+
+    // If only runes are enabled and they were already applied, finalization is a complete no-op
+    let prefs_runes_only = UserPreferences {
+        auto_inject_runes: true,
+        auto_inject_spells: false,
+        auto_inject_items: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_applied, &payload, &prefs_runes_only, QUEUE_SOLO_DUO),
+        ReconciliationDecision::AlreadyReconciled
+    );
+
+    // Late startup or previous rune injection failure still applies runes
+    let state_not_applied = ChampSelectSessionState {
+        last_payload: Some(payload.clone()),
+        last_build: Some(build),
+        last_applied: Some(AppliedInjectionState {
+            runes_injected: false,
+            ..applied
+        }),
+        ui_displayed_champion_id: Some(157),
+        reconciled_champion_id: None,
+        ..Default::default()
+    };
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_not_applied, &payload, &prefs_all, QUEUE_SOLO_DUO),
+        ReconciliationDecision::SafetyReinject {
+            need_build_fetch: false,
+            skip_runes: false,
+        }
+    );
+
+    // Last-second champion swap applies runes for the new champion
+    let swapped_payload = ChampSelectedPayload {
+        champion_id: 238,
+        ..payload
+    };
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_applied, &swapped_payload, &prefs_all, QUEUE_SOLO_DUO),
+        ReconciliationDecision::Diverged {
+            clear_previous_selections: true,
+            need_build_fetch: true,
+            skip_runes: false,
+        }
+    );
+}
