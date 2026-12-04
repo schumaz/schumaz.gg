@@ -86,8 +86,16 @@
   flex-shrink: 0;
 }
 
+.arena-augments-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .arena-rarity-filter {
-  width: 100%;
+  flex: 1 1 220px;
+  min-width: 0;
   max-width: none;
   padding: 3px;
 }
@@ -101,6 +109,17 @@
   min-width: 0;
   font-size: 0.74rem;
   font-family: inherit;
+}
+
+.arena-aug-search {
+  flex: 0 1 clamp(150px, 11rem, 210px);
+  width: clamp(150px, 11rem, 210px);
+  min-width: 140px;
+}
+
+.arena-aug-search .search-input-field {
+  height: 2.05rem;
+  font-size: 0.78rem;
 }
 
 .arena-augments-list {
@@ -387,6 +406,11 @@
   .block-kind-prismatic {
     grid-column: 1 / -1;
     grid-row: auto;
+  }
+
+  .arena-aug-search {
+    width: 100%;
+    flex: 1 1 100%;
   }
 
   .arena-synergies-grid {

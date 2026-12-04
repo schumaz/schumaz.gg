@@ -101,11 +101,15 @@ export interface BuildTranslations {
     augmentsTitle: string;
     augmentsEmpty: string;
     augmentsFilterEmpty: string;
+    augmentsSearchEmpty: string;
     rarityFilterAria: string;
     rarityAll: string;
     raritySilver: string;
     rarityGold: string;
     rarityPrismatic: string;
+    searchAugmentPlaceholder: string;
+    searchAugmentAria: string;
+    clearSearchAugmentAria: string;
     top3Short: string;
     firstPlaceShort: string;
     avgPlaceShort: string;

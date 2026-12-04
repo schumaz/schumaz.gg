@@ -36,6 +36,7 @@ export function lookupAugmentMetadata(
 interface AugmentTooltipContentProps {
   augmentId: number;
   metadata?: ArenaAugmentMetadata;
+  subtitle?: string;
 }
 
 function getAugmentRarityMeta(
@@ -49,9 +50,13 @@ function getAugmentRarityMeta(
 }
 
 /**
- * Pure visual rich tooltip body for an Arena / ARAM Mayhem augment (name, rarity badge, description).
+ * Pure visual rich tooltip body for an Arena / ARAM Mayhem augment (name, rarity badge, optional stats, description).
  */
-export function AugmentTooltipContent({ augmentId, metadata }: AugmentTooltipContentProps) {
+export function AugmentTooltipContent({
+  augmentId,
+  metadata,
+  subtitle,
+}: AugmentTooltipContentProps) {
   const { t } = useTranslation();
   const title = metadata?.name?.trim() || t("profile.augmentFallback", { id: augmentId });
   const rarityMeta = getAugmentRarityMeta(metadata?.rarity, t);
@@ -67,6 +72,7 @@ export function AugmentTooltipContent({ augmentId, metadata }: AugmentTooltipCon
           </span>
         )}
       </div>
+      {subtitle && <span className="rich-tooltip-subtitle">{subtitle}</span>}
       {desc && <p className="rich-tooltip-desc">{desc}</p>}
     </>
   );
