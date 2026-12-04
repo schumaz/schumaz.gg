@@ -103,6 +103,7 @@ export const ptCore: CoreTranslations = {
     backToArenaTierListTitle: "Voltar para Tier List da Arena",
     backToAramTierListTitle: "Voltar para Ranking do ARAM",
     pickRate: "{rate}% Pick Rate",
+    winRate: "{rate}% Win Rate",
     top3Rate: "{rate}% Top 3",
     firstPlaceRate: "{rate}% 1º Lugar",
     protectedVolume: "Volume Protegido ({patch})",

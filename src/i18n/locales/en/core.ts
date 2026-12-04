@@ -103,6 +103,7 @@ export const enCore: CoreTranslations = {
     backToArenaTierListTitle: "Back to Arena Tier List",
     backToAramTierListTitle: "Back to ARAM Rankings",
     pickRate: "{rate}% Pick Rate",
+    winRate: "{rate}% Win Rate",
     top3Rate: "{rate}% Top 3",
     firstPlaceRate: "{rate}% 1st Place",
     protectedVolume: "Protected Volume ({patch})",

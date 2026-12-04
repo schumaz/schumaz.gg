@@ -49,6 +49,7 @@ describe("FiltersHeader", () => {
 
     expect(screen.getByText("Arena (3x6)")).toBeInTheDocument();
     expect(screen.getByText("52.4% Top 3")).toBeInTheDocument();
+    expect(screen.queryByText("52.4% Win Rate")).not.toBeInTheDocument();
     expect(screen.getByText("15.2% 1º Lugar")).toBeInTheDocument();
     expect(screen.queryByTestId("filter-tier")).not.toBeInTheDocument();
     expect(screen.queryByTestId("filter-position")).not.toBeInTheDocument();
@@ -103,7 +104,7 @@ describe("FiltersHeader", () => {
     expect(screen.queryByLabelText("Rota:")).not.toBeInTheDocument();
   });
 
-  it("renders Rota selector when queue_mode is SummonersRift", () => {
+  it("renders Rota selector and build win_rate badge when queue_mode is SummonersRift", () => {
     render(
       <FiltersHeader
         build={{ ...mockBuild, active_position: "mid" }}
@@ -115,6 +116,8 @@ describe("FiltersHeader", () => {
 
     expect(screen.getByTestId("filter-position")).toBeInTheDocument();
     expect(screen.getByLabelText("Rota:")).toBeInTheDocument();
+    expect(screen.getByText("52.4% Win Rate")).toBeInTheDocument();
+    expect(screen.getByText("8.5% Pick Rate")).toBeInTheDocument();
   });
 
   it("renders custom Elo dropdown with official tier icons for all 11 options and calls onFilterChange", () => {

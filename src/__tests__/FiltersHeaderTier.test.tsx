@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FiltersHeader } from "../components/ui/FiltersHeader";
+import { I18nProvider } from "../i18n";
 import { ChampionBuild, ChampSelectedPayload } from "../types";
 
 const baseBuild: ChampionBuild = {
@@ -71,5 +72,41 @@ describe("FiltersHeader — Champion Meta Tier Badge", () => {
       />
     );
     expect(screen.queryByTestId("champ-tier-badge")).not.toBeInTheDocument();
+  });
+
+  it("renders build win_rate in ARAM outside Arena and omits it when win_rate is missing or non-positive", () => {
+    const aramChampSelect: ChampSelectedPayload = {
+      champion_id: 103,
+      queue_id: 450,
+      queue_mode: "Aram",
+      locked_in: true,
+    };
+
+    const { rerender } = render(
+      <I18nProvider locale="en_US">
+        <FiltersHeader
+          build={baseBuild}
+          champSelect={aramChampSelect}
+          loading={false}
+          onFilterChange={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByText("52.4% Win Rate")).toBeInTheDocument();
+    expect(screen.queryByText(/Top 3/i)).not.toBeInTheDocument();
+
+    rerender(
+      <I18nProvider locale="en_US">
+        <FiltersHeader
+          build={{ ...baseBuild, win_rate: 0 }}
+          champSelect={aramChampSelect}
+          loading={false}
+          onFilterChange={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.queryByText(/Win Rate/i)).not.toBeInTheDocument();
   });
 });

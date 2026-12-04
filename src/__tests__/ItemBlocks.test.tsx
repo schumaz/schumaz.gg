@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ItemBlocks } from "../components/ui/ItemBlocks";
+import { I18nProvider } from "../i18n";
 import { ChampionBuild } from "../types";
 
 describe("ItemBlocks", () => {
@@ -200,5 +201,43 @@ describe("ItemBlocks", () => {
     expect(tooltip).toHaveTextContent(/3[.,]500 ouro/);
     expect(tooltip).toHaveTextContent("130 de Poder de Habilidade");
     expect(tooltip).toHaveTextContent("Aumenta drasticamente o Poder de Habilidade.");
+    expect(screen.queryByTestId("core-gold-total")).not.toBeInTheDocument();
+  });
+
+  it("sums and formats Core trio total gold via i18n across locales and active build options", () => {
+    const buildWithFullCoreMeta: ChampionBuild = {
+      ...mockBuild,
+      item_metadata: {
+        3089: { id: 3089, name: "Rabadon", gold_total: 3500, stats: [], plaintext: "" },
+        3157: { id: 3157, name: "Zhonya", gold_total: 3250, stats: [], plaintext: "" },
+        3135: { id: 3135, name: "Cajado do Vazio", gold_total: 2550, stats: [], plaintext: "" },
+        6653: { id: 6653, name: "Liandry", gold_total: 3000, stats: [], plaintext: "" },
+      },
+    };
+
+    const { rerender } = render(
+      <I18nProvider locale="pt_BR">
+        <ItemBlocks
+          build={buildWithFullCoreMeta}
+          selectedBuildIndex={0}
+          onSelectBuild={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId("core-gold-total")).toHaveTextContent("9.300g");
+    expect(screen.getByTestId("core-gold-total")).toHaveAttribute("title", "9.300 ouro");
+
+    rerender(
+      <I18nProvider locale="en_US">
+        <ItemBlocks
+          build={buildWithFullCoreMeta}
+          selectedBuildIndex={1}
+          onSelectBuild={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId("core-gold-total")).toHaveTextContent("9,750g");
   });
 });

@@ -72,6 +72,7 @@ export const ptBuild: BuildTranslations = {
     build1MostPopular: "Build 1 (Mais Feita)",
     buildOptionNumber: "Build {num}",
     goldCost: "{gold} ouro",
+    goldShort: "{gold}g",
   },
   skills: {
     title: "Ordem de Habilidades",

@@ -3,9 +3,27 @@ import { ChampionBuild, ItemBlockKind } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { BuildSelector } from "./BuildSelector";
-import { ItemTooltipContent, lookupItemMetadata } from "./BuildTooltips";
+import { ItemMetadataMap, ItemTooltipContent, lookupItemMetadata } from "./BuildTooltips";
 import { isArenaBuildContext } from "./queueContext";
 import { Tooltip } from "./Tooltip";
+
+/**
+ * Sums the `gold_total` of every item in the Core block, returning `null` if any
+ * item lacks positive gold metadata so partial sums are never displayed.
+ */
+function computeCoreTotalGold(
+  itemIds: number[],
+  itemMetadata?: ItemMetadataMap | null
+): number | null {
+  if (itemIds.length === 0 || !itemMetadata) return null;
+  let total = 0;
+  for (const id of itemIds) {
+    const gold = lookupItemMetadata(itemMetadata, id)?.gold_total ?? 0;
+    if (gold <= 0) return null;
+    total += gold;
+  }
+  return total;
+}
 
 interface ItemBlocksProps {
   build: ChampionBuild;
@@ -151,16 +169,35 @@ export function ItemBlocks({
             ? "block-badge-accent"
             : "";
 
+          const coreTotalGold = isCoreBlock
+            ? computeCoreTotalGold(activeIds, build.item_metadata)
+            : null;
+          const formattedCoreGold =
+            coreTotalGold !== null ? formatNumber(coreTotalGold) : null;
+
           return (
             <div key={`${kind}-${bIndex}`} className={`block-item ${blockKindClass}`}>
               <div className="block-header-row">
                 <h4 title={`${bIndex + 1}. ${localizedTitle}`}>
                   {bIndex + 1}. {localizedTitle}
                 </h4>
-                {blockTag && (
-                  <span className={`block-badge ${badgeVariantClass}`}>
-                    {blockTag}
-                  </span>
+                {(blockTag || formattedCoreGold) && (
+                  <div className="block-badges-group">
+                    {formattedCoreGold && (
+                      <span
+                        className="block-badge block-badge-gold"
+                        data-testid="core-gold-total"
+                        title={t("items.goldCost", { gold: formattedCoreGold })}
+                      >
+                        {t("items.goldShort", { gold: formattedCoreGold })}
+                      </span>
+                    )}
+                    {blockTag && (
+                      <span className={`block-badge ${badgeVariantClass}`}>
+                        {blockTag}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
               <div className={`block-items-row ${isCoreBlock ? "block-items-flow" : ""}`}>

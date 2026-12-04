@@ -114,6 +114,7 @@ export interface CoreTranslations {
     backToArenaTierListTitle: string;
     backToAramTierListTitle: string;
     pickRate: string;
+    winRate: string;
     top3Rate: string;
     firstPlaceRate: string;
     protectedVolume: string;

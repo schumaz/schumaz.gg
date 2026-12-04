@@ -69,6 +69,7 @@ export interface BuildTranslations {
     build1MostPopular: string;
     buildOptionNumber: string;
     goldCost: string;
+    goldShort: string;
   };
   skills: {
     title: string;

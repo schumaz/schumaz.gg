@@ -89,9 +89,11 @@ export function ChampHeroTop({
 
         <div className="champ-meta-row">
           <span className="badge-meta">{resolvedQueueLabel}</span>
-          {isArena && (build.win_rate ?? 0) > 0 && (
+          {(build.win_rate ?? 0) > 0 && (
             <span className="badge badge-neutral badge-stat">
-              {t("filters.top3Rate", { rate: (build.win_rate ?? 0).toFixed(1) })}
+              {t(isArena ? "filters.top3Rate" : "filters.winRate", {
+                rate: (build.win_rate ?? 0).toFixed(1),
+              })}
             </span>
           )}
           {isArena && (build.first_place_rate ?? 0) > 0 && (

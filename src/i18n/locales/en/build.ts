@@ -72,6 +72,7 @@ export const enBuild: BuildTranslations = {
     build1MostPopular: "Build 1 (Most Popular)",
     buildOptionNumber: "Build {num}",
     goldCost: "{gold}g",
+    goldShort: "{gold}g",
   },
   skills: {
     title: "Skill Order",

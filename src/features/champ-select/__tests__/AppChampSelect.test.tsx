@@ -101,7 +101,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
     const tierBadge = screen.getByTestId("champ-tier-badge");
     expect(tierBadge).toHaveTextContent("OP");
     expect(tierBadge).toHaveClass("tier-pill", "tier-op");
-    expect(screen.queryByText(/Win Rate/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/51\.4% Win Rate/i)).toBeInTheDocument();
     expect(screen.getByText(/8.4% Pick Rate/i)).toBeInTheDocument();
     expect(screen.queryByTestId("reapply-build-btn")).not.toBeInTheDocument();
 
