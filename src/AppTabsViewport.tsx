@@ -4,11 +4,12 @@ import type { useAppUpdater } from "./hooks/useAppUpdater";
 import { useTabTransition } from "./hooks/useTabTransition";
 import { TabErrorBoundary } from "./components/ui";
 import { SettingsTab, type usePreferences } from "./features/settings";
-import { ProfileTab, type usePlayerProfile } from "./features/profile";
+import { ProfileTab, type ProfileChampionTarget, type usePlayerProfile } from "./features/profile";
 import { ChampSelectTab, type useLcuEvents } from "./features/champ-select";
 import { AramTab, type useAram } from "./features/aram";
 import { ArenaTab, type useArena } from "./features/arena";
-import { RankedTab, type RankedChampionShortcut, type useRanked } from "./features/ranked";
+import { RankedTab, type useRanked } from "./features/ranked";
+import { resolveChampionShortcutDestination } from "./utils/championRouting";
 
 export interface AppTabsViewportProps {
   activeTab: ActiveTab;
@@ -45,15 +46,20 @@ export function AppTabsViewport({
   const tabTransition = useTabTransition(activeTab, disableTabTransitions);
   const hasActiveTransition = tabTransition.enteringTab !== null || tabTransition.exitingTab !== null;
 
-  const openChampionShortcut = ranked.openChampionShortcut;
+  const openRankedShortcut = ranked.openChampionShortcut;
+  const openArenaShortcut = arena.openChampionShortcut;
+  const openAramShortcut = aram.openChampionShortcut;
   const { checkForUpdates, installAndRestart, openPortableRelease } = updater;
 
   const handleOpenChampionBuild = useCallback(
-    (target: RankedChampionShortcut) => {
-      openChampionShortcut(target);
-      onSelectTab("ranked");
+    (target: ProfileChampionTarget) => {
+      const dest = resolveChampionShortcutDestination(target.gameModeKey);
+      if (dest.tab === "arena") openArenaShortcut(target);
+      else if (dest.tab === "aram") openAramShortcut(target, dest.aramMode);
+      else openRankedShortcut(target);
+      onSelectTab(dest.tab);
     },
-    [openChampionShortcut, onSelectTab]
+    [openRankedShortcut, openArenaShortcut, openAramShortcut, onSelectTab]
   );
 
   const handleProfileModeFilterChange = useCallback((mode: string) => updateNavigationState({ profileMatchModeFilter: mode }), [updateNavigationState]);

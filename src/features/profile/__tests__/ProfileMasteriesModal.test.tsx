@@ -153,7 +153,7 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
     });
   });
 
-  it("navigates to Ranked build when clicking champions inside 5v5 and Arena scoreboards", async () => {
+  it("attaches contextual gameModeKey when clicking champions inside 5v5 and Arena scoreboards", async () => {
     const onOpenChampionBuild = vi.fn();
     const arenaDetail: MatchScoreboardDetail = {
       ...make5v5ScoreboardDetail(2500),
@@ -222,11 +222,10 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
 
     fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
     await waitFor(() => expect(screen.getByTestId("scoreboard-champ-btn-6")).toBeInTheDocument());
+    expect(screen.getByTestId("scoreboard-champ-btn-6")).toHaveAttribute("aria-label", "Abrir build de Zed na Ranqueada");
     fireEvent.click(screen.getByTestId("scoreboard-champ-btn-6"));
     expect(onOpenChampionBuild).toHaveBeenCalledWith({
-      championId: 238,
-      championName: "Zed",
-      championIconUrl: catalogMasteries[1].champion_icon_url,
+      championId: 238, championName: "Zed", championIconUrl: catalogMasteries[1].champion_icon_url, gameModeKey: "ranked_solo",
     });
 
     fireEvent.click(screen.getByTestId("scoreboard-player-6").querySelector("button.sb-champ-name-btn")!);
@@ -234,11 +233,10 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
 
     fireEvent.click(screen.getByTestId("match-item-2500").querySelector("button.match-row-btn")!);
     await waitFor(() => expect(screen.getByTestId("scoreboard-champ-btn-3")).toBeInTheDocument());
+    expect(screen.getByTestId("scoreboard-champ-btn-3")).toHaveAttribute("aria-label", "Abrir build de Zed na Arena");
     fireEvent.click(screen.getByTestId("scoreboard-champ-btn-3"));
     expect(onOpenChampionBuild).toHaveBeenLastCalledWith({
-      championId: 238,
-      championName: "Zed",
-      championIconUrl: catalogMasteries[1].champion_icon_url,
+      championId: 238, championName: "Zed", championIconUrl: catalogMasteries[1].champion_icon_url, gameModeKey: "arena",
     });
   });
 });

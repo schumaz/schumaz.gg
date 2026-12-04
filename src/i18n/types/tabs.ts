@@ -49,6 +49,8 @@ export interface TabTranslations {
     masteriesMarksCount: string;
     masteriesPointsToNext: string;
     openRankedBuildAria: string;
+    openArenaBuildAria: string;
+    openAramBuildAria: string;
     pointsSuffix: string;
     noMasteries: string;
     recentMatchesTitle: string;
@@ -88,10 +90,14 @@ export interface TabTranslations {
     colKda: string;
     colDamage: string;
     colCs: string;
+    colGold: string;
     colVision: string;
     colItems: string;
     kpShort: string;
     csPerMinShort: string;
+    goldPerMinShort: string;
+    controlWardsShort: string;
+    visionTooltip: string;
     objTowers: string;
     objDragons: string;
     objBarons: string;

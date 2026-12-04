@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  AppLocale,
-  ArenaChampionEntry,
-  ArenaTierListResponse,
-  ChampionBuild,
-} from "../../types";
+import type { AppLocale, ArenaChampionEntry, ArenaTierListResponse, ChampionBuild } from "../../types";
+import type { ChampionShortcutTarget } from "../../utils/championRouting";
 import { arenaIpc } from "../../services/ipc";
 import { translate } from "../../i18n";
 import {
@@ -13,6 +9,7 @@ import {
   UseArenaPersistenceOptions,
   buildArenaCacheKey,
   extractIniArenaFilters,
+  resolveArenaShortcutEntry,
   synergyToArenaChampionEntry,
 } from "./arenaStorage";
 
@@ -164,6 +161,13 @@ export function useArena(
     [fetchChampionBuild]
   );
 
+  const openChampionShortcut = useCallback(
+    (shortcut: ChampionShortcutTarget) => {
+      selectChampion(resolveArenaShortcutEntry(shortcut, latestRef.current.tierData));
+    },
+    [selectChampion]
+  );
+
   const selectChampionById = useCallback(
     (championId: number) => {
       const fromTierList = latestRef.current.tierData?.champions.find((c) => c.id === championId);
@@ -236,7 +240,7 @@ export function useArena(
   return {
     filters, tierData, tierLoading, tierError, selectedChampion, championBuild, buildLoading, buildError,
     selectedBuildIndex, setSelectedBuildIndex, handlePatchChange, handleDetailFilterChange, selectChampion,
-    selectChampionById, clearSelectedChampion, retryTierList, retryChampionBuild, handlePatchProtectionChange,
-    invalidateCache,
+    openChampionShortcut, selectChampionById, clearSelectedChampion, retryTierList, retryChampionBuild,
+    handlePatchProtectionChange, invalidateCache,
   };
 }

@@ -81,6 +81,7 @@ export function ScoreboardTeamTable({
               <span className="is-center">{t("profile.colKda")}</span>
               <span>{t("profile.colDamage")}</span>
               <span className="is-right">{t("profile.colCs")}</span>
+              <span className="is-right sb-col-gold">{t("profile.colGold")}</span>
               <span className="is-right sb-col-vision">{t("profile.colVision")}</span>
               <span className="is-right">{t("profile.colItems")}</span>
             </div>
@@ -92,6 +93,8 @@ export function ScoreboardTeamTable({
                     ? t("profile.perfectKda")
                     : ((p.kills + p.assists) / p.deaths).toFixed(1);
                 const csPerMin = (p.cs / mins).toFixed(1);
+                const goldPerMin = Math.round(p.gold_earned / mins);
+                const controlWards = p.control_wards_bought ?? 0;
 
                 return (
                   <div
@@ -102,6 +105,7 @@ export function ScoreboardTeamTable({
                     <div className="sb-player-identity">
                       <ScoreboardChampCell
                         participant={p}
+                        gameModeKey={scoreboard.game_mode_key}
                         onOpenChampionBuild={onOpenChampionBuild}
                       />
                       <ScoreboardLoadoutCell
@@ -112,6 +116,7 @@ export function ScoreboardTeamTable({
                       />
                       <ScoreboardPlayerName
                         participant={p}
+                        gameModeKey={scoreboard.game_mode_key}
                         onOpenChampionBuild={onOpenChampionBuild}
                       />
                     </div>
@@ -136,9 +141,25 @@ export function ScoreboardTeamTable({
                       <span>{t("profile.csPerMinShort", { rate: csPerMin })}</span>
                     </div>
 
-                    <div className="sb-metric-cell sb-col-vision">
+                    <div className="sb-metric-cell sb-col-gold" data-testid={`scoreboard-gold-${p.participant_id}`}>
+                      <strong>{formatCompactNumber(p.gold_earned)}</strong>
+                      <span>{t("profile.goldPerMinShort", { rate: goldPerMin })}</span>
+                    </div>
+
+                    <div
+                      className="sb-metric-cell sb-col-vision"
+                      data-testid={`scoreboard-vision-${p.participant_id}`}
+                      title={t("profile.visionTooltip", {
+                        score: p.vision_score,
+                        wards: p.wards_placed,
+                        pinks: controlWards,
+                      })}
+                    >
                       <strong>{p.vision_score}</strong>
                       <span>{t("profile.wardsPlacedShort", { count: p.wards_placed })}</span>
+                      <span className="sb-control-wards">
+                        {t("profile.controlWardsShort", { count: controlWards })}
+                      </span>
                     </div>
 
                     <ScoreboardItemsStrip

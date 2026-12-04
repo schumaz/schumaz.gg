@@ -63,10 +63,12 @@ export function ScoreboardArenaGrid({
                   <div className="sb-arena-identity">
                     <ScoreboardChampCell
                       participant={p}
+                      gameModeKey={scoreboard.game_mode_key}
                       onOpenChampionBuild={onOpenChampionBuild}
                     />
                     <ScoreboardPlayerName
                       participant={p}
+                      gameModeKey={scoreboard.game_mode_key}
                       onOpenChampionBuild={onOpenChampionBuild}
                     />
                   </div>

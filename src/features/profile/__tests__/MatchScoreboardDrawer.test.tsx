@@ -48,6 +48,11 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
     expect(screen.getByTestId("scoreboard-player-1")).toHaveClass("is-local-player");
     expect(screen.getByTestId("scoreboard-player-1")).toHaveTextContent("Schuma#BR1");
     expect(screen.getByTestId("scoreboard-player-1")).toHaveTextContent("75% KP");
+    expect(screen.getByTestId("scoreboard-gold-1")).toHaveTextContent("14,5k");
+    expect(screen.getByTestId("scoreboard-gold-1")).toHaveTextContent("483/m");
+    expect(screen.getByTestId("scoreboard-vision-1")).toHaveTextContent("26");
+    expect(screen.getByTestId("scoreboard-vision-1")).toHaveTextContent("9 sent.");
+    expect(screen.getByTestId("scoreboard-vision-1")).toHaveTextContent("2 ctrl");
     expect(screen.getByTestId("scoreboard-dmg-bar-1")).toHaveStyle({ width: "100%" });
     expect(screen.getByTestId("scoreboard-dmg-bar-6")).toHaveStyle({ width: "50%" });
 

@@ -1,9 +1,5 @@
-import type {
-  AppLocale,
-  ArenaChampionEntry,
-  ArenaSynergyEntry,
-  NavigationStatePatch,
-} from "../../types";
+import type { AppLocale, ArenaChampionEntry, ArenaSynergyEntry, ArenaTierListResponse, NavigationStatePatch } from "../../types";
+import type { ChampionShortcutTarget } from "../../utils/championRouting";
 
 export interface ArenaFilters {
   patch: string | null;
@@ -66,5 +62,31 @@ export function synergyToArenaChampionEntry(syn: ArenaSynergyEntry): ArenaChampi
     pick_rate: syn.pick_rate ?? null,
     ban_rate: null,
     play: syn.play ?? null,
+  };
+}
+
+/**
+ * Resolves a champion shortcut into an Arena tier list entry, falling back to a synthetic entry
+ * when the Arena tier list has not been fetched yet.
+ */
+export function resolveArenaShortcutEntry(
+  shortcut: ChampionShortcutTarget,
+  tierData: ArenaTierListResponse | null
+): ArenaChampionEntry {
+  const existing = tierData?.champions.find((c) => c.id === shortcut.championId);
+  if (existing) return existing;
+  return {
+    id: shortcut.championId,
+    key: String(shortcut.championId),
+    name: shortcut.championName.trim() || `#${shortcut.championId}`,
+    icon_url: shortcut.championIconUrl || "",
+    tier: 4,
+    rank: 0,
+    win_rate: null,
+    first_place_rate: null,
+    avg_placement: null,
+    pick_rate: null,
+    ban_rate: null,
+    play: undefined,
   };
 }

@@ -83,6 +83,15 @@ export function MatchScoreboardDrawer({
     entry.status === "ready" &&
     ((entry.data.is_arena && arenaTeams.length > 0) ||
       (!entry.data.is_arena && standardTeams.length > 0));
+  const resolvedModeKey =
+    (entry.status === "ready" ? entry.data.game_mode_key : undefined) || match.game_mode_key;
+  const handleOpenChampionBuild = onOpenChampionBuild
+    ? (target: ProfileChampionTarget) =>
+        onOpenChampionBuild({
+          ...target,
+          gameModeKey: target.gameModeKey ?? resolvedModeKey,
+        })
+    : undefined;
 
   return (
     <div
@@ -95,12 +104,12 @@ export function MatchScoreboardDrawer({
         entry.data.is_arena ? (
           <ScoreboardArenaGrid
             scoreboard={entry.data}
-            onOpenChampionBuild={onOpenChampionBuild}
+            onOpenChampionBuild={handleOpenChampionBuild}
           />
         ) : (
           <ScoreboardTeamTable
             scoreboard={entry.data}
-            onOpenChampionBuild={onOpenChampionBuild}
+            onOpenChampionBuild={handleOpenChampionBuild}
           />
         )
       ) : entry.status === "loading" || entry.status === "idle" ? (

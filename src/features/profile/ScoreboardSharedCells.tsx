@@ -1,6 +1,7 @@
 import { ScoreboardParticipant } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { resolveChampionShortcutDestination } from "../../utils/championRouting";
 import {
   ItemMetadataMap,
   ItemTooltipContent,
@@ -9,11 +10,20 @@ import {
 } from "../../components/ui";
 import type { ProfileChampionTarget } from "./profileHelpers";
 
+function getOpenBuildAriaKey(gameModeKey?: string) {
+  const destination = resolveChampionShortcutDestination(gameModeKey);
+  if (destination.tab === "arena") return "profile.openArenaBuildAria" as const;
+  if (destination.tab === "aram") return "profile.openAramBuildAria" as const;
+  return "profile.openRankedBuildAria" as const;
+}
+
 export function ScoreboardChampCell({
   participant,
+  gameModeKey,
   onOpenChampionBuild,
 }: {
   participant: ScoreboardParticipant;
+  gameModeKey?: string;
   onOpenChampionBuild?: (target: ProfileChampionTarget) => void;
 }) {
   const { t } = useTranslation();
@@ -37,18 +47,20 @@ export function ScoreboardChampCell({
   );
 
   if (onOpenChampionBuild && participant.champion_id > 0) {
+    const openAriaLabel = t(getOpenBuildAriaKey(gameModeKey), { name: participant.champion_name });
     return (
       <button
         type="button"
         className="sb-champ-cell sb-champ-btn"
         data-testid={`scoreboard-champ-btn-${participant.participant_id}`}
-        aria-label={t("profile.openRankedBuildAria", { name: participant.champion_name })}
-        title={t("profile.openRankedBuildAria", { name: participant.champion_name })}
+        aria-label={openAriaLabel}
+        title={openAriaLabel}
         onClick={() =>
           onOpenChampionBuild({
             championId: participant.champion_id,
             championName: participant.champion_name,
             championIconUrl: participant.champion_icon_url,
+            ...(gameModeKey ? { gameModeKey } : {}),
           })
         }
       >
@@ -62,15 +74,18 @@ export function ScoreboardChampCell({
 
 export function ScoreboardPlayerName({
   participant,
+  gameModeKey,
   onOpenChampionBuild,
 }: {
   participant: ScoreboardParticipant;
+  gameModeKey?: string;
   onOpenChampionBuild?: (target: ProfileChampionTarget) => void;
 }) {
   const { t } = useTranslation();
   const fullName = participant.riot_id_tag
     ? `${participant.riot_id_name}#${participant.riot_id_tag}`
     : participant.riot_id_name;
+  const openAriaLabel = t(getOpenBuildAriaKey(gameModeKey), { name: participant.champion_name });
 
   return (
     <div className="sb-player-name-wrap">
@@ -83,13 +98,14 @@ export function ScoreboardPlayerName({
           <button
             type="button"
             className="sb-champ-name-btn"
-            aria-label={t("profile.openRankedBuildAria", { name: participant.champion_name })}
-            title={t("profile.openRankedBuildAria", { name: participant.champion_name })}
+            aria-label={openAriaLabel}
+            title={openAriaLabel}
             onClick={() =>
               onOpenChampionBuild({
                 championId: participant.champion_id,
                 championName: participant.champion_name,
                 championIconUrl: participant.champion_icon_url,
+                ...(gameModeKey ? { gameModeKey } : {}),
               })
             }
           >

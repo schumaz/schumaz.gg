@@ -74,6 +74,7 @@ export interface ProfileChampionTarget {
   championId: number;
   championName: string;
   championIconUrl: string;
+  gameModeKey?: string;
 }
 
 export type MasterySortKey = "points" | "level" | "recent" | "name";

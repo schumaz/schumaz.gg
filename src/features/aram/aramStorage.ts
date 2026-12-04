@@ -1,4 +1,5 @@
-import { AppLocale, AramMode, NavigationStatePatch } from "../../types";
+import { AppLocale, AramChampionRank, AramMode, NavigationStatePatch } from "../../types";
+import type { ChampionShortcutTarget } from "../../utils/championRouting";
 
 export interface UseAramPersistenceOptions {
   iniBacked?: boolean;
@@ -19,4 +20,26 @@ export function buildAramTierCacheKey(mode: AramMode, locale: AppLocale): string
  */
 export function buildAramChampionCacheKey(championKey: string, locale: AppLocale): string {
   return `${championKey.trim().toLowerCase()}:${locale}`;
+}
+
+/**
+ * Resolves a champion shortcut into an ARAM tier list entry, falling back to a synthetic entry
+ * when the ARAM tier list has not been fetched yet.
+ */
+export function resolveAramShortcutEntry(
+  shortcut: ChampionShortcutTarget,
+  list: AramChampionRank[] | undefined
+): AramChampionRank {
+  const existing = list?.find((c) => c.id === shortcut.championId);
+  if (existing) return existing;
+  return {
+    id: shortcut.championId,
+    key: String(shortcut.championId),
+    name: shortcut.championName.trim() || `#${shortcut.championId}`,
+    icon_url: shortcut.championIconUrl || "",
+    tier: 4,
+    rank: 0,
+    win_rate: null,
+    pick_rate: null,
+  };
 }
