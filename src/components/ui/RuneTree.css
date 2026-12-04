@@ -133,9 +133,34 @@
   text-overflow: ellipsis;
 }
 
+.rune-page-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.rune-page-wr {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.rune-page-wr.is-high {
+  color: var(--accent-success);
+}
+
+.rune-page-wr.is-low {
+  color: var(--accent-danger);
+}
+
 .rune-page-games {
   flex-shrink: 0;
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);

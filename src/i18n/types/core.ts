@@ -25,6 +25,7 @@ export interface CoreTranslations {
     errorPrefix: string;
     gamesSingular: string;
     gamesPlural: string;
+    winRateShort: string;
     championSingular: string;
     championPlural: string;
     itemAlt: string;

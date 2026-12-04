@@ -80,6 +80,7 @@ describe("SpellsBar", () => {
     expect(btn0).toHaveAttribute("aria-pressed", "true");
     expect(within(btn0).getByText("Flash")).toBeInTheDocument();
     expect(within(btn0).getByText("Incendiar")).toBeInTheDocument();
+    expect(within(btn0).getByText("51.6% WR")).toBeInTheDocument();
     expect(within(btn0).getByText("69.5%")).toBeInTheDocument();
     expect(within(btn0).getByText("D")).toBeInTheDocument();
     expect(within(btn0).getByText("F")).toBeInTheDocument();
@@ -91,6 +92,7 @@ describe("SpellsBar", () => {
     expect(btn1).toHaveAttribute("aria-pressed", "false");
     expect(within(btn1).getByText("Flash")).toBeInTheDocument();
     expect(within(btn1).getByText("Teleporte")).toBeInTheDocument();
+    expect(within(btn1).getByText("50.6% WR")).toBeInTheDocument();
     expect(within(btn1).getByText("28.6%")).toBeInTheDocument();
     expect(within(btn1).queryByText("D")).not.toBeInTheDocument();
     expect(within(btn1).queryByText("F")).not.toBeInTheDocument();
@@ -133,6 +135,7 @@ describe("SpellsBar", () => {
     const pairTooltip = screen.getByRole("tooltip");
     expect(pairTooltip).toHaveTextContent("Flash + Teleporte");
     expect(pairTooltip).toHaveTextContent("2ª Mais Usada");
+    expect(pairTooltip).toHaveTextContent("50.6% WR");
     expect(pairTooltip).toHaveTextContent("28.6%");
     expect(pairTooltip).toHaveTextContent(/34\.826 partidas/);
     expect(pairTooltip).toHaveTextContent(/Teleporta seu Campeão/);
@@ -170,6 +173,7 @@ describe("SpellsBar", () => {
     expect(info0).toHaveClass("spell-pair-card", "is-readonly", "active");
     expect(within(info0).getByText("Flash")).toBeInTheDocument();
     expect(within(info0).getByText("Incendiar")).toBeInTheDocument();
+    expect(within(info0).getByText("51.6% WR")).toBeInTheDocument();
     expect(within(info0).getByText("69.5%")).toBeInTheDocument();
     expect(within(info0).getByText("D")).toBeInTheDocument();
     expect(within(info0).getByText("F")).toBeInTheDocument();
@@ -180,6 +184,7 @@ describe("SpellsBar", () => {
     expect(info1).not.toHaveClass("active");
     expect(within(info1).getByText("Flash")).toBeInTheDocument();
     expect(within(info1).getByText("Teleporte")).toBeInTheDocument();
+    expect(within(info1).getByText("50.6% WR")).toBeInTheDocument();
     expect(within(info1).getByText("28.6%")).toBeInTheDocument();
     expect(within(info1).queryByText("D")).not.toBeInTheDocument();
     expect(within(info1).queryByText("F")).not.toBeInTheDocument();
@@ -188,6 +193,7 @@ describe("SpellsBar", () => {
     const pairTooltip = screen.getByRole("tooltip");
     expect(pairTooltip).toHaveTextContent("Flash + Teleporte");
     expect(pairTooltip).toHaveTextContent("Alternativa");
+    expect(pairTooltip).toHaveTextContent("50.6% WR");
     expect(pairTooltip).toHaveTextContent("28.6%");
     fireEvent.mouseLeave(info1);
 

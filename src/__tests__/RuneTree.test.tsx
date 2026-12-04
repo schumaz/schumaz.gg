@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { RuneTree } from "../components/ui/RuneTree";
 import { ChampionBuild } from "../types";
 
@@ -180,5 +180,40 @@ describe("RuneTree", () => {
     expect(screen.getByText("Página 1 (Mais Usada)")).toBeInTheDocument();
     expect(screen.getByText("Página 2")).toBeInTheDocument();
     expect(screen.queryByText("Opção 1 (Mais Usada)")).not.toBeInTheDocument();
+
+    const pageBtn0 = screen.getByTestId("rune-page-btn-0");
+    expect(within(pageBtn0).getByText("52.4% WR")).toHaveClass("is-high");
+    expect(within(pageBtn0).getByText("4,2k")).toBeInTheDocument();
+    expect(pageBtn0).toHaveAttribute(
+      "title",
+      expect.stringMatching(/Página 1 \(Mais Usada\) · 52\.4% WR · 4\.200 partidas/)
+    );
+
+    const pageBtn1 = screen.getByTestId("rune-page-btn-1");
+    expect(within(pageBtn1).getByText("51.1% WR")).toBeInTheDocument();
+    expect(within(pageBtn1).getByText("1,8k")).toBeInTheDocument();
+  });
+
+  it("omits WR% in RunePagesSelector when play count is zero", () => {
+    const zeroPlayBuild: ChampionBuild = {
+      ...mockMultiPageBuild,
+      rune_pages: (mockMultiPageBuild.rune_pages ?? []).map((page) => ({
+        ...page,
+        play: 0,
+        win: 0,
+      })),
+    };
+
+    render(
+      <RuneTree
+        build={zeroPlayBuild}
+        selectedRunePageIndex={0}
+        onSelectRunePage={vi.fn()}
+      />
+    );
+
+    const pageBtn0 = screen.getByTestId("rune-page-btn-0");
+    expect(within(pageBtn0).queryByText(/WR/)).not.toBeInTheDocument();
+    expect(within(pageBtn0).getByText("68.5%")).toBeInTheDocument();
   });
 });

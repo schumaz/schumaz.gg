@@ -4,6 +4,7 @@ import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { ItemMetadataMap, ItemTooltipContent, lookupItemMetadata } from "./BuildTooltips";
 import { Tooltip } from "./Tooltip";
+import { computeWinRate, getWinRateToneClass } from "./winRate";
 
 interface BuildSelectorProps {
   buildOptions?: UnifiedBuildOption[];
@@ -12,35 +13,25 @@ interface BuildSelectorProps {
   itemMetadata?: ItemMetadataMap;
 }
 
-function formatCompactGames(play: number): string {
-  if (play >= 1000) {
-    const thousands = play / 1000;
-    return `${thousands >= 100 ? thousands.toFixed(0) : thousands.toFixed(1)}k`;
-  }
-  return `${play}`;
-}
-
 export function BuildSelector({
   buildOptions,
   selectedBuildIndex,
   onSelectBuild,
   itemMetadata,
 }: BuildSelectorProps) {
-  const { t, formatNumber } = useTranslation();
+  const { t, formatNumber, formatCompactNumber } = useTranslation();
 
   if (!buildOptions || buildOptions.length <= 1) return null;
 
   const resolveOptionName = (rawName: string, idx: number): string => {
-    if (
-      rawName === "Build 1 (Mais Feita)" ||
-      rawName === "Build 1 (Most Popular)"
-    ) {
+    if (idx === 0) {
       return t("items.build1MostPopular");
     }
-    if (idx === 0 && !rawName) {
-      return t("items.build1MostPopular");
+    const trimmed = rawName.trim();
+    if (!trimmed || /^Build\s+\d+$/i.test(trimmed)) {
+      return t("items.buildOptionNumber", { num: idx + 1 });
     }
-    return rawName || t("items.buildOptionNumber", { num: idx + 1 });
+    return trimmed;
   };
 
   return (
@@ -58,13 +49,22 @@ export function BuildSelector({
             typeof opt.pick_rate === "number" && opt.pick_rate > 0
               ? `${opt.pick_rate.toFixed(1)}%`
               : opt.play > 0
-              ? `${formatCompactGames(opt.play)}`
+              ? formatCompactNumber(opt.play)
               : null;
-          const ariaSummary = `${displayName} · ${formatNumber(opt.play)} ${t(
-            opt.play === 1 ? "common.gamesSingular" : "common.gamesPlural"
-          )}${
-            typeof opt.pick_rate === "number" ? ` (${opt.pick_rate.toFixed(1)}%)` : ""
-          }`;
+          const winRate = computeWinRate(opt.win, opt.play);
+          const winRateLabel =
+            winRate !== null ? t("common.winRateShort", { rate: winRate.toFixed(1) }) : null;
+          const wrToneClass = getWinRateToneClass(winRate);
+          const gamesPart =
+            opt.play > 0
+              ? `${formatNumber(opt.play)} ${t(
+                  opt.play === 1 ? "common.gamesSingular" : "common.gamesPlural"
+                )}`
+              : null;
+          const detailParts = [winRateLabel, gamesPart].filter(Boolean);
+          const ariaSummary = `${displayName}${
+            detailParts.length > 0 ? ` · ${detailParts.join(" · ")}` : ""
+          }${typeof opt.pick_rate === "number" ? ` (${opt.pick_rate.toFixed(1)}%)` : ""}`;
 
           return (
             <button
@@ -76,10 +76,8 @@ export function BuildSelector({
               aria-label={ariaSummary}
               aria-pressed={isSelected}
             >
-              <div className="build-pill-top">
-                <span className="build-pill-name" title={displayName}>
-                  {displayName}
-                </span>
+              <div className="build-pill-top" title={ariaSummary}>
+                <span className="build-pill-name">{displayName}</span>
                 {pickLabel && <span className="build-pill-stat">{pickLabel}</span>}
               </div>
 
@@ -116,6 +114,9 @@ export function BuildSelector({
                     );
                   })}
                 </div>
+                {winRateLabel && (
+                  <span className={`build-pill-wr ${wrToneClass}`.trim()}>{winRateLabel}</span>
+                )}
               </div>
             </button>
           );

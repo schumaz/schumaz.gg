@@ -1,6 +1,7 @@
 import { RunePageOption } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { computeWinRate, getWinRateToneClass } from "./winRate";
 
 interface RunePagesSelectorProps {
   runePages: RunePageOption[];
@@ -49,6 +50,12 @@ export function RunePagesSelector({
             ? formatCompactNumber(page.play)
             : `${page.pick_rate ?? 0}%`;
 
+          const winRate = computeWinRate(page.win, page.play);
+          const winRateLabel =
+            winRate !== null ? t("common.winRateShort", { rate: winRate.toFixed(1) }) : null;
+          const wrToneClass = getWinRateToneClass(winRate);
+          const tooltipTitle = [label, winRateLabel, gamesFull].filter(Boolean).join(" · ");
+
           return (
             <button
               key={`rune-page-${idx}`}
@@ -56,7 +63,7 @@ export function RunePagesSelector({
               className={`rune-page-btn ${isSelected ? "active" : ""}`}
               data-testid={`rune-page-btn-${idx}`}
               onClick={() => onSelectRunePage(idx)}
-              title={`${label} · ${gamesFull}`}
+              title={tooltipTitle}
               aria-pressed={isSelected}
             >
               <div className="rune-page-btn-icons">
@@ -78,7 +85,12 @@ export function RunePagesSelector({
                 )}
               </div>
               <span className="rune-page-label">{label}</span>
-              <span className="rune-page-games">{gamesCompact}</span>
+              <span className="rune-page-stats">
+                {winRateLabel && (
+                  <span className={`rune-page-wr ${wrToneClass}`.trim()}>{winRateLabel}</span>
+                )}
+                <span className="rune-page-games">{gamesCompact}</span>
+              </span>
             </button>
           );
         })}

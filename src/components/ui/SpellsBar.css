@@ -184,8 +184,33 @@
   color: #ffffff;
 }
 
+.spell-pair-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.spell-pair-wr {
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.spell-pair-wr.is-high {
+  color: var(--accent-success);
+}
+
+.spell-pair-wr.is-low {
+  color: var(--accent-danger);
+}
+
 .spell-pair-stat {
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

@@ -112,8 +112,28 @@
 .build-pill-bottom {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   min-width: 0;
+}
+
+.build-pill-wr {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.build-pill-wr.is-high {
+  color: var(--accent-success);
+}
+
+.build-pill-wr.is-low {
+  color: var(--accent-danger);
 }
 
 .build-pill-icons {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { BuildSelector } from "../components/ui/BuildSelector";
+import { I18nProvider } from "../i18n";
 import { UnifiedBuildOption } from "../types";
 
 describe("BuildSelector", () => {
@@ -49,11 +50,43 @@ describe("BuildSelector", () => {
     expect(firstCard.querySelectorAll(".build-pill-mini-icon")).toHaveLength(3);
     expect(firstCard.querySelectorAll(".build-pill-icon-sep")).toHaveLength(2);
     expect(firstCard.querySelector(".build-pill-top .build-pill-stat")).toHaveTextContent("60.0%");
+    expect(within(firstCard).getByText("55.0% WR")).toHaveClass("is-high");
+    expect(firstCard.querySelector(".build-pill-top")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/Build 1 \(Mais Feita\) · 55\.0% WR · 10\.000 partidas \(60\.0%\)/)
+    );
 
     const secondPill = screen.getByTestId("build-opt-btn-1");
+    expect(within(secondPill).getByText("52.0% WR")).toHaveClass("is-high");
     fireEvent.click(secondPill);
 
     expect(handleSelect).toHaveBeenCalledWith(1);
+  });
+
+  it("localizes option names, compact game counts via i18n, and omits WR when play is zero", () => {
+    const fallbackOptions: UnifiedBuildOption[] = [
+      { ...mockOptions[0], pick_rate: null, play: 10000, win: 4700 },
+      { ...mockOptions[1], pick_rate: null, play: 0, win: 0 },
+    ];
+
+    render(
+      <I18nProvider locale="en_US">
+        <BuildSelector
+          buildOptions={fallbackOptions}
+          selectedBuildIndex={0}
+          onSelectBuild={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const firstCard = screen.getByTestId("build-opt-btn-0");
+    expect(within(firstCard).getByText("Build 1 (Most Popular)")).toBeInTheDocument();
+    expect(within(firstCard).getByText("10.0k")).toBeInTheDocument();
+    expect(within(firstCard).getByText("47.0% WR")).toHaveClass("is-low");
+
+    const secondCard = screen.getByTestId("build-opt-btn-1");
+    expect(within(secondCard).getByText("Build 2")).toBeInTheDocument();
+    expect(within(secondCard).queryByText(/WR/)).not.toBeInTheDocument();
   });
 
   it("renders rich item tooltips on core icons when itemMetadata is provided", () => {

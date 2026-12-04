@@ -9,6 +9,7 @@ export const enCore: CoreTranslations = {
     errorPrefix: "Error:",
     gamesSingular: "game",
     gamesPlural: "games",
+    winRateShort: "{rate}% WR",
     championSingular: "champion",
     championPlural: "champions",
     itemAlt: "Item {id}",

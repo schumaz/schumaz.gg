@@ -4,6 +4,7 @@ import { resolveCachedAssetUrl } from "../../utils/assets";
 import { orderSpellPair } from "../../utils/spells";
 import { SpellPairTooltipContent } from "./BuildTooltips";
 import { Tooltip } from "./Tooltip";
+import { computeWinRate, getWinRateToneClass } from "./winRate";
 
 interface SpellsBarProps {
   orderedSpells: SpellMetadata[];
@@ -124,6 +125,10 @@ export function SpellsBar({
                 typeof option.pick_rate === "number" && option.pick_rate > 0
                   ? `${option.pick_rate.toFixed(1)}%`
                   : null;
+              const winRate = computeWinRate(option.win, option.play);
+              const winRateLabel =
+                winRate !== null ? t("common.winRateShort", { rate: winRate.toFixed(1) }) : null;
+              const wrToneClass = getWinRateToneClass(winRate);
               const subtitle =
                 idx === 0
                   ? t("spells.mostUsedPair")
@@ -159,7 +164,14 @@ export function SpellsBar({
                       </span>
                     ))}
                   </span>
-                  {pickLabel && <span className="spell-pair-stat">{pickLabel}</span>}
+                  {(winRateLabel || pickLabel) && (
+                    <span className="spell-pair-stats">
+                      {winRateLabel && (
+                        <span className={`spell-pair-wr ${wrToneClass}`.trim()}>{winRateLabel}</span>
+                      )}
+                      {pickLabel && <span className="spell-pair-stat">{pickLabel}</span>}
+                    </span>
+                  )}
                 </>
               );
 
@@ -168,6 +180,7 @@ export function SpellsBar({
                   spells={displayPair}
                   subtitle={subtitle}
                   play={option.play}
+                  win={option.win}
                   pickRate={option.pick_rate ?? undefined}
                 />
               );

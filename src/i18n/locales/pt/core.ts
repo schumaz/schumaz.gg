@@ -9,6 +9,7 @@ export const ptCore: CoreTranslations = {
     errorPrefix: "Erro:",
     gamesSingular: "partida",
     gamesPlural: "partidas",
+    winRateShort: "{rate}% WR",
     championSingular: "campeão",
     championPlural: "campeões",
     itemAlt: "Item {id}",

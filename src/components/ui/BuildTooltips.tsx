@@ -5,6 +5,7 @@ import {
   SpellMetadata,
 } from "../../types";
 import { useTranslation } from "../../i18n";
+import { computeWinRate } from "./winRate";
 
 export type ItemMetadataMap = Partial<Record<number, ItemMetadata>>;
 
@@ -107,6 +108,7 @@ interface SpellPairTooltipContentProps {
   spells: SpellMetadata[];
   subtitle?: string;
   play?: number;
+  win?: number;
   pickRate?: number;
 }
 
@@ -117,6 +119,7 @@ export function SpellPairTooltipContent({
   spells,
   subtitle,
   play,
+  win,
   pickRate,
 }: SpellPairTooltipContentProps) {
   const { t, formatNumber } = useTranslation();
@@ -124,8 +127,12 @@ export function SpellPairTooltipContent({
     spells.length >= 2 ? `${spells[0].name} + ${spells[1].name}` : spells[0]?.name || "";
   const pctBadge =
     typeof pickRate === "number" && pickRate > 0 ? `${pickRate.toFixed(1)}%` : null;
+  const winRate = computeWinRate(win, play);
+  const winRateLabel =
+    winRate !== null ? t("common.winRateShort", { rate: winRate.toFixed(1) }) : null;
   const metaParts: string[] = [];
   if (subtitle) metaParts.push(subtitle);
+  if (winRateLabel) metaParts.push(winRateLabel);
   if (typeof play === "number" && play > 0) {
     metaParts.push(
       `${formatNumber(play)} ${t(play === 1 ? "common.gamesSingular" : "common.gamesPlural")}`
