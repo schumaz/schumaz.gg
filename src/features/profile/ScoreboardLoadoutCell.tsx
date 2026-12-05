@@ -1,4 +1,3 @@
-import { ScoreboardParticipant } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getAugmentRarityClass } from "../../utils/augmentRarity";
@@ -15,12 +14,31 @@ import {
   Tooltip,
 } from "../../components/ui";
 
+/** Common spell/rune/augment fields shared by `RecentMatchInfo` and `ScoreboardParticipant`. */
+export interface MatchLoadoutData {
+  spell1_id: number;
+  spell1_icon_url: string;
+  spell2_id: number;
+  spell2_icon_url: string;
+  primary_rune_id?: number;
+  primary_rune_icon_url?: string;
+  primary_style_id?: number;
+  primary_style_icon_url?: string;
+  sub_style_id?: number;
+  sub_style_icon_url?: string;
+  augment_ids?: number[];
+}
+
 export function ScoreboardAugmentsStrip({
   augmentIds,
   augmentMetadata,
+  focusableTooltips = true,
+  testId,
 }: {
   augmentIds: number[];
   augmentMetadata?: AugmentMetadataMap;
+  focusableTooltips?: boolean;
+  testId?: string;
 }) {
   const { t } = useTranslation();
   const validIds = augmentIds.filter((id) => id > 0).slice(0, 6);
@@ -29,6 +47,7 @@ export function ScoreboardAugmentsStrip({
   return (
     <div
       className={`match-augments-grid${validIds.length > 4 ? " is-wide" : ""}`}
+      data-testid={testId}
       aria-label={t("profile.augmentsAria")}
     >
       {validIds.map((augId, idx) => {
@@ -40,6 +59,7 @@ export function ScoreboardAugmentsStrip({
             key={`${augId}-${idx}`}
             content={<AugmentTooltipContent augmentId={augId} metadata={meta} />}
             triggerClassName="ui-tooltip-trigger-fill"
+            focusable={focusableTooltips}
           >
             <div className={`match-augment-frame ${getAugmentRarityClass(meta?.rarity)}`}>
               {iconSrc ? (
@@ -55,50 +75,59 @@ export function ScoreboardAugmentsStrip({
   );
 }
 
-export function ScoreboardLoadoutCell({
-  participant,
+/**
+ * Renders summoner spells plus either Arena/Mayhem augments or keystone/secondary rune icons.
+ * Used directly inside `.match-champ-col` (with `focusableTooltips={false}`) and inside `.sb-loadout-cell`.
+ */
+export function MatchLoadoutSlots({
+  loadout,
   runeMetadata,
   spellMetadata,
   augmentMetadata,
+  focusableTooltips = true,
+  augmentsTestId,
+  runesTestId,
 }: {
-  participant: ScoreboardParticipant;
+  loadout: MatchLoadoutData;
   runeMetadata?: RuneMetadataMap;
   spellMetadata?: SpellMetadataMap;
   augmentMetadata?: AugmentMetadataMap;
+  focusableTooltips?: boolean;
+  augmentsTestId?: string;
+  runesTestId?: string;
 }) {
   const { t } = useTranslation();
   const spells = [
-    { id: participant.spell1_id, url: participant.spell1_icon_url, alt: t("profile.spell1Alt") },
-    { id: participant.spell2_id, url: participant.spell2_icon_url, alt: t("profile.spell2Alt") },
-  ].filter((s) => s.id > 0 && Boolean(s.url));
+    { id: loadout.spell1_id, url: loadout.spell1_icon_url, alt: t("profile.spell1Alt") },
+    { id: loadout.spell2_id, url: loadout.spell2_icon_url, alt: t("profile.spell2Alt") },
+  ].filter((s) => Boolean(s.url));
 
-  const augmentIds = (participant.augment_ids ?? []).filter((id) => id > 0);
-  const primaryRuneId = participant.primary_rune_id ?? 0;
-  const primaryStyleId = participant.primary_style_id ?? 0;
-  const subStyleId = participant.sub_style_id ?? 0;
+  const augmentIds = (loadout.augment_ids ?? []).filter((id) => id > 0);
+  const primaryRuneId = loadout.primary_rune_id ?? 0;
+  const primaryStyleId = loadout.primary_style_id ?? 0;
+  const subStyleId = loadout.sub_style_id ?? 0;
   const keystoneId = primaryRuneId > 0 ? primaryRuneId : primaryStyleId;
-  const keystoneIcon =
-    participant.primary_rune_icon_url || participant.primary_style_icon_url || "";
+  const keystoneIcon = loadout.primary_rune_icon_url || loadout.primary_style_icon_url || "";
   const runeSlots =
     augmentIds.length === 0
       ? [
           { id: keystoneId, url: keystoneIcon, alt: t("profile.keystoneAlt"), cls: "is-keystone" },
           {
             id: subStyleId,
-            url: participant.sub_style_icon_url || "",
+            url: loadout.sub_style_icon_url || "",
             alt: t("profile.secondaryTreeAlt"),
             cls: "is-secondary",
           },
-        ].filter((r) => r.id > 0 && Boolean(r.url))
+        ].filter((r) => Boolean(r.url))
       : [];
 
   return (
-    <div className="sb-loadout-cell">
+    <>
       {spells.length > 0 && (
         <div className="match-spells-col">
           {spells.map((spell, idx) => {
             const meta = lookupSpellMetadata(spellMetadata, spell.id);
-            const img = (
+            const frame = (
               <div className="dd-icon-frame match-spell-frame">
                 <img
                   src={resolveCachedAssetUrl(spell.url)}
@@ -110,24 +139,33 @@ export function ScoreboardLoadoutCell({
               </div>
             );
             return meta ? (
-              <Tooltip key={`${spell.id}-${idx}`} content={<SpellTooltipContent spell={meta} />}>
-                {img}
+              <Tooltip
+                key={`${spell.id}-${idx}`}
+                content={<SpellTooltipContent spell={meta} />}
+                focusable={focusableTooltips}
+              >
+                {frame}
               </Tooltip>
             ) : (
-              <div key={`${spell.id}-${idx}`}>{img}</div>
+              <div key={`${spell.id}-${idx}`}>{frame}</div>
             );
           })}
         </div>
       )}
 
       {augmentIds.length > 0 ? (
-        <ScoreboardAugmentsStrip augmentIds={augmentIds} augmentMetadata={augmentMetadata} />
+        <ScoreboardAugmentsStrip
+          augmentIds={augmentIds}
+          augmentMetadata={augmentMetadata}
+          focusableTooltips={focusableTooltips}
+          testId={augmentsTestId}
+        />
       ) : (
         runeSlots.length > 0 && (
-          <div className="match-runes-col">
+          <div className="match-runes-col" data-testid={runesTestId} aria-label={t("profile.runesAria")}>
             {runeSlots.map((slot, idx) => {
               const meta = lookupRuneMetadata(runeMetadata, slot.id);
-              const img = (
+              const frame = (
                 <div className={`dd-icon-frame match-rune-frame ${slot.cls}`}>
                   <img
                     src={resolveCachedAssetUrl(slot.url)}
@@ -139,16 +177,43 @@ export function ScoreboardLoadoutCell({
                 </div>
               );
               return meta ? (
-                <Tooltip key={`${slot.cls}-${idx}`} content={<RuneTooltipContent rune={meta} />}>
-                  {img}
+                <Tooltip
+                  key={`${slot.cls}-${idx}`}
+                  content={<RuneTooltipContent rune={meta} />}
+                  focusable={focusableTooltips}
+                >
+                  {frame}
                 </Tooltip>
               ) : (
-                <div key={`${slot.cls}-${idx}`}>{img}</div>
+                <div key={`${slot.cls}-${idx}`}>{frame}</div>
               );
             })}
           </div>
         )
       )}
+    </>
+  );
+}
+
+export function ScoreboardLoadoutCell({
+  participant,
+  runeMetadata,
+  spellMetadata,
+  augmentMetadata,
+}: {
+  participant: MatchLoadoutData;
+  runeMetadata?: RuneMetadataMap;
+  spellMetadata?: SpellMetadataMap;
+  augmentMetadata?: AugmentMetadataMap;
+}) {
+  return (
+    <div className="sb-loadout-cell">
+      <MatchLoadoutSlots
+        loadout={participant}
+        runeMetadata={runeMetadata}
+        spellMetadata={spellMetadata}
+        augmentMetadata={augmentMetadata}
+      />
     </div>
   );
 }

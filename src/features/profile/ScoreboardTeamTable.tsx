@@ -4,9 +4,9 @@ import type { ProfileChampionTarget } from "./profileHelpers";
 import {
   ScoreboardChampCell,
   ScoreboardDamageBar,
-  ScoreboardItemsStrip,
   ScoreboardPlayerName,
 } from "./ScoreboardSharedCells";
+import { MatchItemsGrid } from "./MatchItemsGrid";
 import { ScoreboardLoadoutCell } from "./ScoreboardLoadoutCell";
 
 interface ScoreboardTeamTableProps {
@@ -162,7 +162,8 @@ export function ScoreboardTeamTable({
                       </span>
                     </div>
 
-                    <ScoreboardItemsStrip
+                    <MatchItemsGrid
+                      layout="strip"
                       itemIds={p.item_ids}
                       itemIconUrls={p.item_icon_urls}
                       trinketId={p.trinket_id ?? 0}

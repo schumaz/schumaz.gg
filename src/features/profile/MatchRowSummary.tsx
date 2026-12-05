@@ -1,21 +1,14 @@
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
-import { getAugmentRarityClass } from "../../utils/augmentRarity";
 import {
   AugmentMetadataMap,
-  AugmentTooltipContent,
   ItemMetadataMap,
-  lookupAugmentMetadata,
-  lookupRuneMetadata,
-  lookupSpellMetadata,
   RuneMetadataMap,
-  RuneTooltipContent,
   SpellMetadataMap,
-  SpellTooltipContent,
-  Tooltip,
 } from "../../components/ui";
 import { MatchItemsGrid } from "./MatchItemsGrid";
+import { MatchLoadoutSlots } from "./ScoreboardLoadoutCell";
 import {
   formatArenaPlacement,
   formatDuration,
@@ -57,29 +50,6 @@ export function MatchRowSummary({
           ratio: ((match.kills + match.assists) / match.deaths).toFixed(2),
         });
 
-  const spells = [
-    { id: match.spell1_id, iconUrl: match.spell1_icon_url, fallbackAlt: t("profile.spell1Alt") },
-    { id: match.spell2_id, iconUrl: match.spell2_icon_url, fallbackAlt: t("profile.spell2Alt") },
-  ].filter((s) => Boolean(s.iconUrl));
-
-  const augmentIds = (match.augment_ids ?? []).filter((id) => id > 0);
-  const keystoneId =
-    (match.primary_rune_id ?? 0) > 0 ? (match.primary_rune_id ?? 0) : (match.primary_style_id ?? 0);
-  const keystoneIcon = match.primary_rune_icon_url || match.primary_style_icon_url || "";
-  const subStyleIcon = match.sub_style_icon_url || "";
-  const runeSlots =
-    augmentIds.length === 0
-      ? [
-          { id: keystoneId, iconUrl: keystoneIcon, alt: t("profile.keystoneAlt"), slotClass: "is-keystone" },
-          {
-            id: match.sub_style_id ?? 0,
-            iconUrl: subStyleIcon,
-            alt: t("profile.secondaryTreeAlt"),
-            slotClass: "is-secondary",
-          },
-        ].filter((slot) => Boolean(slot.iconUrl))
-      : [];
-
   return (
     <>
       <div className="match-champ-col">
@@ -97,99 +67,15 @@ export function MatchRowSummary({
           <div className="match-champ-placeholder">{match.champion_name.charAt(0)}</div>
         )}
 
-        {spells.length > 0 && (
-          <div className="match-spells-col">
-            {spells.map((spell, idx) => {
-              const spellMeta = lookupSpellMetadata(spellMetadata, spell.id);
-              const frame = (
-                <div className="dd-icon-frame match-spell-frame">
-                  <img
-                    src={resolveCachedAssetUrl(spell.iconUrl)}
-                    alt={spellMeta?.name || spell.fallbackAlt}
-                    className="match-spell-icon"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              );
-              return spellMeta ? (
-                <Tooltip
-                  key={`${spell.id}-${idx}`}
-                  content={<SpellTooltipContent spell={spellMeta} />}
-                  focusable={false}
-                >
-                  {frame}
-                </Tooltip>
-              ) : (
-                <div key={`${spell.id}-${idx}`}>{frame}</div>
-              );
-            })}
-          </div>
-        )}
-
-        {augmentIds.length > 0 && (
-          <div
-            className={`match-augments-grid${augmentIds.length > 4 ? " is-wide" : ""}`}
-            data-testid={`match-augments-${match.game_id}`}
-            aria-label={t("profile.augmentsAria")}
-          >
-            {augmentIds.slice(0, 6).map((augId, idx) => {
-              const augMeta = lookupAugmentMetadata(augmentMetadata, augId);
-              const augAlt = augMeta?.name || t("profile.augmentFallback", { id: augId });
-              const iconSrc = augMeta?.icon_url ? resolveCachedAssetUrl(augMeta.icon_url) : "";
-              return (
-                <Tooltip
-                  key={`${augId}-${idx}`}
-                  content={<AugmentTooltipContent augmentId={augId} metadata={augMeta} />}
-                  triggerClassName="ui-tooltip-trigger-fill"
-                  focusable={false}
-                >
-                  <div className={`match-augment-frame ${getAugmentRarityClass(augMeta?.rarity)}`}>
-                    {iconSrc ? (
-                      <img src={iconSrc} alt={augAlt} className="match-augment-icon" loading="lazy" decoding="async" />
-                    ) : (
-                      <span className="match-augment-fallback">{augAlt.charAt(0).toUpperCase()}</span>
-                    )}
-                  </div>
-                </Tooltip>
-              );
-            })}
-          </div>
-        )}
-
-        {runeSlots.length > 0 && (
-          <div
-            className="match-runes-col"
-            data-testid={`match-runes-${match.game_id}`}
-            aria-label={t("profile.runesAria")}
-          >
-            {runeSlots.map((slot, idx) => {
-              const runeMeta = lookupRuneMetadata(runeMetadata, slot.id);
-              const frame = (
-                <div className={`dd-icon-frame match-rune-frame ${slot.slotClass}`}>
-                  <img
-                    src={resolveCachedAssetUrl(slot.iconUrl)}
-                    alt={runeMeta?.name || slot.alt}
-                    className="match-rune-icon"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              );
-              return runeMeta ? (
-                <Tooltip
-                  key={`${slot.slotClass}-${idx}`}
-                  content={<RuneTooltipContent rune={runeMeta} />}
-                  focusable={false}
-                >
-                  {frame}
-                </Tooltip>
-              ) : (
-                <div key={`${slot.slotClass}-${idx}`}>{frame}</div>
-              );
-            })}
-          </div>
-        )}
+        <MatchLoadoutSlots
+          loadout={match}
+          runeMetadata={runeMetadata}
+          spellMetadata={spellMetadata}
+          augmentMetadata={augmentMetadata}
+          focusableTooltips={false}
+          augmentsTestId={`match-augments-${match.game_id}`}
+          runesTestId={`match-runes-${match.game_id}`}
+        />
       </div>
 
       <div className="match-main-info">

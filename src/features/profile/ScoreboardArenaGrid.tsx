@@ -8,9 +8,9 @@ import {
 import {
   ScoreboardChampCell,
   ScoreboardDamageBar,
-  ScoreboardItemsStrip,
   ScoreboardPlayerName,
 } from "./ScoreboardSharedCells";
+import { MatchItemsGrid } from "./MatchItemsGrid";
 import { ScoreboardAugmentsStrip } from "./ScoreboardLoadoutCell";
 
 interface ScoreboardArenaGridProps {
@@ -90,7 +90,8 @@ export function ScoreboardArenaGrid({
                     augmentMetadata={scoreboard.augment_metadata}
                   />
 
-                  <ScoreboardItemsStrip
+                  <MatchItemsGrid
+                    layout="strip"
                     itemIds={p.item_ids}
                     itemIconUrls={p.item_icon_urls}
                     trinketId={p.trinket_id ?? 0}

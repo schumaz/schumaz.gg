@@ -2,12 +2,6 @@ import { ScoreboardParticipant } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { resolveChampionShortcutDestination } from "../../utils/championRouting";
-import {
-  ItemMetadataMap,
-  ItemTooltipContent,
-  lookupItemMetadata,
-  Tooltip,
-} from "../../components/ui";
 import type { ProfileChampionTarget } from "./profileHelpers";
 
 function getOpenBuildAriaKey(gameModeKey?: string) {
@@ -145,82 +139,6 @@ export function ScoreboardDamageBar({
           style={{ width: `${pct}%` }}
         />
       </div>
-    </div>
-  );
-}
-
-export function ScoreboardItemsStrip({
-  itemIds,
-  itemIconUrls,
-  trinketId,
-  trinketIconUrl,
-  itemMetadata,
-  showTrinket = true,
-}: {
-  itemIds: number[];
-  itemIconUrls: string[];
-  trinketId: number;
-  trinketIconUrl: string;
-  itemMetadata?: ItemMetadataMap;
-  showTrinket?: boolean;
-}) {
-  const { t } = useTranslation();
-  const hasTrinket = trinketId > 0 && Boolean(trinketIconUrl);
-  const trinketMeta = hasTrinket ? lookupItemMetadata(itemMetadata, trinketId) : undefined;
-
-  return (
-    <div className="sb-items-strip">
-      {Array.from({ length: 6 }).map((_, slotIdx) => {
-        const itemId = itemIds[slotIdx] || 0;
-        const iconUrl = itemIconUrls[slotIdx] || "";
-        if (itemId <= 0 || !iconUrl) {
-          return (
-            <div key={slotIdx} className="match-item-slot">
-              <span className="match-item-empty" />
-            </div>
-          );
-        }
-        const meta = lookupItemMetadata(itemMetadata, itemId);
-        return (
-          <Tooltip
-            key={slotIdx}
-            content={<ItemTooltipContent itemId={itemId} metadata={meta} />}
-            triggerClassName="ui-tooltip-trigger-fill"
-          >
-            <div className="match-item-slot">
-              <img
-                src={resolveCachedAssetUrl(iconUrl)}
-                alt={meta?.name || t("common.itemAlt", { id: itemId })}
-                className="match-item-img"
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-          </Tooltip>
-        );
-      })}
-
-      {showTrinket &&
-        (hasTrinket ? (
-          <Tooltip
-            content={<ItemTooltipContent itemId={trinketId} metadata={trinketMeta} />}
-            triggerClassName="ui-tooltip-trigger-fill"
-          >
-            <div className="match-trinket-slot">
-              <img
-                src={resolveCachedAssetUrl(trinketIconUrl)}
-                alt={trinketMeta?.name || t("profile.trinketAria")}
-                className="match-item-img"
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-          </Tooltip>
-        ) : (
-          <div className="match-trinket-slot">
-            <span className="match-item-empty" />
-          </div>
-        ))}
     </div>
   );
 }
