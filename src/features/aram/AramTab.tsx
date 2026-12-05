@@ -1,10 +1,9 @@
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
+import type { AramAugmentEntry, SpellMetadata } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
-import { computeOrderedSpells } from "../../utils/spells";
 import {
-  AramMayhemPanel,
   AramTabProps,
   AugmentRarityFilter,
   getChampionTierLabel,
@@ -17,59 +16,34 @@ import { AramMayhemView } from "./AramMayhemView";
 
 export * from "./aramHelpers";
 
+const EMPTY_AUGMENTS_BY_CHAMPION: Record<string, AramAugmentEntry[]> = {};
+const EMPTY_SPELLS: SpellMetadata[] = [];
+const noop = () => {};
+
 export const AramTab = memo(function AramTab({
   isActive,
-  savedMode,
-  showChooser,
-  tierLists,
-  tierLoading,
-  tierErrors,
-  selectedChampionKey,
-  augmentsByChampion,
-  augmentsLoading,
-  augmentsError,
-  onSelectMode,
-  onSelectChampion,
-  onRetryTierList,
-  onRetryAugments,
-  selectedClassicChampion = null,
-  classicBuild = null,
-  classicBuildLoading = false,
-  classicBuildError = null,
-  classicOrderedSpells,
-  classicRunePageIndex,
-  classicBuildIndex,
-  onSelectClassicChampion,
-  onBackToClassicList,
-  onClassicDetailFilterChange,
-  onRetryClassicBuild,
-  onSelectClassicRunePage,
-  onSelectClassicBuild,
-  mayhemPanel,
-  onSelectMayhemPanel,
-  mayhemBuildsByChampion,
-  mayhemBuildLoading = false,
-  mayhemBuildError = null,
-  mayhemOrderedSpells,
-  mayhemBuildIndex,
-  onSelectMayhemBuild,
-  onRetryMayhemBuild,
   flashKey = "D",
+  mode,
+  tierList,
+  classic,
+  mayhem,
 }: AramTabProps) {
   const { t } = useTranslation();
   const [aramSearch, setAramSearch] = useState("");
   const [mayhemChampSearch, setMayhemChampSearch] = useState("");
   const [augmentSearch, setAugmentSearch] = useState("");
   const [rarityFilter, setRarityFilter] = useState<AugmentRarityFilter>("all");
-  const [localMayhemPanel, setLocalMayhemPanel] = useState<AramMayhemPanel>("augments");
-  const [localClassicRuneIdx, setLocalClassicRuneIdx] = useState(0);
-  const [localClassicBuildIdx, setLocalClassicBuildIdx] = useState(0);
-  const [localMayhemBuildIdx, setLocalMayhemBuildIdx] = useState(0);
 
+  const { savedMode, showChooser, onSelectMode } = mode;
   const activeMode = savedMode ?? "aram";
-  const currentChampions = tierLists[activeMode] ?? [];
-  const isLoadingList = Boolean(tierLoading[activeMode]);
-  const listError = tierErrors[activeMode] ?? null;
+  const currentChampions = tierList.lists[activeMode] ?? [];
+  const isLoadingList = Boolean(tierList.loading[activeMode]);
+  const listError = tierList.errors[activeMode] ?? null;
+
+  const selectedChampionKey = mayhem?.selectedChampionKey ?? null;
+  const augmentsByChampion = mayhem?.augmentsByChampion ?? EMPTY_AUGMENTS_BY_CHAMPION;
+  const selectedClassicChampion = classic?.selectedChampion ?? null;
+  const classicBuild = classic?.build ?? null;
 
   const filteredAramChampions = useMemo(() => {
     const query = normalizeChampionSearch(aramSearch);
@@ -101,33 +75,9 @@ export const AramTab = memo(function AramTab({
     });
   }, [selectedChampionKey, augmentsByChampion, rarityFilter, augmentSearch]);
 
-  const resolvedMayhemPanel = mayhemPanel ?? localMayhemPanel;
-  const handleSelectMayhemPanel = (panel: AramMayhemPanel) => {
-    if (mayhemPanel === undefined) setLocalMayhemPanel(panel);
-    onSelectMayhemPanel?.(panel);
-  };
-
-  const resolvedClassicRuneIdx = classicRunePageIndex ?? localClassicRuneIdx;
-  const resolvedClassicBuildIdx = classicBuildIndex ?? localClassicBuildIdx;
-  const resolvedMayhemBuildIdx = mayhemBuildIndex ?? localMayhemBuildIdx;
-
   const activeMayhemBuild = selectedChampionKey
-    ? mayhemBuildsByChampion?.[selectedChampionKey.trim().toLowerCase()] ?? null
+    ? mayhem?.buildsByChampion?.[selectedChampionKey.trim().toLowerCase()] ?? null
     : null;
-
-  const resolvedClassicSpells = useMemo(
-    () =>
-      classicOrderedSpells ??
-      computeOrderedSpells(classicBuild?.spells, 0, classicBuild?.spell_options, flashKey, false),
-    [classicOrderedSpells, classicBuild?.spells, classicBuild?.spell_options, flashKey]
-  );
-
-  const resolvedMayhemSpells = useMemo(
-    () =>
-      mayhemOrderedSpells ??
-      computeOrderedSpells(activeMayhemBuild?.spells, 0, activeMayhemBuild?.spell_options, flashKey, false),
-    [mayhemOrderedSpells, activeMayhemBuild?.spells, activeMayhemBuild?.spell_options, flashKey]
-  );
 
   const classicDetailStatusTag = selectedClassicChampion
     ? selectedClassicChampion.rank > 0
@@ -170,24 +120,18 @@ export const AramTab = memo(function AramTab({
           <AramClassicChampionDetail
             selectedChampion={selectedClassicChampion}
             championBuild={classicBuild}
-            buildLoading={classicBuildLoading}
-            buildError={classicBuildError}
+            buildLoading={classic?.buildLoading ?? false}
+            buildError={classic?.buildError ?? null}
             detailStatusTag={classicDetailStatusTag}
-            orderedSpells={resolvedClassicSpells}
+            orderedSpells={classic?.orderedSpells ?? EMPTY_SPELLS}
             flashKey={flashKey}
-            selectedRunePageIndex={resolvedClassicRuneIdx}
-            selectedBuildIndex={resolvedClassicBuildIdx}
-            onDetailFilterChange={(filterType, val) => onClassicDetailFilterChange?.(filterType, val)}
-            onBackToTierList={() => onBackToClassicList?.()}
-            onRetryBuild={() => onRetryClassicBuild?.()}
-            onSelectRunePage={(idx) => {
-              if (classicRunePageIndex === undefined) setLocalClassicRuneIdx(idx);
-              onSelectClassicRunePage?.(idx);
-            }}
-            onSelectBuild={(idx) => {
-              if (classicBuildIndex === undefined) setLocalClassicBuildIdx(idx);
-              onSelectClassicBuild?.(idx);
-            }}
+            selectedRunePageIndex={classic?.runePageIndex ?? 0}
+            selectedBuildIndex={classic?.buildIndex ?? 0}
+            onDetailFilterChange={(filterType, val) => classic?.onDetailFilterChange?.(filterType, val)}
+            onBackToTierList={() => classic?.onBackToList?.()}
+            onRetryBuild={() => classic?.onRetryBuild?.()}
+            onSelectRunePage={(idx) => classic?.onSelectRunePage?.(idx)}
+            onSelectBuild={(idx) => classic?.onSelectBuild?.(idx)}
             motionClassName={subviewMotionClass}
           />
         ) : (
@@ -198,8 +142,8 @@ export const AramTab = memo(function AramTab({
             listError={listError}
             aramSearch={aramSearch}
             onSearchChange={setAramSearch}
-            onSelectChampion={onSelectClassicChampion}
-            onRetryTierList={onRetryTierList}
+            onSelectChampion={classic?.onSelectChampion}
+            onRetryTierList={tierList.onRetry}
             motionClassName={subviewMotionClass}
           />
         )
@@ -213,29 +157,26 @@ export const AramTab = memo(function AramTab({
           onMayhemChampSearchChange={setMayhemChampSearch}
           selectedChampionKey={selectedChampionKey}
           selectedChampion={selectedChampion}
-          onSelectChampion={onSelectChampion}
-          onRetryTierList={onRetryTierList}
+          onSelectChampion={mayhem?.onSelectChampion ?? noop}
+          onRetryTierList={tierList.onRetry}
           rarityFilter={rarityFilter}
           onSelectRarityFilter={setRarityFilter}
           augmentSearch={augmentSearch}
           onAugmentSearchChange={setAugmentSearch}
-          augmentsLoading={augmentsLoading}
-          augmentsError={augmentsError}
+          augmentsLoading={mayhem?.augmentsLoading ?? false}
+          augmentsError={mayhem?.augmentsError ?? null}
           currentAugments={currentAugments}
-          onRetryAugments={onRetryAugments}
-          activePanel={resolvedMayhemPanel}
-          onSelectPanel={handleSelectMayhemPanel}
+          onRetryAugments={mayhem?.onRetryAugments ?? noop}
+          activePanel={mayhem?.panel ?? "augments"}
+          onSelectPanel={(panel) => mayhem?.onSelectPanel?.(panel)}
           mayhemBuild={activeMayhemBuild}
-          mayhemBuildLoading={mayhemBuildLoading}
-          mayhemBuildError={mayhemBuildError}
-          mayhemOrderedSpells={resolvedMayhemSpells}
+          mayhemBuildLoading={mayhem?.buildLoading ?? false}
+          mayhemBuildError={mayhem?.buildError ?? null}
+          mayhemOrderedSpells={mayhem?.orderedSpells ?? EMPTY_SPELLS}
           flashKey={flashKey}
-          mayhemBuildIndex={resolvedMayhemBuildIdx}
-          onSelectMayhemBuild={(idx) => {
-            if (mayhemBuildIndex === undefined) setLocalMayhemBuildIdx(idx);
-            onSelectMayhemBuild?.(idx);
-          }}
-          onRetryMayhemBuild={onRetryMayhemBuild}
+          mayhemBuildIndex={mayhem?.buildIndex ?? 0}
+          onSelectMayhemBuild={(idx) => mayhem?.onSelectBuild?.(idx)}
+          onRetryMayhemBuild={mayhem?.onRetryBuild}
           isTabActive={isActive}
           motionClassName={subviewMotionClass}
         />

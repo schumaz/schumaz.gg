@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { I18nProvider } from "../../../i18n";
 import { SettingsTab } from "../SettingsTab";
-import { formatCacheBytes } from "../SettingsCacheSubsection";
+import { SettingsCacheSubsection, formatCacheBytes } from "../SettingsCacheSubsection";
 import { DEFAULT_PREFERENCES } from "../../../types";
 
 vi.mock("@tauri-apps/api/core", async (importOriginal) => {
@@ -36,9 +36,7 @@ describe("SettingsTab — Local Cache subsection", () => {
     const onClear = vi.fn();
 
     const { rerender } = render(
-      <SettingsTab
-        preferences={DEFAULT_PREFERENCES}
-        onUpdatePreference={vi.fn()}
+      <SettingsCacheSubsection
         cacheInfo={{
           totalBytes: 15 * 1024 * 1024,
           assetsBytes: 12 * 1024 * 1024,
@@ -114,9 +112,7 @@ describe("SettingsTab — Local Cache subsection", () => {
     expect(onClear).toHaveBeenCalledWith("builds");
 
     rerender(
-      <SettingsTab
-        preferences={DEFAULT_PREFERENCES}
-        onUpdatePreference={vi.fn()}
+      <SettingsCacheSubsection
         cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
         cacheStatus="cleared"
         onClearCache={onClear}
@@ -130,10 +126,7 @@ describe("SettingsTab — Local Cache subsection", () => {
 
     rerender(
       <I18nProvider locale="en_US">
-        <SettingsTab
-          preferences={{ ...DEFAULT_PREFERENCES, language: "en_US" }}
-          onUpdatePreference={vi.fn()}
-          locale="en_US"
+        <SettingsCacheSubsection
           cacheInfo={{ totalBytes: 2048, assetsBytes: 2048, dataBytes: 0, fileCount: 1 }}
           cacheClearing={false}
           cacheStatus="error"
@@ -163,10 +156,7 @@ describe("SettingsTab — Local Cache subsection", () => {
 
     rerender(
       <I18nProvider locale="en_US">
-        <SettingsTab
-          preferences={{ ...DEFAULT_PREFERENCES, language: "en_US" }}
-          onUpdatePreference={vi.fn()}
-          locale="en_US"
+        <SettingsCacheSubsection
           cacheInfo={{ totalBytes: 2048, assetsBytes: 2048, dataBytes: 0, fileCount: 1 }}
           cacheClearing={true}
           cacheStatus="idle"

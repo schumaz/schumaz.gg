@@ -10,6 +10,7 @@ import { AramTab, type useAram } from "./features/aram";
 import { ArenaTab, type useArena } from "./features/arena";
 import { RankedTab, type useRanked } from "./features/ranked";
 import { resolveChampionShortcutDestination } from "./utils/championRouting";
+import { useAramTabModels, useSettingsTabModels } from "./appTabsModels";
 
 export interface AppTabsViewportProps {
   activeTab: ActiveTab;
@@ -49,7 +50,8 @@ export function AppTabsViewport({
   const openRankedShortcut = ranked.openChampionShortcut;
   const openArenaShortcut = arena.openChampionShortcut;
   const openAramShortcut = aram.openChampionShortcut;
-  const { checkForUpdates, installAndRestart, openPortableRelease } = updater;
+  const aramModels = useAramTabModels(aram);
+  const settingsModels = useSettingsTabModels(prefs, updater);
 
   const handleOpenChampionBuild = useCallback(
     (target: ProfileChampionTarget) => {
@@ -65,10 +67,6 @@ export function AppTabsViewport({
   const handleProfileModeFilterChange = useCallback((mode: string) => updateNavigationState({ profileMatchModeFilter: mode }), [updateNavigationState]);
   const handleRankedTierFilterChange = useCallback((tier: string) => updateNavigationState({ rankedChampionTierFilter: tier }), [updateNavigationState]);
   const handleArenaTierFilterChange = useCallback((tier: string) => updateNavigationState({ arenaChampionTierFilter: tier }), [updateNavigationState]);
-
-  const handleCheckForUpdates = useCallback(() => { void checkForUpdates({ manual: true }); }, [checkForUpdates]);
-  const handleRestartToUpdate = useCallback(() => { void installAndRestart(); }, [installAndRestart]);
-  const handleOpenPortableRelease = useCallback(() => { void openPortableRelease(); }, [openPortableRelease]);
 
   return (
     <div
@@ -175,69 +173,22 @@ export function AppTabsViewport({
       <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={[aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion]}>
         <AramTab
           isActive={activeTab === "aram"}
-          savedMode={aram.savedMode}
-          showChooser={aram.showChooser}
-          tierLists={aram.tierLists}
-          tierLoading={aram.tierLoading}
-          tierErrors={aram.tierErrors}
-          selectedChampionKey={aram.selectedChampionKey}
-          augmentsByChampion={aram.augmentsByChampion}
-          augmentsLoading={aram.augmentsLoading}
-          augmentsError={aram.augmentsError}
-          onSelectMode={aram.selectMode}
-          onSelectChampion={aram.selectChampion}
-          onRetryTierList={aram.retryTierList}
-          onRetryAugments={aram.retryAugments}
-          selectedClassicChampion={aram.selectedClassicChampion}
-          classicBuild={aram.classicBuild}
-          classicBuildLoading={aram.classicBuildLoading}
-          classicBuildError={aram.classicBuildError}
-          classicOrderedSpells={aram.classicOrderedSpells}
-          classicRunePageIndex={aram.classicRunePageIndex}
-          classicBuildIndex={aram.classicBuildIndex}
-          onSelectClassicChampion={aram.selectClassicChampion}
-          onBackToClassicList={aram.clearSelectedClassicChampion}
-          onClassicDetailFilterChange={aram.handleClassicDetailFilterChange}
-          onRetryClassicBuild={aram.retryClassicBuild}
-          onSelectClassicRunePage={aram.setClassicRunePageIndex}
-          onSelectClassicBuild={aram.setClassicBuildIndex}
-          mayhemPanel={aram.mayhemPanel}
-          onSelectMayhemPanel={aram.setMayhemPanel}
-          mayhemBuildsByChampion={aram.mayhemBuildsByChampion}
-          mayhemBuildLoading={aram.mayhemBuildLoading}
-          mayhemBuildError={aram.mayhemBuildError}
-          mayhemOrderedSpells={aram.mayhemOrderedSpells}
-          mayhemBuildIndex={aram.mayhemBuildIndex}
-          onSelectMayhemBuild={aram.setMayhemBuildIndex}
-          onRetryMayhemBuild={aram.retryMayhemBuild}
           flashKey={preferences.flashKey}
+          mode={aramModels.mode}
+          tierList={aramModels.tierList}
+          classic={aramModels.classic}
+          mayhem={aramModels.mayhem}
         />
       </TabErrorBoundary>
 
       <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={[locale, preferences]}>
         <SettingsTab
+          isActive={activeTab === "settings"}
           preferences={preferences}
           onUpdatePreference={prefs.updatePreference}
-          locale={locale}
-          onChangeLanguage={prefs.changeLanguage}
-          closeToTray={prefs.closeToTray}
-          onCloseToTrayChange={prefs.updateCloseToTray}
-          profileBlur={prefs.profileBlur}
-          onProfileBlurChange={prefs.updateProfileBlur}
-          wallpaperVisible={prefs.wallpaperVisible}
-          onWallpaperVisibleChange={prefs.updateWallpaperVisible}
-          hardwareAcceleration={prefs.hardwareAcceleration}
-          onHardwareAccelerationChange={prefs.updateHardwareAcceleration}
-          gpuRestartRequired={prefs.gpuRestartRequired}
-          onRestartApp={prefs.restartApp}
-          isActive={activeTab === "settings"}
-          updateState={updater.updateState}
-          distributionInfo={updater.distributionInfo}
-          lastUpdateCheckResult={updater.lastCheckResult}
-          lastUpdateCheckEpochSecs={updater.lastCheckEpochSecs}
-          onCheckForUpdates={handleCheckForUpdates}
-          onRestartToUpdate={handleRestartToUpdate}
-          onOpenPortableRelease={handleOpenPortableRelease}
+          general={settingsModels.general}
+          appearance={settingsModels.appearance}
+          updates={settingsModels.updates}
         />
       </TabErrorBoundary>
     </div>

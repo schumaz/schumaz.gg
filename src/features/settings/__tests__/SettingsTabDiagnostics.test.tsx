@@ -61,7 +61,6 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
         <SettingsTab
           preferences={{ ...DEFAULT_PREFERENCES, language: "pt_BR" }}
           onUpdatePreference={vi.fn()}
-          cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
         />
       </I18nProvider>
     );
@@ -101,7 +100,6 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
         <SettingsTab
           preferences={{ ...DEFAULT_PREFERENCES, language: "pt_BR" }}
           onUpdatePreference={vi.fn()}
-          cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
         />
       </I18nProvider>
     );
@@ -130,7 +128,6 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
         <SettingsTab
           preferences={{ ...DEFAULT_PREFERENCES, language: "pt_BR" }}
           onUpdatePreference={vi.fn()}
-          cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
         />
       </I18nProvider>
     );
@@ -169,7 +166,6 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
         <SettingsTab
           preferences={{ ...DEFAULT_PREFERENCES, language: "en_US" }}
           onUpdatePreference={vi.fn()}
-          cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
         />
       </I18nProvider>
     );

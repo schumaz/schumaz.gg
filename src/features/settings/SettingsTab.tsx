@@ -1,11 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import {
-  AppLocale,
-  AutostartStatus,
-  CacheClearScope,
-  LocalCacheInfo,
-  UserPreferences,
-} from "../../types";
+import { UserPreferences } from "../../types";
 import type { AppUpdateState, UpdateCheckResult } from "../../hooks/useAppUpdater";
 import type { AppDistributionInfo } from "../../services/ipc";
 import { useTranslation } from "../../i18n";
@@ -15,27 +9,18 @@ import { SettingsAutomationSection } from "./SettingsAutomationSection";
 import { SettingsAppearanceSection, isBlurSliderDisabled } from "./SettingsAppearanceSection";
 import { SettingsSystemSection } from "./SettingsSystemSection";
 import { PatchProtectionModal } from "./PatchProtectionModal";
-import { useDiagnostics, type DiagnosticsFeedbackStatus } from "./useDiagnostics";
-import { useLocalCache, type LocalCacheStatus } from "./useLocalCache";
+import { useDiagnostics } from "./useDiagnostics";
+import { useLocalCache } from "./useLocalCache";
 import { useAutostart } from "./useAutostart";
 
 export { isBlurSliderDisabled };
 
-interface SettingsTabProps {
-  preferences: UserPreferences;
-  onUpdatePreference: <K extends keyof UserPreferences>(
-    key: K,
-    value: UserPreferences[K]
-  ) => void;
-  locale?: AppLocale;
-  onChangeLanguage?: (locale: AppLocale) => void;
+export interface SettingsGeneralModel {
   closeToTray?: boolean;
   onCloseToTrayChange?: (enabled: boolean) => void;
-  autostartStatus?: AutostartStatus | null;
-  autostartLoading?: boolean;
-  autostartUpdating?: boolean;
-  autostartError?: boolean;
-  onAutostartChange?: (enabled: boolean) => void;
+}
+
+export interface SettingsAppearanceModel {
   profileBlur?: number;
   onProfileBlurChange?: (blurPercent: number, options?: ProfileBlurUpdateOptions) => void;
   wallpaperVisible?: boolean;
@@ -44,98 +29,42 @@ interface SettingsTabProps {
   onHardwareAccelerationChange?: (enabled: boolean) => void;
   gpuRestartRequired?: boolean;
   onRestartApp?: () => void;
-  isActive?: boolean;
-  cacheInfo?: LocalCacheInfo | null;
-  cacheLoading?: boolean;
-  cacheClearing?: boolean;
-  cacheStatus?: LocalCacheStatus;
-  onClearCache?: (scope: CacheClearScope) => void;
+}
+
+export interface SettingsUpdatesModel {
   updateState?: AppUpdateState;
   distributionInfo?: AppDistributionInfo | null;
-  lastUpdateCheckResult?: UpdateCheckResult;
-  lastUpdateCheckEpochSecs?: number | null;
+  lastCheckResult?: UpdateCheckResult;
+  lastCheckEpochSecs?: number | null;
   onCheckForUpdates?: () => void;
   onRestartToUpdate?: () => void;
   onOpenPortableRelease?: () => void;
-  diagnosticsCopying?: boolean;
-  diagnosticsOpeningLogs?: boolean;
-  diagnosticsStatus?: DiagnosticsFeedbackStatus;
-  onCopyDiagnosticSummary?: () => void;
-  onOpenLogsFolder?: () => void;
+}
+
+export interface SettingsTabProps {
+  isActive?: boolean;
+  preferences: UserPreferences;
+  onUpdatePreference: <K extends keyof UserPreferences>(
+    key: K,
+    value: UserPreferences[K]
+  ) => void;
+  general?: SettingsGeneralModel;
+  appearance?: SettingsAppearanceModel;
+  updates?: SettingsUpdatesModel;
 }
 
 export const SettingsTab = memo(function SettingsTab({
+  isActive = true,
   preferences,
   onUpdatePreference,
-  locale: propLocale,
-  onChangeLanguage,
-  closeToTray = false,
-  onCloseToTrayChange,
-  autostartStatus: propAutostartStatus,
-  autostartLoading: propAutostartLoading,
-  autostartUpdating: propAutostartUpdating,
-  autostartError: propAutostartError,
-  onAutostartChange: propOnAutostartChange,
-  profileBlur = 10,
-  onProfileBlurChange,
-  wallpaperVisible = true,
-  onWallpaperVisibleChange,
-  hardwareAcceleration = true,
-  onHardwareAccelerationChange,
-  gpuRestartRequired = false,
-  onRestartApp,
-  isActive = true,
-  cacheInfo: propCacheInfo,
-  cacheLoading: propCacheLoading,
-  cacheClearing: propCacheClearing,
-  cacheStatus: propCacheStatus,
-  onClearCache: propOnClearCache,
-  updateState,
-  distributionInfo,
-  lastUpdateCheckResult,
-  lastUpdateCheckEpochSecs,
-  onCheckForUpdates,
-  onRestartToUpdate,
-  onOpenPortableRelease,
-  diagnosticsCopying: propDiagnosticsCopying,
-  diagnosticsOpeningLogs: propDiagnosticsOpeningLogs,
-  diagnosticsStatus: propDiagnosticsStatus,
-  onCopyDiagnosticSummary: propOnCopyDiagnosticSummary,
-  onOpenLogsFolder: propOnOpenLogsFolder,
+  general,
+  appearance,
+  updates,
 }: SettingsTabProps) {
-  const { locale: contextLocale, setLocale } = useTranslation();
-  const activeLocale = propLocale ?? preferences.language ?? contextLocale;
-
-  const autostart = useAutostart(isActive && propAutostartStatus === undefined);
-  const autostartStatus =
-    propAutostartStatus !== undefined ? propAutostartStatus : autostart.status;
-  const autostartLoading = propAutostartLoading ?? autostart.loading;
-  const autostartUpdating = propAutostartUpdating ?? autostart.updating;
-  const autostartError = propAutostartError ?? autostart.error;
-  const onAutostartChange =
-    propOnAutostartChange ??
-    ((enabled: boolean) => {
-      void autostart.setAutostartEnabled(enabled);
-    });
-
-  const localCache = useLocalCache(isActive && propCacheInfo === undefined);
-  const cacheInfo = propCacheInfo !== undefined ? propCacheInfo : localCache.cacheInfo;
-  const cacheLoading = propCacheLoading ?? localCache.loading;
-  const cacheClearing = propCacheClearing ?? localCache.clearing;
-  const cacheStatus = propCacheStatus ?? localCache.status;
-  const onClearCache =
-    propOnClearCache ??
-    ((scope: CacheClearScope) => {
-      void localCache.clearCache(scope);
-    });
-
+  const { locale: activeLocale, setLocale } = useTranslation();
+  const autostart = useAutostart(isActive);
+  const localCache = useLocalCache(isActive);
   const diagnostics = useDiagnostics(isActive);
-  const diagnosticsCopying = propDiagnosticsCopying ?? diagnostics.copying;
-  const diagnosticsOpeningLogs = propDiagnosticsOpeningLogs ?? diagnostics.openingFolder;
-  const diagnosticsStatus = propDiagnosticsStatus ?? diagnostics.status;
-  const onCopyDiagnosticSummary =
-    propOnCopyDiagnosticSummary ?? (() => void diagnostics.copySummary());
-  const onOpenLogsFolder = propOnOpenLogsFolder ?? (() => void diagnostics.openLogsFolder());
 
   const [showDisablePatchProtectionModal, setShowDisablePatchProtectionModal] = useState(false);
   const patch48hProtection = preferences.patch48hProtection ?? true;
@@ -158,15 +87,6 @@ export const SettingsTab = memo(function SettingsTab({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showDisablePatchProtectionModal]);
 
-  const handleSelectLanguage = (nextLocale: AppLocale) => {
-    if (onChangeLanguage) {
-      onChangeLanguage(nextLocale);
-    } else {
-      setLocale(nextLocale);
-      onUpdatePreference("language", nextLocale);
-    }
-  };
-
   return (
     <div
       className={`tab-content ${isActive ? "active-tab" : "inactive-tab"}`}
@@ -177,15 +97,17 @@ export const SettingsTab = memo(function SettingsTab({
       <div className="settings-container">
         <SettingsGeneralSection
           activeLocale={activeLocale}
-          onSelectLanguage={handleSelectLanguage}
-          autostartStatus={autostartStatus}
-          autostartLoading={autostartLoading}
-          autostartUpdating={autostartUpdating}
-          autostartError={autostartError}
-          onAutostartChange={onAutostartChange}
-          distributionInfo={distributionInfo}
-          closeToTray={closeToTray}
-          onCloseToTrayChange={onCloseToTrayChange}
+          onSelectLanguage={setLocale}
+          autostartStatus={autostart.status}
+          autostartLoading={autostart.loading}
+          autostartUpdating={autostart.updating}
+          autostartError={autostart.error}
+          onAutostartChange={(enabled) => {
+            void autostart.setAutostartEnabled(enabled);
+          }}
+          distributionInfo={updates?.distributionInfo}
+          closeToTray={general?.closeToTray ?? false}
+          onCloseToTrayChange={general?.onCloseToTrayChange}
         />
 
         <SettingsAutomationSection
@@ -197,35 +119,41 @@ export const SettingsTab = memo(function SettingsTab({
         />
 
         <SettingsAppearanceSection
-          profileBlur={profileBlur}
-          onProfileBlurChange={onProfileBlurChange}
-          wallpaperVisible={wallpaperVisible}
-          onWallpaperVisibleChange={onWallpaperVisibleChange}
-          hardwareAcceleration={hardwareAcceleration}
-          onHardwareAccelerationChange={onHardwareAccelerationChange}
-          gpuRestartRequired={gpuRestartRequired}
-          onRestartApp={onRestartApp}
+          profileBlur={appearance?.profileBlur ?? 10}
+          onProfileBlurChange={appearance?.onProfileBlurChange}
+          wallpaperVisible={appearance?.wallpaperVisible ?? true}
+          onWallpaperVisibleChange={appearance?.onWallpaperVisibleChange}
+          hardwareAcceleration={appearance?.hardwareAcceleration ?? true}
+          onHardwareAccelerationChange={appearance?.onHardwareAccelerationChange}
+          gpuRestartRequired={appearance?.gpuRestartRequired ?? false}
+          onRestartApp={appearance?.onRestartApp}
         />
 
         <SettingsSystemSection
           isActive={isActive}
-          cacheInfo={cacheInfo}
-          cacheLoading={cacheLoading}
-          cacheClearing={cacheClearing}
-          cacheStatus={cacheStatus}
-          onClearCache={onClearCache}
-          updateState={updateState}
-          distributionInfo={distributionInfo}
-          lastUpdateCheckResult={lastUpdateCheckResult}
-          lastUpdateCheckEpochSecs={lastUpdateCheckEpochSecs}
-          onCheckForUpdates={onCheckForUpdates}
-          onRestartToUpdate={onRestartToUpdate}
-          onOpenPortableRelease={onOpenPortableRelease}
-          diagnosticsCopying={diagnosticsCopying}
-          diagnosticsOpeningLogs={diagnosticsOpeningLogs}
-          diagnosticsStatus={diagnosticsStatus}
-          onCopyDiagnosticSummary={onCopyDiagnosticSummary}
-          onOpenLogsFolder={onOpenLogsFolder}
+          cacheInfo={localCache.cacheInfo}
+          cacheLoading={localCache.loading}
+          cacheClearing={localCache.clearing}
+          cacheStatus={localCache.status}
+          onClearCache={(scope) => {
+            void localCache.clearCache(scope);
+          }}
+          updateState={updates?.updateState}
+          distributionInfo={updates?.distributionInfo}
+          lastUpdateCheckResult={updates?.lastCheckResult}
+          lastUpdateCheckEpochSecs={updates?.lastCheckEpochSecs}
+          onCheckForUpdates={updates?.onCheckForUpdates}
+          onRestartToUpdate={updates?.onRestartToUpdate}
+          onOpenPortableRelease={updates?.onOpenPortableRelease}
+          diagnosticsCopying={diagnostics.copying}
+          diagnosticsOpeningLogs={diagnostics.openingFolder}
+          diagnosticsStatus={diagnostics.status}
+          onCopyDiagnosticSummary={() => {
+            void diagnostics.copySummary();
+          }}
+          onOpenLogsFolder={() => {
+            void diagnostics.openLogsFolder();
+          }}
         />
       </div>
 

@@ -1,0 +1,98 @@
+import { useState } from "react";
+import { vi } from "vitest";
+import { AramMayhemPanel, AramTab } from "../AramTab";
+import { mockAhriAugments, mockAramChampions, mockMayhemChampions } from "./aramFixtures";
+import type { AramChampionRank, ChampionBuild } from "../../../types";
+
+const makeMode = (savedMode: "aram" | "aram_mayhem") => ({
+  savedMode,
+  showChooser: false,
+  onSelectMode: vi.fn(),
+});
+
+export function ControlledClassicAramTab({
+  selectedChampion = null,
+  build = null,
+  buildLoading = false,
+  buildError = null,
+  onSelectChampion = vi.fn(),
+  onBackToList = vi.fn(),
+  onRetryBuild = vi.fn(),
+}: {
+  selectedChampion?: AramChampionRank | null;
+  build?: ChampionBuild | null;
+  buildLoading?: boolean;
+  buildError?: string | null;
+  onSelectChampion?: (champion: AramChampionRank) => void;
+  onBackToList?: () => void;
+  onRetryBuild?: () => void;
+}) {
+  const [runePageIndex, setRunePageIndex] = useState(0);
+  const [buildIndex, setBuildIndex] = useState(0);
+  return (
+    <AramTab
+      isActive={true}
+      mode={makeMode("aram")}
+      tierList={{ lists: { aram: mockAramChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
+      classic={{
+        selectedChampion,
+        build,
+        buildLoading,
+        buildError,
+        orderedSpells: build?.spells ?? [],
+        runePageIndex,
+        buildIndex,
+        onSelectChampion,
+        onBackToList,
+        onRetryBuild,
+        onSelectRunePage: setRunePageIndex,
+        onSelectBuild: setBuildIndex,
+      }}
+    />
+  );
+}
+
+export function ControlledMayhemAramTab({
+  panel: controlledPanel,
+  buildsByChampion = {},
+  buildLoading = false,
+  buildError = null,
+  augmentsByChampion = { ahri: mockAhriAugments },
+  onRetryBuild,
+}: {
+  panel?: AramMayhemPanel;
+  buildsByChampion?: Record<string, ChampionBuild>;
+  buildLoading?: boolean;
+  buildError?: string | null;
+  augmentsByChampion?: Record<string, typeof mockAhriAugments>;
+  onRetryBuild?: () => void;
+}) {
+  const [panel, setPanel] = useState<AramMayhemPanel>("augments");
+  const [buildIndex, setBuildIndex] = useState(0);
+  const activePanel = controlledPanel ?? panel;
+  const activeBuild = buildsByChampion.ahri ?? null;
+  return (
+    <AramTab
+      isActive={true}
+      mode={makeMode("aram_mayhem")}
+      tierList={{ lists: { aram_mayhem: mockMayhemChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
+      mayhem={{
+        selectedChampionKey: "ahri",
+        onSelectChampion: vi.fn(),
+        augmentsByChampion,
+        augmentsLoading: false,
+        augmentsError: null,
+        onRetryAugments: vi.fn(),
+        panel: activePanel,
+        onSelectPanel: setPanel,
+        buildsByChampion,
+        buildLoading,
+        buildError,
+        orderedSpells: activeBuild?.spells ?? [],
+        buildIndex,
+        onSelectBuild: setBuildIndex,
+        onRetryBuild,
+      }}
+    />
+  );
+}

@@ -42,21 +42,11 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
   });
 
   it("closes ClearCacheModal when SettingsTab becomes inactive and traps Tab focus inside the modal", () => {
-    const cacheInfo = {
-      totalBytes: 15 * 1024 * 1024,
-      assetsBytes: 12 * 1024 * 1024,
-      dataBytes: 3 * 1024 * 1024,
-      fileCount: 42,
-    };
-
     const { rerender } = render(
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
         isActive={true}
-        cacheInfo={cacheInfo}
-        cacheStatus="idle"
-        onClearCache={vi.fn()}
       />
     );
 
@@ -91,9 +81,6 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
         isActive={false}
-        cacheInfo={cacheInfo}
-        cacheStatus="idle"
-        onClearCache={vi.fn()}
       />
     );
     expect(screen.queryByTestId("clear-cache-modal")).not.toBeInTheDocument();

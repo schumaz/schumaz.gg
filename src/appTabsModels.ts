@@ -1,0 +1,185 @@
+import { useCallback, useMemo } from "react";
+import type { useAppUpdater } from "./hooks/useAppUpdater";
+import type {
+  AramClassicModel,
+  AramMayhemModel,
+  AramModeModel,
+  AramTierListModel,
+  useAram,
+} from "./features/aram";
+import type {
+  SettingsAppearanceModel,
+  SettingsGeneralModel,
+  SettingsUpdatesModel,
+  usePreferences,
+} from "./features/settings";
+
+/**
+ * Memoizes cohesive ARAM tab view models from `useAram` state to preserve `AramTab` memoization.
+ */
+export function useAramTabModels(aram: ReturnType<typeof useAram>) {
+  const mode = useMemo<AramModeModel>(
+    () => ({
+      savedMode: aram.savedMode,
+      showChooser: aram.showChooser,
+      onSelectMode: aram.selectMode,
+    }),
+    [aram.savedMode, aram.showChooser, aram.selectMode]
+  );
+
+  const tierList = useMemo<AramTierListModel>(
+    () => ({
+      lists: aram.tierLists,
+      loading: aram.tierLoading,
+      errors: aram.tierErrors,
+      onRetry: aram.retryTierList,
+    }),
+    [aram.tierLists, aram.tierLoading, aram.tierErrors, aram.retryTierList]
+  );
+
+  const classic = useMemo<AramClassicModel>(
+    () => ({
+      selectedChampion: aram.selectedClassicChampion,
+      build: aram.classicBuild,
+      buildLoading: aram.classicBuildLoading,
+      buildError: aram.classicBuildError,
+      orderedSpells: aram.classicOrderedSpells,
+      runePageIndex: aram.classicRunePageIndex,
+      buildIndex: aram.classicBuildIndex,
+      onSelectChampion: aram.selectClassicChampion,
+      onBackToList: aram.clearSelectedClassicChampion,
+      onDetailFilterChange: aram.handleClassicDetailFilterChange,
+      onRetryBuild: aram.retryClassicBuild,
+      onSelectRunePage: aram.setClassicRunePageIndex,
+      onSelectBuild: aram.setClassicBuildIndex,
+    }),
+    [
+      aram.selectedClassicChampion,
+      aram.classicBuild,
+      aram.classicBuildLoading,
+      aram.classicBuildError,
+      aram.classicOrderedSpells,
+      aram.classicRunePageIndex,
+      aram.classicBuildIndex,
+      aram.selectClassicChampion,
+      aram.clearSelectedClassicChampion,
+      aram.handleClassicDetailFilterChange,
+      aram.retryClassicBuild,
+      aram.setClassicRunePageIndex,
+      aram.setClassicBuildIndex,
+    ]
+  );
+
+  const mayhem = useMemo<AramMayhemModel>(
+    () => ({
+      selectedChampionKey: aram.selectedChampionKey,
+      onSelectChampion: aram.selectChampion,
+      augmentsByChampion: aram.augmentsByChampion,
+      augmentsLoading: aram.augmentsLoading,
+      augmentsError: aram.augmentsError,
+      onRetryAugments: aram.retryAugments,
+      panel: aram.mayhemPanel,
+      onSelectPanel: aram.setMayhemPanel,
+      buildsByChampion: aram.mayhemBuildsByChampion,
+      buildLoading: aram.mayhemBuildLoading,
+      buildError: aram.mayhemBuildError,
+      orderedSpells: aram.mayhemOrderedSpells,
+      buildIndex: aram.mayhemBuildIndex,
+      onSelectBuild: aram.setMayhemBuildIndex,
+      onRetryBuild: aram.retryMayhemBuild,
+    }),
+    [
+      aram.selectedChampionKey,
+      aram.selectChampion,
+      aram.augmentsByChampion,
+      aram.augmentsLoading,
+      aram.augmentsError,
+      aram.retryAugments,
+      aram.mayhemPanel,
+      aram.setMayhemPanel,
+      aram.mayhemBuildsByChampion,
+      aram.mayhemBuildLoading,
+      aram.mayhemBuildError,
+      aram.mayhemOrderedSpells,
+      aram.mayhemBuildIndex,
+      aram.setMayhemBuildIndex,
+      aram.retryMayhemBuild,
+    ]
+  );
+
+  return { mode, tierList, classic, mayhem };
+}
+
+/**
+ * Memoizes cohesive Settings tab models from `usePreferences` and `useAppUpdater`.
+ */
+export function useSettingsTabModels(
+  prefs: ReturnType<typeof usePreferences>,
+  updater: ReturnType<typeof useAppUpdater>
+) {
+  const { checkForUpdates, installAndRestart, openPortableRelease } = updater;
+
+  const handleCheckForUpdates = useCallback(() => {
+    void checkForUpdates({ manual: true });
+  }, [checkForUpdates]);
+  const handleRestartToUpdate = useCallback(() => {
+    void installAndRestart();
+  }, [installAndRestart]);
+  const handleOpenPortableRelease = useCallback(() => {
+    void openPortableRelease();
+  }, [openPortableRelease]);
+
+  const general = useMemo<SettingsGeneralModel>(
+    () => ({
+      closeToTray: prefs.closeToTray,
+      onCloseToTrayChange: prefs.updateCloseToTray,
+    }),
+    [prefs.closeToTray, prefs.updateCloseToTray]
+  );
+
+  const appearance = useMemo<SettingsAppearanceModel>(
+    () => ({
+      profileBlur: prefs.profileBlur,
+      onProfileBlurChange: prefs.updateProfileBlur,
+      wallpaperVisible: prefs.wallpaperVisible,
+      onWallpaperVisibleChange: prefs.updateWallpaperVisible,
+      hardwareAcceleration: prefs.hardwareAcceleration,
+      onHardwareAccelerationChange: prefs.updateHardwareAcceleration,
+      gpuRestartRequired: prefs.gpuRestartRequired,
+      onRestartApp: prefs.restartApp,
+    }),
+    [
+      prefs.profileBlur,
+      prefs.updateProfileBlur,
+      prefs.wallpaperVisible,
+      prefs.updateWallpaperVisible,
+      prefs.hardwareAcceleration,
+      prefs.updateHardwareAcceleration,
+      prefs.gpuRestartRequired,
+      prefs.restartApp,
+    ]
+  );
+
+  const updates = useMemo<SettingsUpdatesModel>(
+    () => ({
+      updateState: updater.updateState,
+      distributionInfo: updater.distributionInfo,
+      lastCheckResult: updater.lastCheckResult,
+      lastCheckEpochSecs: updater.lastCheckEpochSecs,
+      onCheckForUpdates: handleCheckForUpdates,
+      onRestartToUpdate: handleRestartToUpdate,
+      onOpenPortableRelease: handleOpenPortableRelease,
+    }),
+    [
+      updater.updateState,
+      updater.distributionInfo,
+      updater.lastCheckResult,
+      updater.lastCheckEpochSecs,
+      handleCheckForUpdates,
+      handleRestartToUpdate,
+      handleOpenPortableRelease,
+    ]
+  );
+
+  return { general, appearance, updates };
+}

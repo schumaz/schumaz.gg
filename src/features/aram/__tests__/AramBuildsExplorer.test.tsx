@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, renderHook, screen, waitFor, within, act } from "@testing-library/react";
-import { AramTab } from "../AramTab";
 import { useAram } from "../useAram";
 import { aramIpc, buildIpc, injectorIpc } from "../../../services/ipc";
 import { mockAhriBuild } from "../../../__tests__/mockAhriBuildFixture";
 import { mockAhriAugments, mockAramChampions, mockMayhemChampions } from "./aramFixtures";
+import { ControlledClassicAramTab, ControlledMayhemAramTab } from "./aramTestHarnesses";
 import type { ChampionBuild } from "../../../types";
 
 const aramClassicAhriBuild: ChampionBuild = {
@@ -22,20 +22,6 @@ const aramMayhemAhriBuild: ChampionBuild = {
   rune_pages: [],
 };
 
-const baseAramTabProps = {
-  isActive: true,
-  showChooser: false,
-  tierErrors: {},
-  tierLoading: {},
-  augmentsByChampion: { ahri: mockAhriAugments },
-  augmentsLoading: false,
-  augmentsError: null,
-  onSelectMode: vi.fn(),
-  onSelectChampion: vi.fn(),
-  onRetryTierList: vi.fn(),
-  onRetryAugments: vi.fn(),
-};
-
 describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Toggle", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -45,22 +31,21 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     const onSelectClassicChampion = vi.fn();
     const onBackToClassicList = vi.fn();
     const onRetryClassicBuild = vi.fn();
-    const classicProps = { ...baseAramTabProps, savedMode: "aram" as const, tierLists: { aram: mockAramChampions }, selectedChampionKey: null };
 
-    const { rerender } = render(<AramTab {...classicProps} onSelectClassicChampion={onSelectClassicChampion} />);
+    const { rerender } = render(<ControlledClassicAramTab onSelectChampion={onSelectClassicChampion} />);
     fireEvent.click(screen.getByTestId("aram-classic-champ-swain"));
     expect(onSelectClassicChampion).toHaveBeenCalledWith(mockAramChampions[0]);
 
-    rerender(<AramTab {...classicProps} selectedClassicChampion={mockAramChampions[0]} classicBuild={null} classicBuildLoading={true} onBackToClassicList={onBackToClassicList} />);
+    rerender(<ControlledClassicAramTab selectedChampion={mockAramChampions[0]} buildLoading={true} onBackToList={onBackToClassicList} />);
     expect(screen.getByTestId("aram-classic-build-loading")).toHaveTextContent(/Carregando runas e build de Swain/i);
     fireEvent.click(screen.getByTestId("aram-back-btn"));
     expect(onBackToClassicList).toHaveBeenCalledTimes(1);
 
-    rerender(<AramTab {...classicProps} selectedClassicChampion={mockAramChampions[0]} classicBuild={null} classicBuildError="Falha ARAM" onRetryClassicBuild={onRetryClassicBuild} />);
+    rerender(<ControlledClassicAramTab selectedChampion={mockAramChampions[0]} buildError="Falha ARAM" onRetryBuild={onRetryClassicBuild} />);
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(onRetryClassicBuild).toHaveBeenCalledTimes(1);
 
-    rerender(<AramTab {...classicProps} selectedClassicChampion={mockAramChampions[0]} classicBuild={aramClassicAhriBuild} onBackToClassicList={onBackToClassicList} />);
+    rerender(<ControlledClassicAramTab selectedChampion={mockAramChampions[0]} build={aramClassicAhriBuild} onBackToList={onBackToClassicList} />);
     const detail = screen.getByTestId("aram-classic-champion-detail");
     expect(within(detail).getByTestId("champ-hero")).toHaveTextContent("ARAM (Howling Abyss)");
     expect(within(detail).getByTestId("champ-hero")).toHaveTextContent("OP · #1 ARAM");
@@ -93,9 +78,8 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
 
   it("toggles ARAM Mayhem right panel between Augments and Build & Feitiços with loading/error states", () => {
     const onRetryMayhemBuild = vi.fn();
-    const mayhemProps = { ...baseAramTabProps, savedMode: "aram_mayhem" as const, tierLists: { aram_mayhem: mockMayhemChampions }, selectedChampionKey: "ahri" };
 
-    const { rerender } = render(<AramTab {...mayhemProps} mayhemBuildsByChampion={{ ahri: aramMayhemAhriBuild }} />);
+    const { rerender } = render(<ControlledMayhemAramTab buildsByChampion={{ ahri: aramMayhemAhriBuild }} />);
     const augTab = screen.getByTestId("mayhem-tab-augments");
     const buildTab = screen.getByTestId("mayhem-tab-build");
     expect(augTab).toHaveAttribute("aria-selected", "true");
@@ -123,10 +107,10 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     fireEvent.click(augTab);
     expect(screen.getByTestId("aram-augments-list")).toBeInTheDocument();
 
-    rerender(<AramTab {...mayhemProps} mayhemPanel="build" mayhemBuildsByChampion={{}} mayhemBuildLoading={true} />);
+    rerender(<ControlledMayhemAramTab panel="build" buildsByChampion={{}} buildLoading={true} />);
     expect(screen.getByTestId("aram-mayhem-build-loading")).toHaveTextContent(/Carregando build e feitiços de Ahri/i);
 
-    rerender(<AramTab {...mayhemProps} mayhemPanel="build" mayhemBuildsByChampion={{}} mayhemBuildError="Falha Mayhem" onRetryMayhemBuild={onRetryMayhemBuild} />);
+    rerender(<ControlledMayhemAramTab panel="build" buildsByChampion={{}} buildError="Falha Mayhem" onRetryBuild={onRetryMayhemBuild} />);
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(onRetryMayhemBuild).toHaveBeenCalledTimes(1);
   });
@@ -193,15 +177,7 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
         mockAhriAugments[2],
         { ...mockAhriAugments[0], id: 9991, name: "Empty Icon", icon_url: "" },
       ];
-      render(
-        <AramTab
-          {...baseAramTabProps}
-          savedMode="aram_mayhem"
-          tierLists={{ aram_mayhem: mockMayhemChampions }}
-          selectedChampionKey="ahri"
-          augmentsByChampion={{ ahri: augmentsWithMissing }}
-        />
-      );
+      render(<ControlledMayhemAramTab augmentsByChampion={{ ahri: augmentsWithMissing }} />);
 
       expect(screen.getByTestId("aram-augment-icon-fallback")).toHaveTextContent("EM");
       const getImg = () => screen.getByRole("img", { name: "Coice" });

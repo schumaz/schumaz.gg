@@ -41,6 +41,8 @@ const EMPTY_SPELLS: never[] = [];
 const EMPTY_ARENA_FILTERS = { patch: null };
 const EMPTY_RECORDS = {};
 const noop = () => {};
+const ARAM_MEMO_MODE = { savedMode: "aram" as const, showChooser: false, onSelectMode: noop };
+const ARAM_MEMO_TIER_LIST = { lists: EMPTY_RECORDS, loading: EMPTY_RECORDS, errors: EMPTY_RECORDS, onRetry: noop };
 
 describe("MED-03 React Rendering, IPC Debounce & Asset/CSS Performance", () => {
   beforeEach(() => {
@@ -152,11 +154,7 @@ describe("MED-03 React Rendering, IPC Debounce & Asset/CSS Performance", () => {
             onPatchChange={noop} onDetailFilterChange={noop} onSelectChampion={noop} onSelectSynergyChampion={noop}
             onBackToTierList={noop} onRetryTierList={noop} onRetryBuild={noop} onSelectBuild={noop}
           />
-          <AramTab
-            isActive={false} savedMode="aram" showChooser={false} tierLists={EMPTY_RECORDS} tierLoading={EMPTY_RECORDS}
-            tierErrors={EMPTY_RECORDS} selectedChampionKey={null} augmentsByChampion={EMPTY_RECORDS} augmentsLoading={false}
-            augmentsError={null} onSelectMode={noop} onSelectChampion={noop} onRetryTierList={noop} onRetryAugments={noop}
-          />
+          <AramTab isActive={false} mode={ARAM_MEMO_MODE} tierList={ARAM_MEMO_TIER_LIST} />
           <SettingsTab isActive={false} preferences={DEFAULT_PREFERENCES} onUpdatePreference={noop} />
         </div>
       );

@@ -16,19 +16,8 @@ describe("AramTab UI", () => {
     render(
       <AramTab
         isActive={true}
-        savedMode={null}
-        showChooser={true}
-        tierLists={{}}
-        tierLoading={{}}
-        tierErrors={{}}
-        selectedChampionKey={null}
-        augmentsByChampion={{}}
-        augmentsLoading={false}
-        augmentsError={null}
-        onSelectMode={vi.fn()}
-        onSelectChampion={vi.fn()}
-        onRetryTierList={vi.fn()}
-        onRetryAugments={vi.fn()}
+        mode={{ savedMode: null, showChooser: true, onSelectMode: vi.fn() }}
+        tierList={{ lists: {}, loading: {}, errors: {}, onRetry: vi.fn() }}
       />
     );
 
@@ -42,19 +31,8 @@ describe("AramTab UI", () => {
     render(
       <AramTab
         isActive={true}
-        savedMode="aram"
-        showChooser={false}
-        tierLists={{ aram: mockAramChampions }}
-        tierLoading={{}}
-        tierErrors={{}}
-        selectedChampionKey={null}
-        augmentsByChampion={{}}
-        augmentsLoading={false}
-        augmentsError={null}
-        onSelectMode={vi.fn()}
-        onSelectChampion={vi.fn()}
-        onRetryTierList={vi.fn()}
-        onRetryAugments={vi.fn()}
+        mode={{ savedMode: "aram", showChooser: false, onSelectMode: vi.fn() }}
+        tierList={{ lists: { aram: mockAramChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
       />
     );
 
@@ -92,19 +70,16 @@ describe("AramTab UI", () => {
     render(
       <AramTab
         isActive={true}
-        savedMode="aram_mayhem"
-        showChooser={false}
-        tierLists={{ aram_mayhem: mockMayhemChampions }}
-        tierLoading={{}}
-        tierErrors={{}}
-        selectedChampionKey="ahri"
-        augmentsByChampion={{ ahri: mockAhriAugments }}
-        augmentsLoading={false}
-        augmentsError={null}
-        onSelectMode={vi.fn()}
-        onSelectChampion={vi.fn()}
-        onRetryTierList={vi.fn()}
-        onRetryAugments={vi.fn()}
+        mode={{ savedMode: "aram_mayhem", showChooser: false, onSelectMode: vi.fn() }}
+        tierList={{ lists: { aram_mayhem: mockMayhemChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
+        mayhem={{
+          selectedChampionKey: "ahri",
+          augmentsByChampion: { ahri: mockAhriAugments },
+          augmentsLoading: false,
+          augmentsError: null,
+          onSelectChampion: vi.fn(),
+          onRetryAugments: vi.fn(),
+        }}
       />
     );
 
@@ -164,26 +139,23 @@ describe("AramTab UI", () => {
   });
 
   it("renders interactive loading skeletons and dots in ARAM classic and Mayhem champions & augments", () => {
-    const baseProps = {
-      isActive: true,
-      showChooser: false,
-      tierErrors: {},
+    const onSelectMode = vi.fn();
+    const onRetryTierList = vi.fn();
+    const baseMayhem = {
+      selectedChampionKey: null as string | null,
       augmentsByChampion: {},
+      augmentsLoading: false,
       augmentsError: null,
-      onSelectMode: vi.fn(),
       onSelectChampion: vi.fn(),
-      onRetryTierList: vi.fn(),
       onRetryAugments: vi.fn(),
     };
 
     const { rerender } = render(
       <AramTab
-        {...baseProps}
-        savedMode="aram"
-        tierLists={{}}
-        tierLoading={{ aram: true }}
-        selectedChampionKey={null}
-        augmentsLoading={false}
+        isActive={true}
+        mode={{ savedMode: "aram", showChooser: false, onSelectMode }}
+        tierList={{ lists: {}, loading: { aram: true }, errors: {}, onRetry: onRetryTierList }}
+        mayhem={baseMayhem}
       />
     );
 
@@ -193,12 +165,10 @@ describe("AramTab UI", () => {
 
     rerender(
       <AramTab
-        {...baseProps}
-        savedMode="aram"
-        tierLists={{ aram: mockAramChampions }}
-        tierLoading={{ aram: true }}
-        selectedChampionKey={null}
-        augmentsLoading={false}
+        isActive={true}
+        mode={{ savedMode: "aram", showChooser: false, onSelectMode }}
+        tierList={{ lists: { aram: mockAramChampions }, loading: { aram: true }, errors: {}, onRetry: onRetryTierList }}
+        mayhem={baseMayhem}
       />
     );
 
@@ -206,12 +176,10 @@ describe("AramTab UI", () => {
 
     rerender(
       <AramTab
-        {...baseProps}
-        savedMode="aram_mayhem"
-        tierLists={{}}
-        tierLoading={{ aram_mayhem: true }}
-        selectedChampionKey={null}
-        augmentsLoading={false}
+        isActive={true}
+        mode={{ savedMode: "aram_mayhem", showChooser: false, onSelectMode }}
+        tierList={{ lists: {}, loading: { aram_mayhem: true }, errors: {}, onRetry: onRetryTierList }}
+        mayhem={baseMayhem}
       />
     );
 
@@ -220,12 +188,10 @@ describe("AramTab UI", () => {
 
     rerender(
       <AramTab
-        {...baseProps}
-        savedMode="aram_mayhem"
-        tierLists={{ aram_mayhem: mockMayhemChampions }}
-        tierLoading={{ aram_mayhem: false }}
-        selectedChampionKey="ahri"
-        augmentsLoading={true}
+        isActive={true}
+        mode={{ savedMode: "aram_mayhem", showChooser: false, onSelectMode }}
+        tierList={{ lists: { aram_mayhem: mockMayhemChampions }, loading: { aram_mayhem: false }, errors: {}, onRetry: onRetryTierList }}
+        mayhem={{ ...baseMayhem, selectedChampionKey: "ahri", augmentsLoading: true }}
       />
     );
 

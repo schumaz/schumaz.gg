@@ -30,47 +30,63 @@ export const DEFAULT_ARAM_CLASSIC_FILTERS: AramClassicBuildFilters = {
   patch: null,
 };
 
-export interface AramTabProps {
-  isActive: boolean;
+export interface AramModeModel {
   savedMode: AramMode | null;
   showChooser: boolean;
-  tierLists: Partial<Record<AramMode, AramChampionRank[]>>;
-  tierLoading: Partial<Record<AramMode, boolean>>;
-  tierErrors: Partial<Record<AramMode, string | null>>;
-  selectedChampionKey: string | null;
-  augmentsByChampion: Record<string, AramAugmentEntry[]>;
-  augmentsLoading: boolean;
-  augmentsError: string | null;
   onSelectMode: (mode: AramMode) => void;
-  onSelectChampion: (championKey: string) => void;
-  onRetryTierList: (mode: AramMode) => void;
-  onRetryAugments: () => void;
-  selectedClassicChampion?: AramChampionRank | null;
-  classicBuild?: ChampionBuild | null;
-  classicBuildLoading?: boolean;
-  classicBuildError?: string | null;
-  classicOrderedSpells?: SpellMetadata[];
-  classicRunePageIndex?: number;
-  classicBuildIndex?: number;
-  onSelectClassicChampion?: (champion: AramChampionRank) => void;
-  onBackToClassicList?: () => void;
-  onClassicDetailFilterChange?: (
+}
+
+export interface AramTierListModel {
+  lists: Partial<Record<AramMode, AramChampionRank[]>>;
+  loading: Partial<Record<AramMode, boolean>>;
+  errors: Partial<Record<AramMode, string | null>>;
+  onRetry: (mode: AramMode) => void;
+}
+
+export interface AramClassicModel {
+  selectedChampion?: AramChampionRank | null;
+  build?: ChampionBuild | null;
+  buildLoading?: boolean;
+  buildError?: string | null;
+  orderedSpells?: SpellMetadata[];
+  runePageIndex?: number;
+  buildIndex?: number;
+  onSelectChampion?: (champion: AramChampionRank) => void;
+  onBackToList?: () => void;
+  onDetailFilterChange?: (
     filterType: "position" | "tier" | "region" | "patch",
     value: string
   ) => void;
-  onRetryClassicBuild?: () => void;
-  onSelectClassicRunePage?: (pageIndex: number) => void;
-  onSelectClassicBuild?: (index: number) => void;
-  mayhemPanel?: AramMayhemPanel;
-  onSelectMayhemPanel?: (panel: AramMayhemPanel) => void;
-  mayhemBuildsByChampion?: Record<string, ChampionBuild>;
-  mayhemBuildLoading?: boolean;
-  mayhemBuildError?: string | null;
-  mayhemOrderedSpells?: SpellMetadata[];
-  mayhemBuildIndex?: number;
-  onSelectMayhemBuild?: (index: number) => void;
-  onRetryMayhemBuild?: () => void;
+  onRetryBuild?: () => void;
+  onSelectRunePage?: (pageIndex: number) => void;
+  onSelectBuild?: (index: number) => void;
+}
+
+export interface AramMayhemModel {
+  selectedChampionKey: string | null;
+  onSelectChampion: (championKey: string) => void;
+  augmentsByChampion: Record<string, AramAugmentEntry[]>;
+  augmentsLoading: boolean;
+  augmentsError: string | null;
+  onRetryAugments: () => void;
+  panel?: AramMayhemPanel;
+  onSelectPanel?: (panel: AramMayhemPanel) => void;
+  buildsByChampion?: Record<string, ChampionBuild>;
+  buildLoading?: boolean;
+  buildError?: string | null;
+  orderedSpells?: SpellMetadata[];
+  buildIndex?: number;
+  onSelectBuild?: (index: number) => void;
+  onRetryBuild?: () => void;
+}
+
+export interface AramTabProps {
+  isActive: boolean;
   flashKey?: FlashKeyPreference;
+  mode: AramModeModel;
+  tierList: AramTierListModel;
+  classic?: AramClassicModel;
+  mayhem?: AramMayhemModel;
 }
 
 type TranslatorFn = (key: TranslationKey, params?: TranslationParams) => string;

@@ -32,10 +32,7 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        hardwareAcceleration={true}
-        onHardwareAccelerationChange={handleGpuChange}
-        gpuRestartRequired={false}
-        onRestartApp={handleRestart}
+        appearance={{ hardwareAcceleration: true, onHardwareAccelerationChange: handleGpuChange, gpuRestartRequired: false, onRestartApp: handleRestart }}
       />
     );
 
@@ -54,10 +51,7 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        hardwareAcceleration={false}
-        onHardwareAccelerationChange={handleGpuChange}
-        gpuRestartRequired={true}
-        onRestartApp={handleRestart}
+        appearance={{ hardwareAcceleration: false, onHardwareAccelerationChange: handleGpuChange, gpuRestartRequired: true, onRestartApp: handleRestart }}
       />
     );
 
@@ -117,11 +111,6 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
           <SettingsTab
             preferences={{ ...DEFAULT_PREFERENCES, language: locale }}
             onUpdatePreference={handleUpdate}
-            locale={locale}
-            onChangeLanguage={(next) => {
-              setLocale(next);
-              handleLanguageChange(next);
-            }}
           />
         </I18nProvider>
       );
@@ -154,18 +143,22 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
     expect(langSubgroup).toHaveTextContent("Idioma do Aplicativo");
   });
 
-  it("renders closeToTray and autostart toggles in General, blocking autostart on Portable builds", () => {
-    const handleCloseToTray = vi.fn();
-    const handleAutostart = vi.fn();
+  it("renders closeToTray and autostart toggles in General, blocking autostart on Portable builds", async () => {
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    let portableMode = false;
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "get_autostart_status") return { enabled: false, supported: !portableMode, isPortable: portableMode };
+      if (cmd === "set_autostart_enabled") return { enabled: true, supported: true, isPortable: false };
+      return null;
+    });
 
+    const handleCloseToTray = vi.fn();
     const { rerender } = render(
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        closeToTray={false}
-        onCloseToTrayChange={handleCloseToTray}
-        autostartStatus={{ enabled: false, supported: true, isPortable: false }}
-        onAutostartChange={handleAutostart}
+        isActive={true}
+        general={{ closeToTray: false, onCloseToTrayChange: handleCloseToTray }}
       />
     );
 
@@ -174,33 +167,26 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
     fireEvent.click(trayToggle);
     expect(handleCloseToTray).toHaveBeenCalledWith(true);
 
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_autostart_status"));
     const autostartToggle = screen.getByTestId("autostart-toggle");
     expect(autostartToggle).toBeEnabled();
     expect(autostartToggle).not.toBeChecked();
     expect(screen.queryByTestId("autostart-portable-badge")).not.toBeInTheDocument();
     expect(screen.queryByTestId("autostart-locked-pill")).not.toBeInTheDocument();
     fireEvent.click(autostartToggle);
-    expect(handleAutostart).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_autostart_enabled", { enabled: true }));
 
-    // Portable mode explicitly locks row & toggle and prevents enabling
-    handleAutostart.mockClear();
-    rerender(
-      <SettingsTab
-        preferences={DEFAULT_PREFERENCES}
-        onUpdatePreference={vi.fn()}
-        closeToTray={true}
-        onCloseToTrayChange={handleCloseToTray}
-        autostartStatus={{ enabled: false, supported: false, isPortable: true }}
-        onAutostartChange={handleAutostart}
-      />
-    );
+    vi.mocked(invoke).mockClear();
+    portableMode = true;
+    rerender(<SettingsTab preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} isActive={false} general={{ closeToTray: true, onCloseToTrayChange: handleCloseToTray }} />);
+    rerender(<SettingsTab preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} isActive={true} general={{ closeToTray: true, onCloseToTrayChange: handleCloseToTray }} />);
 
+    await waitFor(() => expect(screen.getByTestId("autostart-locked-pill")).toHaveTextContent("Bloqueado"));
     expect(screen.getByTestId("close-to-tray-toggle")).toBeChecked();
     expect(screen.getByTestId("autostart-row")).toHaveClass("is-disabled", "is-locked");
-    expect(screen.getByTestId("autostart-locked-pill")).toHaveTextContent("Bloqueado");
     expect(screen.getByTestId("autostart-toggle")).toBeDisabled();
     fireEvent.click(screen.getByTestId("autostart-toggle"));
-    expect(handleAutostart).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalledWith("set_autostart_enabled", expect.anything());
     expect(screen.getByTestId("autostart-portable-badge")).toHaveTextContent("Somente Instalado");
     expect(screen.getByTestId("autostart-desc")).toHaveTextContent(/Portable/i);
   });
@@ -222,7 +208,6 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
         isActive={false}
-        cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
       />
     );
 
@@ -233,7 +218,6 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
         isActive={true}
-        cacheInfo={{ totalBytes: 0, assetsBytes: 0, dataBytes: 0, fileCount: 0 }}
       />
     );
 

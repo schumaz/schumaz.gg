@@ -171,19 +171,16 @@ describe("AramTab ephemeral ARAM Mayhem rarity filter", () => {
   it("always initializes rarity filter to All, filters locally, and resets to All on remount", () => {
     const props = {
       isActive: true,
-      savedMode: "aram_mayhem" as const,
-      showChooser: false,
-      tierLists: { aram_mayhem: mockMayhemChampions },
-      tierLoading: {},
-      tierErrors: {},
-      selectedChampionKey: "ahri",
-      augmentsByChampion: { ahri: mockAhriAugments },
-      augmentsLoading: false,
-      augmentsError: null,
-      onSelectMode: vi.fn(),
-      onSelectChampion: vi.fn(),
-      onRetryTierList: vi.fn(),
-      onRetryAugments: vi.fn(),
+      mode: { savedMode: "aram_mayhem" as const, showChooser: false, onSelectMode: vi.fn() },
+      tierList: { lists: { aram_mayhem: mockMayhemChampions }, loading: {}, errors: {}, onRetry: vi.fn() },
+      mayhem: {
+        selectedChampionKey: "ahri",
+        augmentsByChampion: { ahri: mockAhriAugments },
+        augmentsLoading: false,
+        augmentsError: null,
+        onSelectChampion: vi.fn(),
+        onRetryAugments: vi.fn(),
+      },
     };
 
     const { unmount } = render(<AramTab {...props} />);

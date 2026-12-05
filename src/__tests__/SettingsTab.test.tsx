@@ -101,9 +101,7 @@ describe("SettingsTab", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        onProfileBlurChange={handleBlurChange}
-        wallpaperVisible={true}
-        onWallpaperVisibleChange={handleWallpaperToggle}
+        appearance={{ onProfileBlurChange: handleBlurChange, wallpaperVisible: true, onWallpaperVisibleChange: handleWallpaperToggle }}
       />
     );
 
@@ -189,10 +187,7 @@ describe("SettingsTab", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        profileBlur={25}
-        onProfileBlurChange={handleBlurChange}
-        wallpaperVisible={false}
-        onWallpaperVisibleChange={vi.fn()}
+        appearance={{ profileBlur: 25, onProfileBlurChange: handleBlurChange, wallpaperVisible: false, onWallpaperVisibleChange: vi.fn() }}
       />
     );
 
@@ -214,10 +209,7 @@ describe("SettingsTab", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        profileBlur={25}
-        onProfileBlurChange={handleBlurChange}
-        wallpaperVisible={true}
-        onWallpaperVisibleChange={vi.fn()}
+        appearance={{ profileBlur: 25, onProfileBlurChange: handleBlurChange, wallpaperVisible: true, onWallpaperVisibleChange: vi.fn() }}
       />
     );
 
@@ -231,10 +223,7 @@ describe("SettingsTab", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        profileBlur={25}
-        onProfileBlurChange={handleBlurChange}
-        wallpaperVisible={false}
-        onWallpaperVisibleChange={vi.fn()}
+        appearance={{ profileBlur: 25, onProfileBlurChange: handleBlurChange, wallpaperVisible: false, onWallpaperVisibleChange: vi.fn() }}
       />
     );
 

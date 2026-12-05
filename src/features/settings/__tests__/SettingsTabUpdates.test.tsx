@@ -20,11 +20,13 @@ describe("SettingsTab — Updates & Version subsection", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        distributionInfo={installedDist}
-        updateState={{ status: "idle" }}
-        lastUpdateCheckResult="idle"
-        onCheckForUpdates={onCheck}
-        onRestartToUpdate={onRestart}
+        updates={{
+          distributionInfo: installedDist,
+          updateState: { status: "idle" },
+          lastCheckResult: "idle",
+          onCheckForUpdates: onCheck,
+          onRestartToUpdate: onRestart,
+        }}
       />
     );
 
@@ -49,12 +51,14 @@ describe("SettingsTab — Updates & Version subsection", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        distributionInfo={installedDist}
-        updateState={{ status: "idle" }}
-        lastUpdateCheckResult="idle"
-        lastUpdateCheckEpochSecs={1_760_000_000}
-        onCheckForUpdates={onCheck}
-        onRestartToUpdate={onRestart}
+        updates={{
+          distributionInfo: installedDist,
+          updateState: { status: "idle" },
+          lastCheckResult: "idle",
+          lastCheckEpochSecs: 1_760_000_000,
+          onCheckForUpdates: onCheck,
+          onRestartToUpdate: onRestart,
+        }}
       />
     );
     expect(screen.getByTestId("settings-updates-status")).toHaveTextContent(
@@ -66,11 +70,13 @@ describe("SettingsTab — Updates & Version subsection", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        distributionInfo={installedDist}
-        updateState={{ status: "checking" }}
-        lastUpdateCheckResult="idle"
-        onCheckForUpdates={onCheck}
-        onRestartToUpdate={onRestart}
+        updates={{
+          distributionInfo: installedDist,
+          updateState: { status: "checking" },
+          lastCheckResult: "idle",
+          onCheckForUpdates: onCheck,
+          onRestartToUpdate: onRestart,
+        }}
       />
     );
     expect(screen.getByTestId("settings-updates-status")).toHaveTextContent(
@@ -83,11 +89,13 @@ describe("SettingsTab — Updates & Version subsection", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        distributionInfo={installedDist}
-        updateState={{ status: "idle" }}
-        lastUpdateCheckResult="up-to-date"
-        onCheckForUpdates={onCheck}
-        onRestartToUpdate={onRestart}
+        updates={{
+          distributionInfo: installedDist,
+          updateState: { status: "idle" },
+          lastCheckResult: "up-to-date",
+          onCheckForUpdates: onCheck,
+          onRestartToUpdate: onRestart,
+        }}
       />
     );
     expect(screen.getByTestId("settings-updates-status")).toHaveTextContent(
@@ -99,11 +107,13 @@ describe("SettingsTab — Updates & Version subsection", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        distributionInfo={installedDist}
-        updateState={{ status: "idle" }}
-        lastUpdateCheckResult="error"
-        onCheckForUpdates={onCheck}
-        onRestartToUpdate={onRestart}
+        updates={{
+          distributionInfo: installedDist,
+          updateState: { status: "idle" },
+          lastCheckResult: "error",
+          onCheckForUpdates: onCheck,
+          onRestartToUpdate: onRestart,
+        }}
       />
     );
     expect(screen.getByTestId("settings-updates-status")).toHaveTextContent(
@@ -115,11 +125,13 @@ describe("SettingsTab — Updates & Version subsection", () => {
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
         onUpdatePreference={vi.fn()}
-        distributionInfo={installedDist}
-        updateState={{ status: "ready", version: "0.2.0" }}
-        lastUpdateCheckResult="idle"
-        onCheckForUpdates={onCheck}
-        onRestartToUpdate={onRestart}
+        updates={{
+          distributionInfo: installedDist,
+          updateState: { status: "ready", version: "0.2.0" },
+          lastCheckResult: "idle",
+          onCheckForUpdates: onCheck,
+          onRestartToUpdate: onRestart,
+        }}
       />
     );
     expect(screen.getByTestId("settings-updates-status")).toHaveTextContent(
@@ -146,15 +158,16 @@ describe("SettingsTab — Updates & Version subsection", () => {
         <SettingsTab
           preferences={{ ...DEFAULT_PREFERENCES, language: "en_US" }}
           onUpdatePreference={vi.fn()}
-          locale="en_US"
-          distributionInfo={portableDist}
-          updateState={{
-            status: "portable-available",
-            version: "0.2.0",
-            releasesUrl: portableDist.releasesUrl,
+          updates={{
+            distributionInfo: portableDist,
+            updateState: {
+              status: "portable-available",
+              version: "0.2.0",
+              releasesUrl: portableDist.releasesUrl,
+            },
+            lastCheckResult: "idle",
+            onOpenPortableRelease: onOpenGithub,
           }}
-          lastUpdateCheckResult="idle"
-          onOpenPortableRelease={onOpenGithub}
         />
       </I18nProvider>
     );
