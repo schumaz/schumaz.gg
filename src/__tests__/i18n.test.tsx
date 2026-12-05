@@ -77,6 +77,23 @@ describe("i18n dictionaries and translation helpers", () => {
     expect(translate("pt_BR", "filters.remainingNh", { hours: 12 })).toBe("Faltam 12h");
   });
 
+  it("interpolates literally without interpreting replacement patterns, re-interpolating placeholders, or failing on regex characters", () => {
+    expect(translate("en_US", "ranked.loadingBuild", { name: "$& $$ $1 (.*)" })).toBe(
+      "Loading runes and build for $& $$ $1 (.*)"
+    );
+    expect(
+      translate("en_US", "settings.cacheBreakdown", {
+        assets: "{data}",
+        data: "12 KB",
+      })
+    ).toBe("Images: {data} · Builds & data: 12 KB");
+    expect(
+      translate("en_US", "ranked.loadingBuild", {
+        toString: "should-not-match",
+      })
+    ).toBe("Loading runes and build for {name}");
+  });
+
   it("formats numbers, compact damage/gold values, and relative times per locale", () => {
     expect(formatNumberForLocale(452310, "pt_BR")).toBe("452.310");
     expect(formatNumberForLocale(452310, "en_US")).toBe("452,310");

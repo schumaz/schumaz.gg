@@ -36,19 +36,23 @@ function resolveNestedKey(dict: TranslationDictionary, key: string): string {
   return typeof current === "string" ? current : key;
 }
 
+const PLACEHOLDER_PATTERN = /\{([^{}]+)\}/g;
+
 export function translate(
   locale: AppLocale,
   key: TranslationKey,
   params?: TranslationParams
 ): string {
   const dict = LOCALES[locale] ?? LOCALES.en_US;
-  let template = resolveNestedKey(dict, key);
-  if (params) {
-    for (const [paramKey, paramValue] of Object.entries(params)) {
-      template = template.replace(new RegExp(`\\{${paramKey}\\}`, "g"), String(paramValue));
-    }
+  const template = resolveNestedKey(dict, key);
+  if (!params) {
+    return template;
   }
-  return template;
+  return template.replace(PLACEHOLDER_PATTERN, (match, paramKey: string) =>
+    Object.prototype.hasOwnProperty.call(params, paramKey)
+      ? String(params[paramKey])
+      : match
+  );
 }
 
 export function formatRelativeTimeForLocale(creationMs: number, locale: AppLocale): string {
