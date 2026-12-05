@@ -121,6 +121,8 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
     const searchInput = screen.getByTestId("masteries-search-input").querySelector("input")!;
     fireEvent.change(searchInput, { target: { value: "áhrí" } });
     expect(getOrder()).toEqual([103]);
+    fireEvent.change(searchInput, { target: { value: "leesin" } });
+    expect(getOrder()).toEqual([64]);
     fireEvent.change(searchInput, { target: { value: "zzzzz" } });
     expect(screen.getByTestId("masteries-empty-state")).toBeInTheDocument();
     fireEvent.change(searchInput, { target: { value: "" } });

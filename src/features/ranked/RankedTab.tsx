@@ -8,12 +8,12 @@ import {
   RankedTierListResponse,
   SpellMetadata,
 } from "../../types";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import { getChampionTierLabel } from "../aram/aramHelpers";
 import { RankedFilters } from "./rankedStorage";
 import {
   getLaneMeta,
   groupByTier,
-  normalizeRankedSearch,
 } from "./rankedHelpers";
 import { RankedToolbarCard } from "./RankedToolbarCard";
 import { RankedTierListCard } from "./RankedTierListCard";
@@ -100,12 +100,12 @@ export const RankedTab = memo(function RankedTab({
 
   const filteredChampions = useMemo(() => {
     const raw = tierData?.champions ?? [];
-    const query = normalizeRankedSearch(search);
+    const query = normalizeChampionSearch(search);
 
     return raw.filter((c) => {
       if (filters.lane !== "all" && c.lane !== filters.lane) return false;
       if (tierFilter !== "all" && String(Math.max(0, c.tier)) !== tierFilter) return false;
-      if (query && !normalizeRankedSearch(c.name).includes(query)) return false;
+      if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
       return true;
     });
   }, [tierData?.champions, filters.lane, tierFilter, search]);

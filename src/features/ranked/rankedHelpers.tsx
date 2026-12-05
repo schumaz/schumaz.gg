@@ -89,14 +89,6 @@ export function getChampionTierFilterOptions(
 
 export const CHAMPION_TIER_FILTER_OPTIONS = getChampionTierFilterOptions();
 
-export function normalizeRankedSearch(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, "");
-}
-
 function compareAllLanesEntries(a: RankedChampionEntry, b: RankedChampionEntry): number {
   const aOverall = a.overall_rank ?? 0;
   const bOverall = b.overall_rank ?? 0;

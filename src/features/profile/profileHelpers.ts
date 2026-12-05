@@ -1,5 +1,6 @@
 import { AppLocale, ChampionMasteryInfo, PlayerProfile, RecentMatchInfo } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 
 const CDRAGON_RANKED_EMBLEM_BASE =
   "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-shared-components/global/default/images";
@@ -195,23 +196,15 @@ export function computeMasterySummary(masteries: ChampionMasteryInfo[]): Mastery
   };
 }
 
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
 export function filterAndSortMasteries(
   masteries: ChampionMasteryInfo[],
   query: string,
   sortBy: MasterySortKey,
   locale: AppLocale
 ): ChampionMasteryInfo[] {
-  const normalizedQuery = normalizeSearchText(query);
+  const normalizedQuery = normalizeChampionSearch(query);
   const filtered = normalizedQuery
-    ? masteries.filter((m) => normalizeSearchText(m.champion_name).includes(normalizedQuery))
+    ? masteries.filter((m) => normalizeChampionSearch(m.champion_name).includes(normalizedQuery))
     : [...masteries];
   const collatorLocale = locale === "pt_BR" ? "pt-BR" : "en-US";
 
