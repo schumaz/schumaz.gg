@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { AramAugmentEntry } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { getAugmentRarityFilterOptions } from "../../utils/augmentRarity";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
 import { SearchInput } from "../../components/ui/SearchInput";
 import {
@@ -115,12 +116,7 @@ export function AramMayhemAugmentsPanel({
 }: AramMayhemAugmentsPanelProps) {
   const { t } = useTranslation();
 
-  const rarityFilterOptions = [
-    { id: "all" as const, label: t("aram.rarityAll"), dot: "" },
-    { id: 1 as const, label: t("aram.raritySilver"), dot: "dot-silver" },
-    { id: 4 as const, label: t("aram.rarityGold"), dot: "dot-gold" },
-    { id: 8 as const, label: t("aram.rarityPrismatic"), dot: "dot-prismatic" },
-  ];
+  const rarityFilterOptions = getAugmentRarityFilterOptions(t, "aram");
 
   return (
     <>

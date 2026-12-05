@@ -1,13 +1,13 @@
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import { computeOrderedSpells } from "../../utils/spells";
 import {
   AramMayhemPanel,
   AramTabProps,
   AugmentRarityFilter,
   getChampionTierLabel,
-  normalizeAramSearch,
   sortAugmentsBestToWorst,
 } from "./aramHelpers";
 import { AramModeChooser } from "./AramModeChooser";
@@ -72,15 +72,15 @@ export const AramTab = memo(function AramTab({
   const listError = tierErrors[activeMode] ?? null;
 
   const filteredAramChampions = useMemo(() => {
-    const query = normalizeAramSearch(aramSearch);
+    const query = normalizeChampionSearch(aramSearch);
     if (!query) return currentChampions;
-    return currentChampions.filter((c) => normalizeAramSearch(c.name).includes(query));
+    return currentChampions.filter((c) => normalizeChampionSearch(c.name).includes(query));
   }, [currentChampions, aramSearch]);
 
   const filteredMayhemChampions = useMemo(() => {
-    const query = normalizeAramSearch(mayhemChampSearch);
+    const query = normalizeChampionSearch(mayhemChampSearch);
     if (!query) return currentChampions;
-    return currentChampions.filter((c) => normalizeAramSearch(c.name).includes(query));
+    return currentChampions.filter((c) => normalizeChampionSearch(c.name).includes(query));
   }, [currentChampions, mayhemChampSearch]);
 
   const selectedChampion = useMemo(() => {
@@ -92,11 +92,11 @@ export const AramTab = memo(function AramTab({
     if (!selectedChampionKey) return [];
     const raw = augmentsByChampion[selectedChampionKey] ?? [];
     const sorted = sortAugmentsBestToWorst(raw);
-    const query = normalizeAramSearch(augmentSearch);
+    const query = normalizeChampionSearch(augmentSearch);
 
     return sorted.filter((aug) => {
       if (rarityFilter !== "all" && aug.rarity !== rarityFilter) return false;
-      if (query && !normalizeAramSearch(aug.name).includes(query)) return false;
+      if (query && !normalizeChampionSearch(aug.name).includes(query)) return false;
       return true;
     });
   }, [selectedChampionKey, augmentsByChampion, rarityFilter, augmentSearch]);

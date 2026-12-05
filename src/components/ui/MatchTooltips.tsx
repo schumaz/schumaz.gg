@@ -4,6 +4,7 @@ import {
   SpellMetadata,
 } from "../../types";
 import { useTranslation } from "../../i18n";
+import { getAugmentRarityMeta } from "../../utils/augmentRarity";
 
 export type RuneMetadataMap = Partial<Record<number, RuneMetadata>>;
 export type SpellMetadataMap = Partial<Record<number, SpellMetadata>>;
@@ -39,16 +40,6 @@ interface AugmentTooltipContentProps {
   subtitle?: string;
 }
 
-function getAugmentRarityMeta(
-  rarity: number | undefined,
-  t: ReturnType<typeof useTranslation>["t"]
-): { className: string; label: string } | null {
-  if (rarity === 1) return { className: "rarity-silver", label: t("arena.raritySilver") };
-  if (rarity === 4) return { className: "rarity-gold", label: t("arena.rarityGold") };
-  if (rarity === 8) return { className: "rarity-prismatic", label: t("arena.rarityPrismatic") };
-  return null;
-}
-
 /**
  * Pure visual rich tooltip body for an Arena / ARAM Mayhem augment (name, rarity badge, optional stats, description).
  */
@@ -59,7 +50,7 @@ export function AugmentTooltipContent({
 }: AugmentTooltipContentProps) {
   const { t } = useTranslation();
   const title = metadata?.name?.trim() || t("profile.augmentFallback", { id: augmentId });
-  const rarityMeta = getAugmentRarityMeta(metadata?.rarity, t);
+  const rarityMeta = getAugmentRarityMeta(metadata?.rarity, t, "arena");
   const desc = metadata?.desc?.trim() ?? "";
 
   return (

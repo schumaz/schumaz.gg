@@ -5,17 +5,6 @@ export interface ArenaTierGroup {
   items: ArenaChampionEntry[];
 }
 
-/**
- * Normalizes a champion search query by removing diacritics and whitespace.
- */
-export function normalizeArenaSearch(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, "");
-}
-
 function compareArenaEntries(a: ArenaChampionEntry, b: ArenaChampionEntry): number {
   const aValid = a.rank > 0 ? 0 : 1;
   const bValid = b.rank > 0 ? 0 : 1;

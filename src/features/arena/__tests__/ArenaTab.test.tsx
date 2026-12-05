@@ -106,8 +106,12 @@ describe("ArenaTab UI", () => {
     expect(screen.getByTestId("arena-champ-volibear")).toBeInTheDocument();
     expect(screen.queryByTestId("arena-champ-masteryi")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Limpar busca na Arena"));
+    fireEvent.change(screen.getByLabelText("Buscar campeão na Arena"), { target: { value: "masteryi" } });
     expect(screen.getByTestId("arena-champ-masteryi")).toBeInTheDocument();
+    expect(screen.queryByTestId("arena-champ-volibear")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Limpar busca na Arena"));
+    expect(screen.getByTestId("arena-champ-volibear")).toBeInTheDocument();
   });
 
   it("renders Patch dropdown with 48h patch protection badge, tooltip, and manual patch selection", () => {

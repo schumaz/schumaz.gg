@@ -2,34 +2,22 @@ import { useMemo, useState } from "react";
 import type { ArenaAugmentEntry } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import {
+  AugmentRarityFilter,
+  getAugmentRarityFilterOptions,
+  getAugmentRarityMeta,
+} from "../../utils/augmentRarity";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import { AugmentTooltipContent } from "./MatchTooltips";
 import { SearchInput } from "./SearchInput";
 import { Tooltip } from "./Tooltip";
 
-export type ArenaAugmentRarityFilter = "all" | 1 | 4 | 8;
+export type ArenaAugmentRarityFilter = AugmentRarityFilter;
 
 export interface ArenaAugmentsCardProps {
   augments: ArenaAugmentEntry[];
   showModeNotice?: boolean;
   initialRarityFilter?: ArenaAugmentRarityFilter;
-}
-
-function normalizeAugmentSearch(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, "");
-}
-
-function getRarityVisualMeta(
-  rarity: number,
-  t: ReturnType<typeof useTranslation>["t"]
-): { className: string; label: string } {
-  if (rarity === 1) return { className: "rarity-silver", label: t("arena.raritySilver") };
-  if (rarity === 4) return { className: "rarity-gold", label: t("arena.rarityGold") };
-  if (rarity === 8) return { className: "rarity-prismatic", label: t("arena.rarityPrismatic") };
-  return { className: "rarity-neutral", label: "" };
 }
 
 /**
@@ -45,21 +33,13 @@ export function ArenaAugmentsCard({
   const [rarityFilter, setRarityFilter] = useState<ArenaAugmentRarityFilter>(initialRarityFilter);
   const [augmentSearch, setAugmentSearch] = useState("");
 
-  const rarityOptions = useMemo(
-    () => [
-      { id: "all" as const, label: t("arena.rarityAll"), dot: "" },
-      { id: 1 as const, label: t("arena.raritySilver"), dot: "dot-silver" },
-      { id: 4 as const, label: t("arena.rarityGold"), dot: "dot-gold" },
-      { id: 8 as const, label: t("arena.rarityPrismatic"), dot: "dot-prismatic" },
-    ],
-    [t]
-  );
+  const rarityOptions = useMemo(() => getAugmentRarityFilterOptions(t, "arena"), [t]);
 
   const visibleAugments = useMemo(() => {
-    const query = normalizeAugmentSearch(augmentSearch);
+    const query = normalizeChampionSearch(augmentSearch);
     return augments.filter((aug) => {
       if (rarityFilter !== "all" && aug.rarity !== rarityFilter) return false;
-      if (query && !normalizeAugmentSearch(aug.name).includes(query)) return false;
+      if (query && !normalizeChampionSearch(aug.name).includes(query)) return false;
       return true;
     });
   }, [augments, rarityFilter, augmentSearch]);
@@ -129,7 +109,10 @@ export function ArenaAugmentsCard({
           </div>
         ) : (
           visibleAugments.map((aug) => {
-            const rarityMeta = getRarityVisualMeta(aug.rarity, t);
+            const rarityMeta = getAugmentRarityMeta(aug.rarity, t, "arena") ?? {
+              className: "rarity-neutral",
+              label: "",
+            };
             const hasTop3 = typeof aug.win_rate === "number" && aug.win_rate > 0;
             const hasFirst = typeof aug.first_place_rate === "number" && aug.first_place_rate > 0;
             const hasAvg = typeof aug.avg_placement === "number" && aug.avg_placement > 0;

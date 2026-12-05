@@ -7,10 +7,14 @@ import {
   FlashKeyPreference,
   SpellMetadata,
 } from "../../types";
+import {
+  AugmentRarityFilter,
+  getAugmentRarityMeta,
+} from "../../utils/augmentRarity";
 
 export { getChampionTierClass, getChampionTierLabel } from "../../components/ui/championTier";
 
-export type AugmentRarityFilter = "all" | 1 | 4 | 8;
+export type { AugmentRarityFilter };
 
 export type AramMayhemPanel = "augments" | "build";
 
@@ -78,14 +82,6 @@ export const LEAGUE_ARAM_ICON_URL =
 export const LEAGUE_ARAM_MAYHEM_ICON_URL =
   "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/kiwi/augments/icons/poroking_large.png";
 
-export function normalizeAramSearch(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, "");
-}
-
 export function getAugmentTierLabel(tier: number): string {
   switch (tier) {
     case 0:
@@ -125,16 +121,12 @@ export function getAugmentRarityInfo(
   label: string;
   className: string;
 } {
-  switch (rarity) {
-    case 1:
-      return { label: t("aram.raritySilver"), className: "rarity-silver" };
-    case 4:
-      return { label: t("aram.rarityGold"), className: "rarity-gold" };
-    case 8:
-      return { label: t("aram.rarityPrismatic"), className: "rarity-prismatic" };
-    default:
-      return { label: t("aram.raritySpecial"), className: "rarity-neutral" };
-  }
+  return (
+    getAugmentRarityMeta(rarity, t, "aram") ?? {
+      label: t("aram.raritySpecial"),
+      className: "rarity-neutral",
+    }
+  );
 }
 
 export function sortAugmentsBestToWorst(augments: AramAugmentEntry[]): AramAugmentEntry[] {

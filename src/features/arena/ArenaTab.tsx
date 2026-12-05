@@ -6,9 +6,10 @@ import type {
   ArenaTierListResponse,
   ChampionBuild,
 } from "../../types";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import { getChampionTierLabel } from "../aram/aramHelpers";
 import { ArenaFilters, normalizeArenaTierFilter } from "./arenaStorage";
-import { groupArenaByTier, normalizeArenaSearch } from "./arenaHelpers";
+import { groupArenaByTier } from "./arenaHelpers";
 import { ArenaToolbarCard } from "./ArenaToolbarCard";
 import { ArenaTierListCard } from "./ArenaTierListCard";
 import { ArenaChampionDetail } from "./ArenaChampionDetail";
@@ -86,11 +87,11 @@ export const ArenaTab = memo(function ArenaTab({
 
   const filteredChampions = useMemo(() => {
     const raw = tierData?.champions ?? [];
-    const query = normalizeArenaSearch(search);
+    const query = normalizeChampionSearch(search);
 
     return raw.filter((c) => {
       if (tierFilter !== "all" && String(Math.max(0, c.tier)) !== tierFilter) return false;
-      if (query && !normalizeArenaSearch(c.name).includes(query)) return false;
+      if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
       return true;
     });
   }, [tierData?.champions, tierFilter, search]);

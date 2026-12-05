@@ -1,6 +1,7 @@
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { getAugmentRarityClass } from "../../utils/augmentRarity";
 import {
   AugmentMetadataMap,
   AugmentTooltipContent,
@@ -28,13 +29,6 @@ interface MatchRowSummaryProps {
   runeMetadata?: RuneMetadataMap;
   spellMetadata?: SpellMetadataMap;
   augmentMetadata?: AugmentMetadataMap;
-}
-
-function getAugmentRarityClass(rarity: number | undefined): string {
-  if (rarity === 1) return "rarity-silver";
-  if (rarity === 4) return "rarity-gold";
-  if (rarity === 8) return "rarity-prismatic";
-  return "";
 }
 
 /**
