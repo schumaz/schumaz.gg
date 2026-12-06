@@ -6,6 +6,15 @@ import { useDockPillIndicator } from "./useDockPillIndicator";
 export const ARAM_DOCK_ICON_URL =
   "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/content/src/leagueclient/gamemodeassets/aram/img/game-select-icon-active.png";
 
+export const DOCK_TAB_ORDER = [
+  "profile",
+  "runes",
+  "ranked",
+  "arena",
+  "aram",
+  "settings",
+] as const satisfies readonly ActiveTab[];
+
 interface NavigationDockProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
@@ -50,6 +59,8 @@ export const NavigationDock = memo(function NavigationDock({
         className={`dock-btn ${activeTab === "profile" ? "active" : ""}`}
         onClick={() => onTabChange("profile")}
         aria-current={activeTab === "profile" ? "page" : undefined}
+        aria-keyshortcuts="Control+1"
+        title={`${t("nav.profile")} (Ctrl+1)`}
       >
         <svg
           className="dock-icon"
@@ -73,6 +84,8 @@ export const NavigationDock = memo(function NavigationDock({
         className={`dock-btn ${activeTab === "runes" ? "active" : ""}`}
         onClick={() => onTabChange("runes")}
         aria-current={activeTab === "runes" ? "page" : undefined}
+        aria-keyshortcuts="Control+2"
+        title={`${t("nav.runes")} (Ctrl+2)`}
       >
         <svg
           className="dock-icon"
@@ -103,6 +116,8 @@ export const NavigationDock = memo(function NavigationDock({
           }
         }}
         aria-current={activeTab === "ranked" ? "page" : undefined}
+        aria-keyshortcuts="Control+3"
+        title={`${t("nav.ranked")} (Ctrl+3)`}
       >
         <svg
           className="dock-icon"
@@ -136,6 +151,8 @@ export const NavigationDock = memo(function NavigationDock({
           }
         }}
         aria-current={activeTab === "arena" ? "page" : undefined}
+        aria-keyshortcuts="Control+4"
+        title={`${t("nav.arena")} (Ctrl+4)`}
       >
         <svg
           className="dock-icon"
@@ -171,6 +188,8 @@ export const NavigationDock = memo(function NavigationDock({
           }
         }}
         aria-current={activeTab === "aram" ? "page" : undefined}
+        aria-keyshortcuts="Control+5"
+        title={`${t("nav.aram")} (Ctrl+5)`}
       >
         <img
           src={aramIconSrc}
@@ -188,6 +207,8 @@ export const NavigationDock = memo(function NavigationDock({
         className={`dock-btn ${activeTab === "settings" ? "active" : ""}`}
         onClick={() => onTabChange("settings")}
         aria-current={activeTab === "settings" ? "page" : undefined}
+        aria-keyshortcuts="Control+6"
+        title={`${t("nav.settings")} (Ctrl+6)`}
       >
         <svg
           className="dock-icon"

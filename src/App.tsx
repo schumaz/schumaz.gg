@@ -18,6 +18,7 @@ import { useAram } from "./features/aram";
 import { useArena } from "./features/arena";
 import { useRanked } from "./features/ranked";
 import { AppTabsViewport } from "./AppTabsViewport";
+import { useAppNavigation } from "./appNavigation";
 
 export * from "./types";
 export * from "./utils/spells";
@@ -138,25 +139,16 @@ function App({ forceStartupLoading }: AppProps = {}) {
     prefs.updatePreference("flashKey", preferences.flashKey === "D" ? "F" : "D");
   }, [prefs.updatePreference, preferences.flashKey]);
 
-  const handleAramDockClick = useCallback(() => {
-    const wasAlreadyOnAram = activeTab === "aram";
-    setActiveTab("aram");
-    aram.handleAramDockClick(wasAlreadyOnAram);
-  }, [activeTab, aram.handleAramDockClick]);
-
-  const handleRankedDockClick = useCallback(() => {
-    const wasAlreadyOnRanked = activeTab === "ranked";
-    setActiveTab("ranked");
-    if (wasAlreadyOnRanked && ranked.selectedChampion) ranked.clearSelectedChampion();
-  }, [activeTab, ranked.selectedChampion, ranked.clearSelectedChampion]);
-
-  const handleArenaDockClick = useCallback(() => {
-    const wasAlreadyOnArena = activeTab === "arena";
-    setActiveTab("arena");
-    if (wasAlreadyOnArena && arena.selectedChampion) arena.clearSelectedChampion();
-  }, [activeTab, arena.selectedChampion, arena.clearSelectedChampion]);
-
   const hasOnboardingOverlay = !boot.isBooting && prefs.preferencesReady && (prefs.needsLanguageOnboarding || prefs.needsFlashOnboarding);
+
+  const nav = useAppNavigation({
+    activeTab,
+    setActiveTab,
+    shortcutsEnabled: !boot.isBooting && prefs.preferencesReady && !hasOnboardingOverlay,
+    ranked,
+    arena,
+    aram,
+  });
 
   return (
     <I18nProvider locale={locale} onLocaleChange={prefs.changeLanguage}>
@@ -205,9 +197,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
           <NavigationDock
             activeTab={activeTab}
             onTabChange={setActiveTab}
-            onRankedClick={handleRankedDockClick}
-            onArenaClick={handleArenaDockClick}
-            onAramClick={handleAramDockClick}
+            onRankedClick={nav.handleRankedDockClick}
+            onArenaClick={nav.handleArenaDockClick}
+            onAramClick={nav.handleAramDockClick}
             aramIconSrc={resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)}
           />
 
