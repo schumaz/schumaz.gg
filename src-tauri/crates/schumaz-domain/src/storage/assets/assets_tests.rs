@@ -38,6 +38,25 @@ fn test_asset_segment_roundtrip_and_allowlist() {
     assert!(!is_allowed_asset_url("file:///C:/Windows/win.ini"));
 }
 
+#[test]
+fn test_base64_encoders_handle_padding_and_alphabets() {
+    assert_eq!(encode_base64_standard(b""), "");
+    assert_eq!(encode_base64_standard(b"f"), "Zg==");
+    assert_eq!(encode_base64_standard(b"fo"), "Zm8=");
+    assert_eq!(encode_base64_standard(b"foo"), "Zm9v");
+    assert_eq!(encode_base64_standard(&[0xfb, 0xff, 0xbf]), "+/+/");
+
+    assert_eq!(encode_base64_url(b""), "");
+    assert_eq!(encode_base64_url(b"f"), "Zg");
+    assert_eq!(encode_base64_url(b"fo"), "Zm8");
+    assert_eq!(encode_base64_url(b"foo"), "Zm9v");
+    assert_eq!(encode_base64_url(&[0xfb, 0xff, 0xbf]), "-_-_");
+    assert_eq!(
+        decode_base64_url(&encode_base64_url(&[0xfb, 0xff, 0xbf, 0x00, 0x01])),
+        Some(vec![0xfb, 0xff, 0xbf, 0x00, 0x01])
+    );
+}
+
 #[tokio::test]
 async fn test_serve_cached_or_fetch_asset_caches_on_disk_and_blocks_disallowed() {
     let dir = temp_assets_dir("basic");

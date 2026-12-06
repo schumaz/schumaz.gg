@@ -21,30 +21,50 @@ const ALLOWED_ASSET_PREFIXES: [&str; 2] = [
     "https://raw.communitydragon.org/",
 ];
 
+const B64_STD_ALPHABET: &[u8; 64] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const B64_URL_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 const MAX_SINGLEFLIGHT_RETRIES: usize = 3;
 
-pub fn encode_base64_url(input: &[u8]) -> String {
-    let mut out = String::with_capacity((input.len() * 4).div_ceil(3));
-    let mut i = 0;
-    while i < input.len() {
-        let b0 = input[i];
-        let b1 = if i + 1 < input.len() { input[i + 1] } else { 0 };
-        let b2 = if i + 2 < input.len() { input[i + 2] } else { 0 };
+fn encode_base64_with(input: &[u8], alphabet: &[u8; 64], padded: bool) -> String {
+    let cap = if padded {
+        input.len().div_ceil(3) * 4
+    } else {
+        (input.len() * 4).div_ceil(3)
+    };
+    let mut out = String::with_capacity(cap);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let triple = (b0 << 16) | (b1 << 8) | b2;
 
-        out.push(B64_URL_ALPHABET[(b0 >> 2) as usize] as char);
-        out.push(B64_URL_ALPHABET[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
-        if i + 1 < input.len() {
-            out.push(B64_URL_ALPHABET[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        out.push(alphabet[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(alphabet[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(alphabet[((triple >> 6) & 0x3F) as usize] as char);
+        } else if padded {
+            out.push('=');
         }
-        if i + 2 < input.len() {
-            out.push(B64_URL_ALPHABET[(b2 & 0x3f) as usize] as char);
+        if chunk.len() > 2 {
+            out.push(alphabet[(triple & 0x3F) as usize] as char);
+        } else if padded {
+            out.push('=');
         }
-        i += 3;
     }
     out
+}
+
+/// Encodes `input` as standard padded Base64 (`+`, `/`, `=`).
+pub(crate) fn encode_base64_standard(input: &[u8]) -> String {
+    encode_base64_with(input, B64_STD_ALPHABET, true)
+}
+
+/// Encodes `input` as unpadded URL-safe Base64 (`-`, `_`).
+pub fn encode_base64_url(input: &[u8]) -> String {
+    encode_base64_with(input, B64_URL_ALPHABET, false)
 }
 
 fn decode_b64_char(c: u8) -> Option<u8> {
@@ -211,24 +231,6 @@ pub async fn serve_cached_or_fetch_asset(
     serve_cached_or_fetch_asset_with_policy(paths, client, url, false).await
 }
 
-#[cfg(test)]
-async fn serve_cached_or_fetch_asset_with_policy(
-    paths: &AppPaths,
-    client: &reqwest::Client,
-    url: &str,
-    allow_unlisted_for_tests: bool,
-) -> Result<(Vec<u8>, &'static str), u16> {
-    serve_cached_or_fetch_asset_internal(
-        global_singleflight(),
-        paths,
-        client,
-        url,
-        allow_unlisted_for_tests,
-    )
-    .await
-}
-
-#[cfg(not(test))]
 async fn serve_cached_or_fetch_asset_with_policy(
     paths: &AppPaths,
     client: &reqwest::Client,

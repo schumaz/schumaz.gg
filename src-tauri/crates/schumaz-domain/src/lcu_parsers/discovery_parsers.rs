@@ -3,38 +3,14 @@ use std::path::Path;
 
 use http::HeaderValue;
 
-const BASE64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn encode_base64(input: &[u8]) -> String {
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
-        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-
-        out.push(BASE64_TABLE[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(BASE64_TABLE[((triple >> 12) & 0x3F) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            BASE64_TABLE[((triple >> 6) & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            BASE64_TABLE[(triple & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
-}
+use crate::storage::encode_base64_standard;
 
 pub fn build_lcu_credentials(
     port: u16,
     auth_token: &str,
 ) -> Result<(SocketAddrV4, HeaderValue), String> {
     let raw_auth = format!("riot:{}", auth_token.trim());
-    let encoded = format!("Basic {}", encode_base64(raw_auth.as_bytes()));
+    let encoded = format!("Basic {}", encode_base64_standard(raw_auth.as_bytes()));
     let auth_header = HeaderValue::from_str(&encoded)
         .map_err(|err| format!("Invalid LCU auth header: {}", err))?;
     let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
