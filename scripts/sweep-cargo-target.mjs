@@ -1,24 +1,19 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { isMainEntrypoint, parseValueFlag, resolveRepoRoot } from "./cli-utils.mjs";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DEFAULT_ROOT_DIR = path.resolve(__dirname, "..");
+const DEFAULT_ROOT_DIR = resolveRepoRoot(import.meta.url);
 
 export const DEFAULT_KEEP_INCREMENTAL = 3;
 export const DEFAULT_SWEEP_DAYS = 30;
 const BYTES_PER_GIB = 1024 ** 3;
 const SKIP_SCAN_DIRS = new Set(["deps", "build", ".fingerprint", "tmp"]);
 
-function readOptionValue(argv, index, flagName) {
-  const value = argv[index + 1];
-  if (!value || value.startsWith("-")) {
-    throw new Error(`Missing value for ${flagName}`);
-  }
-  return value;
-}
+const SWEEP_VALUE_FLAGS = {
+  "--keep-incremental": "keepIncremental",
+  "--time": "timeDays",
+};
 
 function parsePositiveInt(raw, flagName) {
   const parsed = Number(raw);
@@ -45,31 +40,23 @@ export function parseSweepArgs(argv) {
       throw new Error(
         "--maxsize was removed because it deletes active deps/ artifacts by oldest mtime; use --prune-incremental, --time <days>, or --toolchains instead."
       );
-    } else if (arg === "--prune-incremental") {
+    }
+
+    const parsed = parseValueFlag(argv, i, SWEEP_VALUE_FLAGS);
+    if (parsed) {
+      const value = parsePositiveInt(parsed.value, parsed.flag);
+      if (parsed.key === "keepIncremental") {
+        keepIncremental = value;
+        keepIncrementalSet = true;
+      } else {
+        timeDays = value;
+      }
+      i = parsed.nextIndex;
+      continue;
+    }
+
+    if (arg === "--prune-incremental") {
       pruneIncrementalFlag = true;
-    } else if (arg === "--keep-incremental") {
-      keepIncremental = parsePositiveInt(
-        readOptionValue(argv, i, "--keep-incremental"),
-        "--keep-incremental"
-      );
-      keepIncrementalSet = true;
-      i += 1;
-    } else if (arg.startsWith("--keep-incremental=")) {
-      const raw = arg.slice("--keep-incremental=".length);
-      if (!raw) {
-        throw new Error("Missing value for --keep-incremental");
-      }
-      keepIncremental = parsePositiveInt(raw, "--keep-incremental");
-      keepIncrementalSet = true;
-    } else if (arg === "--time") {
-      timeDays = parsePositiveInt(readOptionValue(argv, i, "--time"), "--time");
-      i += 1;
-    } else if (arg.startsWith("--time=")) {
-      const raw = arg.slice("--time=".length);
-      if (!raw) {
-        throw new Error("Missing value for --time");
-      }
-      timeDays = parsePositiveInt(raw, "--time");
     } else if (arg === "--toolchains") {
       toolchains = true;
     } else if (arg === "--dry-run" || arg === "-d") {
@@ -490,9 +477,7 @@ function main() {
   runCargoTargetMaintenance(options);
 }
 
-const isMainModule =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
-if (isMainModule) {
+if (isMainEntrypoint(import.meta.url)) {
   try {
     main();
   } catch (error) {

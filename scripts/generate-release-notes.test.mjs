@@ -119,4 +119,21 @@ describe("generate-release-notes", () => {
       parseArgs(["--tag=v0.1.1", "--out=tmp/notes.md"])
     ).toThrow("--setup and --portable are required when --out is specified.");
   });
+
+  it("rejects empty --flag= arguments and missing values in parseArgs", () => {
+    for (const flag of [
+      "--tag",
+      "--setup",
+      "--portable",
+      "--out",
+      "--updater-out",
+      "--changelog",
+    ]) {
+      expect(() => parseArgs([`${flag}=`])).toThrow(`Missing value for ${flag}`);
+      expect(() => parseArgs([flag])).toThrow(`Missing value for ${flag}`);
+    }
+    expect(() => parseArgs(["--tag", "--out", "tmp/notes.md"])).toThrow(
+      "Missing value for --tag"
+    );
+  });
 });

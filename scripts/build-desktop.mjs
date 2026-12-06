@@ -12,11 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { isMainEntrypoint, parseValueFlag, resolveRepoRoot } from "./cli-utils.mjs";
+import { normalizeTag } from "./generate-release-notes.mjs";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, "..");
+const ROOT_DIR = resolveRepoRoot(import.meta.url);
 
 export const DEFAULT_GITHUB_REPO = "schumaz/schumaz.gg";
 export const EXCLUDED_CHECKSUM_FILES = new Set(["SHA256SUMS.txt", "latest.json"]);
@@ -36,65 +35,43 @@ Options:
 `);
 }
 
-function readOptionValue(argv, index, flagName) {
-  const value = argv[index + 1];
-  if (!value || value.startsWith("-")) {
-    throw new Error(`Missing value for ${flagName}`);
-  }
-  return value;
-}
+const CLI_VALUE_FLAGS = {
+  "--target": "target",
+  "--tag": "tag",
+  "--notes": "notes",
+  "--notes-file": "notesFile",
+};
 
 export function parseCliArgs(argv) {
-  let noSign = false;
-  let target = null;
-  let tag = null;
-  let notes = null;
-  let notesFile = null;
+  const options = {
+    help: false,
+    noSign: false,
+    target: null,
+    tag: null,
+    notes: null,
+    notesFile: null,
+  };
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--no-sign") {
-      noSign = true;
-    } else if (arg === "--target") {
-      target = readOptionValue(argv, i, "--target");
-      i += 1;
-    } else if (arg.startsWith("--target=")) {
-      target = arg.slice("--target=".length);
-      if (!target) {
-        throw new Error("Missing value for --target");
-      }
-    } else if (arg === "--tag") {
-      tag = readOptionValue(argv, i, "--tag");
-      i += 1;
-    } else if (arg.startsWith("--tag=")) {
-      tag = arg.slice("--tag=".length);
-      if (!tag) {
-        throw new Error("Missing value for --tag");
-      }
-    } else if (arg === "--notes") {
-      notes = readOptionValue(argv, i, "--notes");
-      i += 1;
-    } else if (arg.startsWith("--notes=")) {
-      notes = arg.slice("--notes=".length);
-      if (!notes) {
-        throw new Error("Missing value for --notes");
-      }
-    } else if (arg === "--notes-file") {
-      notesFile = readOptionValue(argv, i, "--notes-file");
-      i += 1;
-    } else if (arg.startsWith("--notes-file=")) {
-      notesFile = arg.slice("--notes-file=".length);
-      if (!notesFile) {
-        throw new Error("Missing value for --notes-file");
-      }
-    } else if (arg === "-h" || arg === "--help") {
-      return { help: true, noSign, target, tag, notes, notesFile };
-    } else {
-      throw new Error(`Unknown option: ${arg}`);
+      options.noSign = true;
+      continue;
     }
+    if (arg === "-h" || arg === "--help") {
+      options.help = true;
+      return options;
+    }
+    const parsed = parseValueFlag(argv, i, CLI_VALUE_FLAGS);
+    if (parsed) {
+      options[parsed.key] = parsed.value;
+      i = parsed.nextIndex;
+      continue;
+    }
+    throw new Error(`Unknown option: ${arg}`);
   }
 
-  return { help: false, noSign, target, tag, notes, notesFile };
+  return options;
 }
 
 function loadEnvIfNeeded() {
@@ -198,7 +175,7 @@ export function derivePlatformKey(target, hostArch = process.arch) {
 }
 
 export function defaultReleaseTag(version) {
-  return version.startsWith("v") ? version : `v${version}`;
+  return normalizeTag(version);
 }
 
 export function defaultReleaseNotes(version) {
@@ -449,9 +426,7 @@ function main() {
   }
 }
 
-const isMainModule =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
-if (isMainModule) {
+if (isMainEntrypoint(import.meta.url)) {
   try {
     main();
   } catch (err) {

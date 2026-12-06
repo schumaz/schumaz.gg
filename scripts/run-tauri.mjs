@@ -1,15 +1,13 @@
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { resolveRepoRoot } from "./cli-utils.mjs";
 import {
   DEFAULT_KEEP_INCREMENTAL,
   pruneIncrementalOrphans,
 } from "./sweep-cargo-target.mjs";
 import { withMainBinaryArg } from "./tauri-args.mjs";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, "..");
+const ROOT_DIR = resolveRepoRoot(import.meta.url);
 
 const tauriArgs = process.argv.slice(2);
 const isDevCommand = tauriArgs[0] === "dev";

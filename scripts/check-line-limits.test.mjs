@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkLineLimits, countFileLines } from "./check-line-limits.mjs";
+import {
+  checkLineLimits,
+  countFileLines,
+  CSS_MAX_LINES,
+  MJS_MAX_LINES,
+} from "./check-line-limits.mjs";
 
 const tempDirs = [];
 
@@ -112,5 +117,48 @@ describe("check-line-limits", () => {
         isBaselineRegression: false,
       },
     ]);
+  });
+
+  it("enforces CSS (450) in src/ and MJS (350) in scripts/ with baseline support", () => {
+    const rootDir = createTempProject();
+    mkdirSync(path.join(rootDir, "scripts"), { recursive: true });
+    writeFileSync(path.join(rootDir, "src-tauri", "src", "ok.rs"), makeLines(10), "utf8");
+    writeFileSync(path.join(rootDir, "src", "ok.css"), makeLines(CSS_MAX_LINES), "utf8");
+    writeFileSync(path.join(rootDir, "src", "too_long.css"), makeLines(CSS_MAX_LINES + 1), "utf8");
+    writeFileSync(path.join(rootDir, "scripts", "ok.mjs"), makeLines(MJS_MAX_LINES), "utf8");
+    writeFileSync(
+      path.join(rootDir, "scripts", "too_long.mjs"),
+      makeLines(MJS_MAX_LINES + 1),
+      "utf8"
+    );
+
+    const result = checkLineLimits({ rootDir, baseline: {} });
+    expect(result.checkedCount).toBe(5);
+    expect(result.violations).toEqual([
+      {
+        file: "scripts/too_long.mjs",
+        lines: MJS_MAX_LINES + 1,
+        limit: MJS_MAX_LINES,
+        baseLimit: MJS_MAX_LINES,
+        isBaselineRegression: false,
+      },
+      {
+        file: "src/too_long.css",
+        lines: CSS_MAX_LINES + 1,
+        limit: CSS_MAX_LINES,
+        baseLimit: CSS_MAX_LINES,
+        isBaselineRegression: false,
+      },
+    ]);
+
+    const baselineResult = checkLineLimits({
+      rootDir,
+      baseline: {
+        "scripts/too_long.mjs": MJS_MAX_LINES + 1,
+        "src/too_long.css": CSS_MAX_LINES + 1,
+      },
+    });
+    expect(baselineResult.violations).toEqual([]);
+    expect(baselineResult.grandfathered).toHaveLength(2);
   });
 });

@@ -1,17 +1,27 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMainEntrypoint, resolveRepoRoot } from "./cli-utils.mjs";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DEFAULT_ROOT_DIR = path.resolve(__dirname, "..");
+const DEFAULT_ROOT_DIR = resolveRepoRoot(import.meta.url);
 
 export const RUST_MAX_LINES = 350;
 export const TS_MAX_LINES = 250;
+export const CSS_MAX_LINES = 450;
+export const MJS_MAX_LINES = 350;
 export const EXCLUDED_FILES = new Set(["src/types/bindings.ts"]);
 
-// Strict 350/250 ceiling enforced across all source and test files (P11.1 completed).
-export const LEGACY_BASELINE = {};
+// Strict 350/250 ceiling on Rust and TS/TSX; pre-existing CSS (>450) and MJS (>350)
+// files are capped here to prevent growth until modularized.
+export const LEGACY_BASELINE = {
+  "scripts/build-desktop.mjs": 436,
+  "scripts/generate-release-notes.mjs": 401,
+  "scripts/sweep-cargo-target.mjs": 487,
+  "src/components/ui/RuneTree.css": 507,
+  "src/features/profile/MatchScoreboard.css": 630,
+  "src/styles/TierListShared.css": 457,
+  "src/styles/cards-controls.css": 470,
+  "src/styles/tokens-shell.css": 554,
+};
 
 export function countFileLines(content) {
   if (!content) {
@@ -24,7 +34,7 @@ export function countFileLines(content) {
   return lines.length;
 }
 
-function walkFiles(dir, predicate, out = []) {
+function collectTargets(dir, limitsByExt, out = []) {
   if (!existsSync(dir)) {
     return out;
   }
@@ -34,9 +44,12 @@ function walkFiles(dir, predicate, out = []) {
       if (entry.name === "node_modules" || entry.name === "target" || entry.name === "dist") {
         continue;
       }
-      walkFiles(fullPath, predicate, out);
-    } else if (entry.isFile() && predicate(fullPath)) {
-      out.push(fullPath);
+      collectTargets(fullPath, limitsByExt, out);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name);
+      if (Object.hasOwn(limitsByExt, ext)) {
+        out.push({ fullPath, baseLimit: limitsByExt[ext] });
+      }
     }
   }
   return out;
@@ -54,6 +67,7 @@ export function checkLineLimits({
   const rustDir = path.join(rootDir, "src-tauri", "src");
   const rustCratesDir = path.join(rootDir, "src-tauri", "crates");
   const frontendDir = path.join(rootDir, "src");
+  const scriptsDir = path.join(rootDir, "scripts");
 
   if (!existsSync(rustDir)) {
     throw new Error(`Rust source directory not found: ${rustDir}`);
@@ -62,20 +76,19 @@ export function checkLineLimits({
     throw new Error(`Frontend source directory not found: ${frontendDir}`);
   }
 
-  const rustFiles = [
-    ...walkFiles(rustDir, (file) => file.endsWith(".rs")),
-    ...(existsSync(rustCratesDir)
-      ? walkFiles(rustCratesDir, (file) => file.endsWith(".rs"))
-      : []),
-  ];
-  const tsFiles = walkFiles(
-    frontendDir,
-    (file) => file.endsWith(".ts") || file.endsWith(".tsx")
-  );
-
   const targets = [
-    ...rustFiles.map((fullPath) => ({ fullPath, baseLimit: RUST_MAX_LINES })),
-    ...tsFiles.map((fullPath) => ({ fullPath, baseLimit: TS_MAX_LINES })),
+    ...collectTargets(rustDir, { ".rs": RUST_MAX_LINES }),
+    ...(existsSync(rustCratesDir)
+      ? collectTargets(rustCratesDir, { ".rs": RUST_MAX_LINES })
+      : []),
+    ...collectTargets(frontendDir, {
+      ".ts": TS_MAX_LINES,
+      ".tsx": TS_MAX_LINES,
+      ".css": CSS_MAX_LINES,
+    }),
+    ...(existsSync(scriptsDir)
+      ? collectTargets(scriptsDir, { ".mjs": MJS_MAX_LINES })
+      : []),
   ];
 
   const violations = [];
@@ -123,11 +136,11 @@ function main() {
   const { checkedCount, violations, grandfathered } = checkLineLimits({ strict });
 
   console.log(
-    `[line-limits] Checked ${checkedCount} files (Rust <= ${RUST_MAX_LINES}, TS/TSX <= ${TS_MAX_LINES}, mode=${strict ? "strict" : "baseline"}).`
+    `[line-limits] Checked ${checkedCount} files (Rust <= ${RUST_MAX_LINES}, TS/TSX <= ${TS_MAX_LINES}, CSS <= ${CSS_MAX_LINES}, MJS <= ${MJS_MAX_LINES}, mode=${strict ? "strict" : "baseline"}).`
   );
 
   if (grandfathered.length > 0) {
-    console.log(`[line-limits] Legacy P11.1 baseline files (${grandfathered.length}):`);
+    console.log(`[line-limits] Legacy baseline files (${grandfathered.length}):`);
     for (const item of grandfathered) {
       console.log(`  - ${item.file}: ${item.lines}/${item.cap} lines (target <= ${item.baseLimit})`);
     }
@@ -147,8 +160,6 @@ function main() {
   console.log("[line-limits] All files are within allowed limits.");
 }
 
-const isMainModule =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
-if (isMainModule) {
+if (isMainEntrypoint(import.meta.url)) {
   main();
 }

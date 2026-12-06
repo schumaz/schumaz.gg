@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMainEntrypoint, parseValueFlag, resolveRepoRoot } from "./cli-utils.mjs";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DEFAULT_CHANGELOG_PATH = path.resolve(__dirname, "..", "CHANGELOG.md");
+const DEFAULT_CHANGELOG_PATH = path.resolve(
+  resolveRepoRoot(import.meta.url),
+  "CHANGELOG.md"
+);
 
 const KEEP_A_CHANGELOG_PT_MAP = new Map([
   ["added", "Adicionado"],
@@ -194,16 +195,32 @@ function truncateAtWordBoundary(text, maxLength) {
   return `${cut.replace(/[;,:\s]+$/, "")}...`;
 }
 
+function resolveChangelogContent(changelogContent, changelogPath) {
+  return typeof changelogContent === "string"
+    ? changelogContent
+    : readFileSync(changelogPath, "utf8");
+}
+
+function buildUnsignedNotice({ setupName, portableName, smartScreenLine, verifyLine }) {
+  return `<!-- UNSIGNED NOTICE -->
+> [!IMPORTANT]
+> ${smartScreenLine}
+>
+> ${verifyLine}
+> \`\`\`powershell
+> Get-FileHash "${setupName}" -Algorithm SHA256
+> Get-FileHash "${portableName}" -Algorithm SHA256
+> \`\`\`
+<!-- END UNSIGNED NOTICE -->`;
+}
+
 export function buildUpdaterSummary({
   tag,
   changelogContent,
   changelogPath = DEFAULT_CHANGELOG_PATH,
   maxLength = 380,
 }) {
-  const resolvedContent =
-    typeof changelogContent === "string"
-      ? changelogContent
-      : readFileSync(changelogPath, "utf8");
+  const resolvedContent = resolveChangelogContent(changelogContent, changelogPath);
   const section = extractChangelogSection(resolvedContent, tag);
   const { enRaw } = splitBilingualSections(section.body);
 
@@ -273,12 +290,27 @@ export function buildBilingualReleaseNotes({
   changelogContent,
   changelogPath = DEFAULT_CHANGELOG_PATH,
 }) {
-  const resolvedContent =
-    typeof changelogContent === "string"
-      ? changelogContent
-      : readFileSync(changelogPath, "utf8");
+  const resolvedContent = resolveChangelogContent(changelogContent, changelogPath);
   const section = extractChangelogSection(resolvedContent, tag);
   const { en, pt } = splitBilingualSections(section.body);
+
+  const enNotice = buildUnsignedNotice({
+    setupName,
+    portableName,
+    smartScreenLine:
+      '**Windows SmartScreen Notice:** Executables in this release are not Authenticode-signed with an EV/OV certificate yet, so Windows may show *"Windows protected your PC"*. Click **More info** → **Run anyway**.',
+    verifyLine:
+      "**Verify file integrity:** Compare the SHA-256 hash against `SHA256SUMS.txt` in PowerShell:",
+  });
+
+  const ptNotice = buildUnsignedNotice({
+    setupName,
+    portableName,
+    smartScreenLine:
+      '**Aviso sobre o Windows SmartScreen:** Os executáveis ainda não possuem assinatura digital Authenticode (EV/OV), então o Windows pode exibir *"O Windows protegeu o computador"*. Clique em **Mais informações** → **Executar assim mesmo**.',
+    verifyLine:
+      "**Conferir integridade (SHA-256):** Compare o hash do arquivo baixado com o `SHA256SUMS.txt` no PowerShell:",
+  });
 
   return `## English
 
@@ -289,16 +321,7 @@ ${en}
 - **Installer (\`${setupName}\`)** *(Recommended)*: per-user Windows installation (no admin required), Start Menu shortcut, and **automatic background updates** (waits until you leave Champion Select / match before downloading).
 - **Portable (\`${portableName}\`)**: standalone single executable with no installation. Does **not** auto-update — it only notifies you inside the app to download new releases manually from GitHub.
 
-<!-- UNSIGNED NOTICE -->
-> [!IMPORTANT]
-> **Windows SmartScreen Notice:** Executables in this release are not Authenticode-signed with an EV/OV certificate yet, so Windows may show *"Windows protected your PC"*. Click **More info** → **Run anyway**.
->
-> **Verify file integrity:** Compare the SHA-256 hash against \`SHA256SUMS.txt\` in PowerShell:
-> \`\`\`powershell
-> Get-FileHash "${setupName}" -Algorithm SHA256
-> Get-FileHash "${portableName}" -Algorithm SHA256
-> \`\`\`
-<!-- END UNSIGNED NOTICE -->
+${enNotice}
 
 ---
 
@@ -311,88 +334,53 @@ ${pt}
 - **Instalador (\`${setupName}\`)** *(Recomendado)*: instala apenas para o seu usuário (sem precisar de administrador), cria atalho no Menu Iniciar e possui **atualização automática em segundo plano** (aguarda você sair do Champ Select / partida para baixar).
 - **Portátil (\`${portableName}\`)**: executável único sem instalação. **Não** aplica atualizações automáticas — apenas avisa dentro do app quando houver uma nova versão para download manual no GitHub.
 
-<!-- UNSIGNED NOTICE -->
-> [!IMPORTANT]
-> **Aviso sobre o Windows SmartScreen:** Os executáveis ainda não possuem assinatura digital Authenticode (EV/OV), então o Windows pode exibir *"O Windows protegeu o computador"*. Clique em **Mais informações** → **Executar assim mesmo**.
->
-> **Conferir integridade (SHA-256):** Compare o hash do arquivo baixado com o \`SHA256SUMS.txt\` no PowerShell:
-> \`\`\`powershell
-> Get-FileHash "${setupName}" -Algorithm SHA256
-> Get-FileHash "${portableName}" -Algorithm SHA256
-> \`\`\`
-<!-- END UNSIGNED NOTICE -->
+${ptNotice}
 `;
 }
 
-function readArgValue(argv, index, flagName) {
-  const value = argv[index + 1];
-  if (!value || value.startsWith("-")) {
-    throw new Error(`Missing value for ${flagName}`);
-  }
-  return value;
-}
+const CLI_VALUE_FLAGS = {
+  "--tag": "tag",
+  "--setup": "setupName",
+  "--portable": "portableName",
+  "--out": "outFile",
+  "--updater-out": "updaterOutFile",
+  "--changelog": "changelogPath",
+};
 
 export function parseArgs(argv) {
-  let tag = null;
-  let setupName = null;
-  let portableName = null;
-  let outFile = null;
-  let updaterOutFile = null;
-  let changelogPath = DEFAULT_CHANGELOG_PATH;
+  const options = {
+    tag: null,
+    setupName: null,
+    portableName: null,
+    outFile: null,
+    updaterOutFile: null,
+    changelogPath: DEFAULT_CHANGELOG_PATH,
+  };
 
   for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--tag") {
-      tag = readArgValue(argv, i, "--tag");
-      i += 1;
-    } else if (arg.startsWith("--tag=")) {
-      tag = arg.slice("--tag=".length);
-    } else if (arg === "--setup") {
-      setupName = readArgValue(argv, i, "--setup");
-      i += 1;
-    } else if (arg.startsWith("--setup=")) {
-      setupName = arg.slice("--setup=".length);
-    } else if (arg === "--portable") {
-      portableName = readArgValue(argv, i, "--portable");
-      i += 1;
-    } else if (arg.startsWith("--portable=")) {
-      portableName = arg.slice("--portable=".length);
-    } else if (arg === "--out") {
-      outFile = readArgValue(argv, i, "--out");
-      i += 1;
-    } else if (arg.startsWith("--out=")) {
-      outFile = arg.slice("--out=".length);
-    } else if (arg === "--updater-out") {
-      updaterOutFile = readArgValue(argv, i, "--updater-out");
-      i += 1;
-    } else if (arg.startsWith("--updater-out=")) {
-      updaterOutFile = arg.slice("--updater-out=".length);
-    } else if (arg === "--changelog") {
-      changelogPath = readArgValue(argv, i, "--changelog");
-      i += 1;
-    } else if (arg.startsWith("--changelog=")) {
-      changelogPath = arg.slice("--changelog=".length);
-    } else {
-      throw new Error(`Unknown option: ${arg}`);
+    const parsed = parseValueFlag(argv, i, CLI_VALUE_FLAGS);
+    if (parsed) {
+      options[parsed.key] = parsed.value;
+      i = parsed.nextIndex;
+      continue;
     }
+    throw new Error(`Unknown option: ${argv[i]}`);
   }
 
-  if (!tag || (!outFile && !updaterOutFile)) {
+  if (!options.tag || (!options.outFile && !options.updaterOutFile)) {
     throw new Error(
       "Usage: node scripts/generate-release-notes.mjs --tag <tag> [--setup <file> --portable <file> --out <path>] [--updater-out <path>] [--changelog <path>]"
     );
   }
 
-  if (outFile && (!setupName || !portableName)) {
+  if (options.outFile && (!options.setupName || !options.portableName)) {
     throw new Error("--setup and --portable are required when --out is specified.");
   }
 
-  return { tag, setupName, portableName, outFile, updaterOutFile, changelogPath };
+  return options;
 }
 
-const isMainModule =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
-if (isMainModule) {
+if (isMainEntrypoint(import.meta.url)) {
   const { tag, setupName, portableName, outFile, updaterOutFile, changelogPath } =
     parseArgs(process.argv.slice(2));
 
