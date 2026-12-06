@@ -30,7 +30,7 @@ describe("ProfileTab Component", () => {
     expect(screen.queryByTestId("profile-waiting-client-dots")).not.toBeInTheDocument();
   });
 
-  it("renders summoner icon, level, ranked stats with crest icons on the right, top 3 masteries, 10 matches, and omits wallpaper skin name text", () => {
+  it("renders summoner icon, level, wallpaper skin badge, ranked stats with crest icons on the right, top 3 masteries, and 10 matches", () => {
     const { container } = render(
       <ProfileTab
         summoner={mockSummoner}
@@ -55,7 +55,9 @@ describe("ProfileTab Component", () => {
     expect(identityEl).not.toContainElement(rankedRow);
     expect(heroRightEl).toContainElement(rankedRow);
 
-    expect(screen.queryByText(/Ahri Florescer Espiritual/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("profile-skin-badge")).toHaveTextContent(
+      "Ahri Florescer Espiritual"
+    );
 
     const soloCard = screen.getByTestId("ranked-pill-RANKED_SOLO_5x5");
     expect(soloCard).toHaveTextContent("Solo/Duo");

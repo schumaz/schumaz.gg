@@ -78,12 +78,64 @@
   white-space: nowrap;
 }
 
+.profile-identity-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-riot-id-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.profile-riot-id-heading {
+  margin: 0;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+
 .profile-riot-id {
   display: inline-flex;
   align-items: flex-start;
   gap: 6px;
   max-width: 100%;
   min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: opacity 0.15s ease;
+}
+
+.profile-riot-id:hover:not(:disabled) .profile-summoner-name {
+  opacity: 0.88;
+}
+
+.profile-riot-id:hover:not(:disabled) .profile-tagline,
+.profile-riot-id:focus-visible .profile-tagline {
+  color: var(--accent-primary-hover);
+}
+
+.profile-riot-id:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 3px;
+}
+
+.profile-riot-id:disabled {
+  cursor: default;
 }
 
 .profile-hero-card .profile-summoner-name,
@@ -100,6 +152,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: opacity 0.15s ease;
 }
 
 .profile-tagline {
@@ -109,6 +162,50 @@
   line-height: 1.1;
   padding-top: 4px;
   color: var(--text-secondary);
+  transition: color 0.15s ease;
+}
+
+.profile-copied-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background-color: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: var(--accent-success);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.profile-skin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: min(260px, 100%);
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background-color: rgba(19, 20, 26, 0.42);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-skin-badge-icon {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.profile-skin-badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-hero-right {

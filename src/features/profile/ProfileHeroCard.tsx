@@ -1,10 +1,12 @@
-import { memo } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { LoadingBar } from "../../components/ui/LoadingIndicators";
 import { ProfileRefreshButton } from "./ProfileRefreshButton";
 import { getRankedCrestUrl, getRankedMiniCrestUrl } from "./profileHelpers";
+
+const COPIED_FEEDBACK_RESET_MS = 1800;
 
 interface ProfileHeroCardProps {
   summoner: SummonerInfo | null;
@@ -26,6 +28,55 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
   onRefresh,
 }: ProfileHeroCardProps) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const isMountedRef = useRef(true);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const summonerName = displaySummoner.gameName || displaySummoner.displayName;
+  const riotId = summonerName
+    ? displaySummoner.tagLine
+      ? `${summonerName}#${displaySummoner.tagLine}`
+      : summonerName
+    : "";
+  const skinName = profile?.background_skin_name?.trim() || "";
+
+  const clearCopyTimer = useCallback(() => {
+    if (copyTimerRef.current !== null) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearCopyTimer();
+    };
+  }, [clearCopyTimer]);
+
+  useEffect(() => {
+    clearCopyTimer();
+    setCopied(false);
+  }, [riotId, clearCopyTimer]);
+
+  const handleCopyRiotId = useCallback(async () => {
+    if (!riotId || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(riotId);
+      if (!isMountedRef.current) return;
+      clearCopyTimer();
+      setCopied(true);
+      copyTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) {
+          setCopied(false);
+        }
+        copyTimerRef.current = null;
+      }, COPIED_FEEDBACK_RESET_MS);
+    } catch {
+      // Clipboard writes may be rejected in restricted WebView environments.
+    }
+  }, [riotId, clearCopyTimer]);
 
   return (
     <section className="card profile-hero-card">
@@ -45,9 +96,7 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
               </div>
             ) : (
               <div className="profile-avatar-placeholder">
-                {(displaySummoner.gameName || displaySummoner.displayName || "?")
-                  .charAt(0)
-                  .toUpperCase()}
+                {(summonerName || "?").charAt(0).toUpperCase()}
               </div>
             )}
             <span className="profile-level-badge" data-testid="profile-level">
@@ -55,17 +104,62 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
             </span>
           </div>
 
-          <div className="profile-riot-id">
-            <h2
-              className="profile-summoner-name"
-              title={`${displaySummoner.gameName || displaySummoner.displayName}${
-                displaySummoner.tagLine ? `#${displaySummoner.tagLine}` : ""
-              }`}
-            >
-              {displaySummoner.gameName || displaySummoner.displayName}
-            </h2>
-            {displaySummoner.tagLine && (
-              <span className="profile-tagline">#{displaySummoner.tagLine}</span>
+          <div className="profile-identity-meta">
+            <div className="profile-riot-id-row">
+              <h2 className="profile-riot-id-heading">
+                <button
+                  type="button"
+                  className="profile-riot-id"
+                  data-testid="copy-riot-id-btn"
+                  onClick={() => {
+                    void handleCopyRiotId();
+                  }}
+                  disabled={!riotId}
+                  title={riotId ? t("profile.copyRiotIdTitle", { riotId }) : undefined}
+                  aria-label={riotId ? t("profile.copyRiotIdAria", { riotId }) : undefined}
+                >
+                  <span className="profile-summoner-name">{summonerName}</span>
+                  {displaySummoner.tagLine && (
+                    <span className="profile-tagline">#{displaySummoner.tagLine}</span>
+                  )}
+                </button>
+              </h2>
+              {copied && (
+                <span
+                  className="profile-copied-badge"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="profile-riot-id-copied"
+                >
+                  {t("profile.riotIdCopied")}
+                </span>
+              )}
+            </div>
+
+            {skinName && (
+              <span
+                className="profile-skin-badge"
+                data-testid="profile-skin-badge"
+                title={t("profile.backgroundSkinTitle", { skin: skinName })}
+              >
+                <svg
+                  className="profile-skin-badge-icon"
+                  viewBox="0 0 24 24"
+                  width="11"
+                  height="11"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                <span className="profile-skin-badge-text">{skinName}</span>
+              </span>
             )}
           </div>
         </div>

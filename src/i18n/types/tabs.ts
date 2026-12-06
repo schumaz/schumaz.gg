@@ -16,6 +16,10 @@ export interface TabTranslations {
     refreshing: string;
     refreshCooldown: string;
     refresh: string;
+    copyRiotIdTitle: string;
+    copyRiotIdAria: string;
+    riotIdCopied: string;
+    backgroundSkinTitle: string;
     winLossTitle: string;
     winRateAria: string;
     winRateLabel: string;
