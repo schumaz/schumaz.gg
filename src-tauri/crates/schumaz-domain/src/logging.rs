@@ -118,8 +118,15 @@ pub fn active_log_file_path() -> Option<&'static Path> {
     GLOBAL_LOGGER.get().map(LogWriterHandle::log_path)
 }
 
+const fn should_emit_log_level(level: LogLevel, debug_assertions: bool) -> bool {
+    debug_assertions || !matches!(level, LogLevel::Debug)
+}
+
 /// Core non-blocking log entry point applying mandatory central sanitization.
 pub fn log_event(level: LogLevel, target: &str, message: &str) {
+    if !should_emit_log_level(level, cfg!(debug_assertions)) {
+        return;
+    }
     let line = format_log_line_at(SystemTime::now(), level, target, message);
     if matches!(level, LogLevel::Warn | LogLevel::Error) {
         push_recent_issue(line.clone());
@@ -150,12 +157,16 @@ pub fn log_error(target: &str, message: impl AsRef<str>) {
 /// Records an HTTP status bucket and emits a concise structured log entry.
 pub fn record_http_status_log(target: &str, status: u16, elapsed_ms: u128) {
     metrics::record_http_status(status);
-    let msg =
-        format!("event=http_response target={target} status={status} elapsed_ms={elapsed_ms}");
     if status >= 400 {
-        log_warn("http.client", msg);
-    } else {
-        log_debug("http.client", msg);
+        log_warn(
+            "http.client",
+            format!("event=http_response target={target} status={status} elapsed_ms={elapsed_ms}"),
+        );
+    } else if should_emit_log_level(LogLevel::Debug, cfg!(debug_assertions)) {
+        log_debug(
+            "http.client",
+            format!("event=http_response target={target} status={status} elapsed_ms={elapsed_ms}"),
+        );
     }
 }
 
@@ -231,5 +242,14 @@ mod tests {
             line,
             "1970-01-01T00:00:00.000Z INFO [lcu.monitor] event=connected header=Basic <redacted>"
         );
+    }
+
+    #[test]
+    fn test_should_emit_log_level_drops_debug_only_in_release() {
+        assert!(should_emit_log_level(LogLevel::Debug, true));
+        assert!(!should_emit_log_level(LogLevel::Debug, false));
+        assert!(should_emit_log_level(LogLevel::Info, false));
+        assert!(should_emit_log_level(LogLevel::Warn, false));
+        assert!(should_emit_log_level(LogLevel::Error, false));
     }
 }
