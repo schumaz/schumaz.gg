@@ -1,3 +1,4 @@
+use crate::TEST_CLASSIFICATION_MUTEX;
 use schumazgg_lib::build_provider::*;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};

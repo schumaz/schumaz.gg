@@ -4,6 +4,7 @@ use super::tear::*;
 use std::ops::{Deref, RangeInclusive};
 use std::sync::{Arc, OnceLock, RwLock};
 
+#[cfg(test)]
 pub static TEST_CLASSIFICATION_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 static DYNAMIC_ITEM_CLASSIFICATIONS: OnceLock<RwLock<Option<Arc<ItemClassificationCache>>>> =
