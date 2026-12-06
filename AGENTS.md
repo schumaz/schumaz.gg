@@ -21,7 +21,8 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
 - **Rust Resilience:** Never use `.unwrap()` or `.expect()` in network, LCU, or WebSocket flows. Return `Result` and use retries across client screen transitions.
 - **Strict File Line Limits (enforced by `npm run check:lines`):**
   - **Rust (`src-tauri/src/**/*.rs`, `src-tauri/crates/**/*.rs`):** max **350 lines** per file (extract `*_tests.rs` or cohesive submodules whenever exceeded).
-  - **Frontend (`src/**/*.ts`, `src/**/*.tsx`):** max **250 lines** per file (sole exception: `src/types/bindings.ts`).
+  - **Frontend (`src/**/*.ts`, `src/**/*.tsx`, `src/**/*.css`):** max **250 lines** per `.ts`/`.tsx` file (sole exception: `src/types/bindings.ts`) and max **450 lines** per `.css` file (grandfathered legacy files capped in `LEGACY_BASELINE`).
+  - **Scripts (`scripts/**/*.mjs`):** max **350 lines** per file (grandfathered legacy files capped in `LEGACY_BASELINE`).
 - **Rust 2018+ Module Layout (`src-tauri/` workspace):** Use `module.rs` + `module/` directory across all workspace crates (`src-tauri/src/` and `src-tauri/crates/*/src/`). Never create `mod.rs` files.
 - **Dev Build & SSD Protection (`src-tauri/`):**
   - Keep `src-tauri/.cargo/config.toml` configured with `linker = "rust-lld.exe"` under `[target.x86_64-pc-windows-msvc]` for fast Windows linking.

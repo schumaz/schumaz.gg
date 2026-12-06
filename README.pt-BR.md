@@ -67,19 +67,17 @@ telemetria.
 
 ## Funcionalidades
 
-- **Automação instantânea no Champ Select e Lobby do Swiftplay**: detecta *hover* e confirmação (*lock-in*) em Summoner's Rift, ARAM, ARAM Desordem, Arena, Clash (`700`) e pré-seleção no lobby do **Jogo Rápido / Swiftplay (`480`)**, com reconciliação final de segurança antes de a partida começar (incluindo trocas no banco do ARAM).
-- **Auto-injeção configurável**: ative ou desative de forma independente **Runas**, **Feitiços de Invocador** (com seleção dos top-2 pares e preferência de **Flash no D ou F**) e **Conjuntos de Itens** em 5 blocos na loja.
-- **Inteligência Completa de Build**: tooltips ricos do DataDragon em itens, runas, feitiços e habilidades, **Ordem de Habilidades** (`Q > E > W` + grade `1–18`) e **Confrontos na Rota** (*Difíceis* vs. *Favoráveis* com taxa de vitória real).
-- **Tier List Ranqueada & Explorador de Builds**: consulte a lista de tiers e builds completas filtradas por **Elo**, **Rota**, **Região** (15 servidores + Global) e **Patch**.
-- **ARAM & ARAM Desordem (Mayhem)**: explore builds completas clicáveis no **ARAM** clássico e alterne entre **Augments** e **Build & Feitiços** no **ARAM Desordem** com filtro por raridade (*Prata*, *Ouro*, *Prismático*, *Especial*).
-- **Perfil do Invocador 2.0**: visualize ícone, nível, papel de parede do perfil, elos, catálogo completo de **Maestrias**, gráfico de Vitórias/Derrotas (excluindo *Remakes*), **histórico paginado** com runas/augments/amuleto (`item6`) e colocação na Arena, **placar completo 5v5 e Arena sob demanda** e atalhos diretos para a build do campeão na Ranqueada.
+- **Automação instantânea no Champ Select e Lobby do Swiftplay**: detecta *hover* e confirmação (*lock-in*) em Summoner's Rift, ARAM, ARAM Desordem, Arena, Clash (`700`) e pré-seleção no lobby do **Jogo Rápido / Swiftplay (`480`)**, com reconciliação final de segurança antes de a partida começar (incluindo trocas no banco do ARAM) preservando edições manuais de runas na finalização.
+- **Auto-injeção configurável**: ative ou desative de forma independente **Runas**, **Feitiços de Invocador** (com seleção dos top-2 pares e preferência de **Flash no D ou F**) e **Conjuntos de Itens** em 5 blocos na loja (preservando conjuntos criados manualmente no LoL).
+- **Inteligência Completa de Build**: tooltips ricos do DataDragon em itens, runas, feitiços e habilidades, **Taxa de Vitória (`WR%`)** por opção e custo em ouro do trio **Core**, **Ordem de Habilidades** (`Q > E > W` + grade `1–18`) e **Confrontos na Rota** (*Difíceis* vs. *Favoráveis* com taxa de vitória real).
+- **Ranqueada, Arena & ARAM**: consulte a Tier List e builds **Ranqueadas** por **Elo**, **Rota**, **Região** (15 servidores + Global) e **Patch**; explore a aba **Arena (`3x6`)** com sinergias e busca instantânea de **Augments** por raridade; e navegue por builds clicáveis no **ARAM** clássico e **ARAM Desordem**.
+- **Perfil do Invocador 2.0**: visualize ícone, nível, papel de parede com badge da skin, **cópia do Riot ID com 1 clique**, elos, catálogo completo de **Maestrias**, gráfico de Vitórias/Derrotas (excluindo *Remakes*), **histórico paginado** com runas/augments/amuleto (`item6`) e colocação na Arena, **placar completo 5v5 e Arena sob demanda** (com ouro e sentinelas de controle) e atalhos contextuais para a build do campeão na Ranqueada, Arena ou ARAM.
 - **Proteção de Novo Patch (48h)**: trava a seleção automática no patch anterior já consolidado durante as primeiras
   48 horas após o lançamento de um novo patch para evitar builds com baixa amostragem (pode ser ignorada manualmente no
   seletor de patch ou desativada nas Configurações).
 - **Cache local rápido e baixo consumo**: cache binário comprimido com LZ4 + MessagePack, limpeza automática de arquivos
-  antigos, polling adaptativo em idle, bandeja do sistema com descarga opcional do WebView2 durante partidas e opção para
-  desativar efeitos de GPU.
-- **Qualidade de vida**: opção de Iniciar com o Windows, limpeza automática opcional das notificações de missões e
+  antigos, polling adaptativo em idle, bandeja do sistema com descarga opcional do WebView2 e **orquestrador gráfico em 3 níveis / modo Zero-GPU em partida** (com suspensão nativa do WebView2 quando minimizado em jogo).
+- **Qualidade de vida**: atalhos de teclado/mouse (`Ctrl+1..6`, `/` ou `Ctrl+K`, `Alt+←`), opção de Iniciar com o Windows, limpeza automática opcional das notificações de missões e
   objetivos não lidos no cliente do LoL, interface bilíngue (**Português BR** e **English**), logs locais sanitizados
   com cópia rápida de diagnóstico e atualizações silenciosas em segundo plano que aguardam sua partida terminar antes
   de baixar.
@@ -173,7 +171,7 @@ npm install
 # (Opcional) Instalar cargo-sweep para limpeza automática de artefatos antigos em src-tauri\target
 cargo install cargo-sweep --locked
 
-# Executar em modo de desenvolvimento (limpa automaticamente src-tauri\target se passar de 6 GiB)
+# Executar em modo de desenvolvimento (poda automaticamente sessões incremental/ órfãs antigas)
 npm run tauri dev
 
 # Limpar manualmente artefatos antigos sem recompilar dependências ativas

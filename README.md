@@ -64,19 +64,17 @@ telemetry.
 
 ## Features
 
-- **Instant Champion Select & Swiftplay Lobby automation**: detects champion hover and lock-in in the League client across Summoner's Rift, ARAM, ARAM Mayhem, Arena, Clash (`700`), and **Swiftplay (`480`)** lobby pre-selection slots, with final pre-match safety reconciliation (including late ARAM bench swaps).
-- **Configurable auto-injection**: independently toggle automatic application of **Runes**, **Summoner Spells** (with selectable top-2 spell pairs and **Flash on D or F** preference), and **5-block Shop Item Sets**.
-- **Rich Build Intelligence**: DataDragon tooltips on items, runes, spells, and abilities, **Skill Order** priority (`Q > E > W`) with a `1–18` leveling grid, and **Lane Matchups** (*Hard* vs. *Favorable* opponents with lane win rates).
-- **Ranked Tier List & Build Explorer**: browse champion tier lists and full builds filtered by **Tier/Elo**, **Role**, **Region** (15 servers + Global), and **Patch**.
-- **ARAM & ARAM Mayhem**: explore full clickable **ARAM** builds alongside **ARAM Mayhem** champion builds and **Augments** rankings filterable by rarity (*Silver*, *Gold*, *Prismatic*, *Special*).
-- **Summoner Profile 2.0**: view your summoner icon, level, client profile wallpaper, ranked emblems, full **Champion Mastery Catalog** modal, Win/Loss chart (excluding remakes), **paginated match history** with runes/augments/trinket (`item6`) and Arena placement, **on-demand 5v5 & Arena scoreboard drawers**, and one-click shortcuts to any champion's Ranked build.
+- **Instant Champion Select & Swiftplay Lobby automation**: detects champion hover and lock-in in the League client across Summoner's Rift, ARAM, ARAM Mayhem, Arena, Clash (`700`), and **Swiftplay (`480`)** lobby pre-selection slots, with final pre-match safety reconciliation (including late ARAM bench swaps) that preserves manual rune edits made during finalization.
+- **Configurable auto-injection**: independently toggle automatic application of **Runes**, **Summoner Spells** (with selectable top-2 spell pairs and **Flash on D or F** preference), and **5-block Shop Item Sets** (while preserving player-created manual item sets).
+- **Rich Build Intelligence**: DataDragon tooltips on items, runes, spells, and abilities, per-option **Win Rate (`WR%`)** and **Core trio gold total**, **Skill Order** priority (`Q > E > W`) with a `1–18` leveling grid, and **Lane Matchups** (*Hard* vs. *Favorable* opponents with lane win rates).
+- **Ranked, Arena & ARAM Explorers**: browse **Ranked** tier lists and builds filtered by **Tier/Elo**, **Role**, **Region** (15 servers + Global), and **Patch**; explore **Arena (`3x6`)** tier lists, synergies, and searchable rarity-filterable **Augments**; and inspect clickable **ARAM** builds alongside **ARAM Mayhem** builds & **Augments**.
+- **Summoner Profile 2.0**: view your summoner icon, level, client profile wallpaper with skin badge, one-click **Riot ID copy**, ranked emblems, full **Champion Mastery Catalog** modal, Win/Loss chart (excluding remakes), **paginated match history** with runes/augments/trinket (`item6`) and Arena placement, **on-demand 5v5 & Arena scoreboard drawers** (with gold & control wards), and contextual one-click shortcuts to any champion's Ranked, Arena, or ARAM build.
 - **48h New Patch Protection**: locks automatic selection to the previous consolidated patch for the first 48 hours
   after a new patch drops to avoid noisy low-sample builds (can be overridden manually in the filter bar or disabled in
   Settings).
 - **Fast local cache & low footprint**: binary cache compressed with LZ4 + MessagePack, automatic cache cleanup,
-  adaptive idle polling, System Tray with optional full WebView2 unloading during matches, and an option to disable GPU
-  effects.
-- **Quality of life**: optional Start with Windows, automatic cleanup of unread mission/objective badges in the League
+  adaptive idle polling, System Tray with optional full WebView2 unloading, and a **3-tier graphics / Zero-GPU in-game** mode (including WebView2 suspension when minimized in-match).
+- **Quality of life**: desktop keyboard/mouse shortcuts (`Ctrl+1..6`, `/` or `Ctrl+K`, `Alt+←`), optional Start with Windows, automatic cleanup of unread mission/objective badges in the League
   client, bilingual UI (**English** and **Português BR**), local sanitized diagnostic logs with one-click summary copy,
   and silent background auto-updates that wait until your match ends before downloading.
 
@@ -166,7 +164,7 @@ npm install
 # (Optional) Install cargo-sweep for automatic cleanup of old src-tauri\target artifacts
 cargo install cargo-sweep --locked
 
-# Run in development mode (auto-sweeps src-tauri\target if it exceeds 6 GiB)
+# Run in development mode (prunes old orphan incremental/ sessions automatically)
 npm run tauri dev
 
 # Manually trim old Rust artifacts without recompiling active dependencies

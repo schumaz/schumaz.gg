@@ -1,6 +1,6 @@
 [package]
 name = "schumaz-domain"
-version = "0.5.1"
+version = "0.6.0"
 description = "Pure domain services, caches, parsers, injection logic, and update policies for schumaz.gg."
 authors = ["schumaZ"]
 license = "GPL-3.0-only"

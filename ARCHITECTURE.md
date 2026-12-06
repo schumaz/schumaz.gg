@@ -20,10 +20,10 @@ Frontend React (src/features/<dominio>/ → src/components/ui/)
 
 ### Cadeia de Resolução e Resiliência de Builds (`build_provider`)
 ```text
-Cache RAM (BUILD_CACHE) + reidratação DataDragon
+Cache RAM (`TieredCache` em `BuildProviderCaches` + `Singleflight`) + reidratação DataDragon
    │ miss / expirado
    ▼
-Cache em disco (.lz4 + MessagePack, validado por schema_version, TTL e patch) + reidratação DataDragon
+Cache em disco (`.lz4` com header fixo `SLZ4` + MessagePack, validado por `schema_version`, TTL e patch) + reidratação DataDragon
    │ miss / stale
    ▼
 Rede: API REST OP.GG + OP.GG MCP (tools/call) [proteção de novo patch 48h + cooldown anti-flood 45s]
@@ -39,14 +39,15 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 ```
 
 - **Reidratação 100% DataDragon / CommunityDragon:** nomes localizados, ícones e catálogos (campeões, runas, feitiços, itens e augments) são reidratados localmente via `DataDragonCache` (DataDragon + CommunityDragon) antes de entregar o `ChampionBuild` ao `lcu_injector` ou à UI. As allowlists de imagens (`storage/assets.rs` e `src/utils/assets.ts`) aceitam exclusivamente `ddragon.leagueoflegends.com` e `raw.communitydragon.org`.
-- **TTLs, anti-flood e ARAM Mayhem:** listas de versões expiram em `3h` no disco (`VERSIONS_DISK_TTL_SECS`), builds/tier lists em `48h` (`OPGG_CACHE_TTL_SECS`) e ARAM Mayhem em `60 min` (RAM) / `72h` (disco, invalidado por patch), com *negative-cache/cooldown* de `45s` (`analytics/cooldown.rs`) após `429`/`5xx`/erros de rede. No ARAM Mayhem, a lista de campeões usa REST JSON (`OPGG_ARAM_REST_URL`) e os augments usam `OP.GG MCP` (`lol_list_aram_augments`) como fonte primária, mantendo `aram/html_extract.rs` isolado para complemento *best-effort* de tiers `tier < 3` e fallback final controlado por `ARAM_MAYHEM_HTML_FALLBACK_ENABLED`.
+- **TTLs, anti-flood, trim ocioso e ARAM Mayhem:** listas de versões expiram em `3h` no disco (`VERSIONS_DISK_TTL_SECS`), builds/tier lists em `48h` (`OPGG_CACHE_TTL_SECS`) e ARAM Mayhem em `60 min` (RAM) / `72h` (disco, invalidado por patch), com *negative-cache/cooldown* de `45s` (`analytics/cooldown.rs`) após `429`/`5xx`/erros de rede e `trim_idle_memory_caches()` liberando caches L1 pesados em `InProgress` ou ao fechar para a bandeja. No ARAM Mayhem, a lista de campeões usa REST JSON (`OPGG_ARAM_REST_URL`) e os augments usam `OP.GG MCP` (`lol_list_aram_augments`) como fonte primária, mantendo `aram/html_extract.rs` isolado para complemento *best-effort* de tiers `tier < 3` e fallback final controlado por `ARAM_MAYHEM_HTML_FALLBACK_ENABLED`.
 - **Escala canônica de tiers (`0..=4`):** todos os parsers (Ranqueada, ARAM Clássico/Mayhem, Arena e builds no Champ Select) normalizam os tiers 1-based (`1..=5`) do OP.GG para a escala canônica 0-based `0 = OP`, `1 = Tier 1`, `2 = Tier 2`, `3 = Tier 3` e `4 = Tier 4`, compartilhada na UI via `src/components/ui/championTier.ts`.
 - **Conformidade (*Riot Game Integrity*):** o app opera 100% localmente via LCU, sem leitura de memória nem automação em partida. Caso o projeto venha a ser registrado futuramente no *Riot Developer Portal*, revisar a conformidade com políticas específicas por modo (ex.: restrições de visibilidade de *win rates* no modo Arena).
 
 ## 2. Regras de Modularização e Limites
-- **Teto de linhas por arquivo:**
+- **Teto de linhas por arquivo (`npm run check:lines`):**
   - **Rust (`src-tauri/src/` e `src-tauri/crates/`):** máximo de **350 linhas** por arquivo (extraindo `*_tests.rs` ou submódulos coesos).
-  - **Frontend (`src/`):** máximo de **250 linhas** por arquivo `.ts`/`.tsx` (exceto `src/types/bindings.ts`, gerado automaticamente).
+  - **Frontend (`src/`):** máximo de **250 linhas** por arquivo `.ts`/`.tsx` (exceto `src/types/bindings.ts`, gerado automaticamente) e **450 linhas** por arquivo `.css` (legados listados em `LEGACY_BASELINE`).
+  - **Scripts (`scripts/`):** máximo de **350 linhas** por arquivo `.mjs` (legados listados em `LEGACY_BASELINE`).
 - **Padrão de módulos Rust 2018+:** usar `modulo.rs` + diretório `modulo/` em vez de `mod.rs` genéricos.
 - **Isolamento IPC no Frontend:** toda chamada a `invoke`, `listen`, `convertFileSrc` e consumo de `src/types/bindings.ts`, `@tauri-apps/api` ou `@tauri-apps/plugin-*` fica encapsulada em `src/services/ipc/`. Componentes `.tsx` nunca importam pacotes `@tauri-apps/*` diretamente.
 - **Separação UI vs. Domínio:** `src/features/<dominio>/` concentra componentes, hooks, tipos e estilos do domínio; `src/components/ui/` contém apenas componentes visuais puros.
@@ -64,7 +65,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
   - **`profile/`:** Perfil 2.0 (`ProfileHeroCard`, `ProfileLeftColumn`, `ProfileMatchesCard`, `ProfileMasteriesModal`, `ProfileWallpaperBackdrop`, `ProfileRefreshButton`, `MatchRowSummary`, `MatchItemsGrid`, `MatchScoreboardDrawer`, `ScoreboardArenaGrid`, `ScoreboardTeamTable`, `ScoreboardLoadoutCell`, `ScoreboardSharedCells`) + hooks (`usePlayerProfile`, `useMatchHistoryPagination`, `useMatchScoreboard`) e CSS fatiados.
   - **`ranked/`:** Tier list Solo/Duo e explorador de builds (`RankedTab`, `RankedToolbarCard`, `RankedTierListCard`, `RankedChampionDetail`, `useRanked`, `rankedHelpers`, `rankedStorage`).
   - **`arena/`:** Arena (`ArenaTab`, `ArenaToolbarCard`, `ArenaTierListCard`, `ArenaChampionDetail`, `useArena`, `arenaHelpers`, `arenaStorage`).
-  - **`aram/`:** seletor de modo (`AramModeChooser`), ARAM Clássico (`AramClassicView`, `AramClassicChampionDetail`, `useAramBuilds`) e ARAM Mayhem (`AramMayhemView`, `AramMayhemAugmentsPanel`, `AramMayhemBuildPanel`, `useAram`).
+  - **`aram/`:** seletor de modo (`AramModeChooser`), ARAM Clássico (`AramClassicView`, `AramClassicChampionDetail`, `useAramBuilds`) e ARAM Mayhem (`AramMayhemView`, `AramMayhemAugmentsPanel`, `AramMayhemBuildPanel`, `useAram`, `useAramTierLists`).
   - **`settings/`:** seções (`SettingsGeneralSection`, `SettingsAutomationSection`, `SettingsAppearanceSection`, `SettingsSystemSection` + subseções de Cache, Diagnóstico, Gráficos e Updates), modais (`ClearCacheModal`, `FlashOnboardingModal`, `LanguageOnboardingModal`, `PatchProtectionModal`) e hooks (`usePreferences`, `useProfileAppearance`, `useAutostart`, `useLocalCache`, `useDiagnostics`).
 
 ### Árvore de Diretórios
@@ -75,7 +76,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── assets/                          # Ícones locais e bandeiras SVG (`flags/`, `spells/`, `app-icon.png`)
 │   ├── components/
 │   │   ├── index.ts
-│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, ErrorBoundary, ErrorFallbackCard, FilterDropdown*, FiltersHeader, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, helpers de UI)
+│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FilterDropdown*, FiltersHeader, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
 │   ├── features/                        # Domínios isolados (componentes, hooks, helpers, CSS e `__tests__/`)
 │   │   ├── aram/
 │   │   ├── arena/
@@ -83,15 +84,17 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   │   ├── profile/
 │   │   ├── ranked/
 │   │   └── settings/
-│   ├── hooks/                           # Hooks transversais do shell (`useAppBootstrap`, `useAppUpdater`, `useCacheClearInvalidation`, `useSubviewTransition`, `useTabTransition`, `useWindowMinimized`)
+│   ├── hooks/                           # Hooks transversais do shell (`useAppBootstrap`, `useAppUpdater`, `useCacheClearInvalidation`, `useDesktopShortcuts`, `useModalFocusTrap`, `useSubviewTransition`, `useTabTransition`, `useWindowMinimized` e helpers)
 │   ├── i18n/                            # Contexto de tradução e dicionários fatiados (`locales/{pt,en}/{core,build,settings,tabs}.ts`, `types/`)
 │   ├── services/ipc/                    # Adaptadores IPC tipados por domínio (`aram`, `arena`, `assets`, `build`, `diagnostics`, `injector`, `lcu`, `profile`, `ranked`, `settings`, `updater`, `window`)
 │   ├── styles/                          # Tokens e folhas compartilhadas (`tokens-shell`, `cards-controls`, `navigation-dock`, `loading-skeleton`, `page-transitions`, `TierListShared`)
 │   ├── types/
 │   │   ├── bindings.ts                  # Gerado pelo `export_bindings` (consumo restrito a `src/services/ipc/`)
 │   │   └── index.ts                     # Tipos locais de UI e reexports de tipos puros
-│   ├── utils/                           # Helpers puros transversais (`assets.ts`, `spells.ts`)
+│   ├── utils/                           # Helpers puros transversais (`assets.ts`, `augmentRarity.ts`, `championRouting.ts`, `championSearch.ts`, `spells.ts`)
 │   ├── __tests__/                       # Testes transversais de UI, hooks, IPC e arquitetura CSS
+│   ├── appNavigation.ts                 # Orquestração de navegação entre abas e roteamento contextual
+│   ├── appTabsModels.ts                 # Modelos agrupados de props para o `AppTabsViewport`
 │   ├── AppTabsViewport.tsx              # Viewport de abas conectando os domínios do shell
 │   ├── App.tsx                          # Orquestrador raiz e overlays de inicialização/onboarding
 │   └── main.tsx                         # Entrypoint React
@@ -145,10 +148,11 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 | **LCU WebSocket / Draft** | `src-tauri/src/ws_listener/` (`actor.rs`, `subscription.rs`, `polling.rs`, `reconcile.rs`) + `crates/schumaz-domain/src/draft_session/` | `docs/lcu-api.md` |
 | **LCU Injeção (Runas/Spells/Itens)** | `src-tauri/src/lcu_injector/` (`live_injection.rs`, `live_lobby.rs`) + `crates/schumaz-domain/src/lcu_injector/` (`payloads.rs`, `injection.rs`, `spell_rules.rs`) | `docs/lcu-api.md` |
 | **OP.GG Analytics (REST & MCP)** | `crates/schumaz-domain/src/build_provider/analytics/` (`client.rs`, `cooldown.rs`, `versions.rs`, `positions.rs`, `matchups.rs`, `rest_extractors.rs`, `rest_parser.rs`, `mcp_{dsl,parser,extractors,stats}.rs`, `ranked.rs`, `arena/`, `aram.rs`, `aram/{augments,mcp_augments,parsers,cache,html_extract}.rs`) | `docs/opgg-api.md` |
-| **DataDragon Cache & Assets** | `crates/schumaz-domain/src/build_provider/ddragon.rs` (`ddragon/`), `crates/schumaz-domain/src/storage/assets.rs`, `src/utils/assets.ts` | — |
+| **DataDragon Cache & Assets** | `crates/schumaz-domain/src/build_provider/ddragon.rs` (`ddragon/{augment_calc,augment_interpolate,tooltip_parser,...}.rs`), `crates/schumaz-domain/src/storage/assets.rs` (`assets/`), `src/utils/assets.ts` | — |
 | **Lógica de Itens (5 blocos / builds)** | `crates/schumaz-domain/src/build_provider/items/` (`blocks.rs`, `options.rs`, `classification.rs`, `affinity.rs`) | — |
-| **System Tray, Autostart & WebView Sob Demanda** | `src-tauri/src/app_bootstrap/` (`tray.rs`, `window_factory.rs`, `prewarm.rs`, `window_events.rs`), `src-tauri/src/lib.rs`, `src-tauri/src/commands/system.rs` | `docs/tauri-v2-capabilities.md` |
+| **System Tray, Autostart, GPU & WebView2** | `src-tauri/src/app_bootstrap/` (`tray.rs`, `window_factory.rs`, `prewarm.rs`, `window_events.rs`, `webview_power.rs`, `win32_sizemove/`), `crates/schumaz-domain/src/storage/graphics.rs`, `src/hooks/useWindowMinimized.ts`, `src-tauri/src/lib.rs`, `src-tauri/src/commands/system.rs` | `docs/tauri-v2-capabilities.md` |
 | **Logs Rotativos & Diagnóstico Local** | `crates/schumaz-domain/src/logging.rs` (`logging/{writer,sanitizer,metrics,diagnostics}.rs`), `commands/diagnostics.rs`, `crates/schumaz-models/src/diagnostics.rs`, `src/services/ipc/diagnostics.ipc.ts`, `src/features/settings/{useDiagnostics.ts,SettingsDiagnosticsSubsection.tsx}` | `docs/tauri-v2-capabilities.md` |
+| **Cache em Camadas, Singleflight & GC** | `crates/schumaz-domain/src/storage/{tiered_cache.rs,singleflight.rs,lz4_cache.rs,gc.rs}`, `build_provider/cache.rs`, `profile_provider/cache.rs` | — |
 | **Persistência & Preferências** | `src/features/settings/` + `crates/schumaz-domain/src/storage/settings/` + `crates/schumaz-domain/src/lcu_injector/` | — |
 | **Auto-Update & Portable (NSIS)** | `src-tauri/src/updater.rs`, `crates/schumaz-domain/src/updater/`, `crates/schumaz-models/src/updater.rs`, `src/services/ipc/updater.ipc.ts`, `src/hooks/useAppUpdater.ts`, `src/components/ui/StatusDock.tsx` | `docs/tauri-v2-capabilities.md` |
 | **Contrato IPC (Backend -> Frontend)** | `crates/schumaz-models/src/` + `src-tauri/src/{commands,models}/` → `src/types/bindings.ts` → `src/services/ipc/` | — |
