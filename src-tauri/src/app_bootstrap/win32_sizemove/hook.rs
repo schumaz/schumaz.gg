@@ -12,7 +12,27 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::{DeferredSizeMoveFlush, RESIZE_THROTTLE_MS, SizeMoveThrottle, WindowPosAction};
 
 const SIZEMOVE_SUBCLASS_ID: usize = 0x5343_485A;
-const RESIZE_FLUSH_TIMER_ID: usize = 0x5343_485B;
+pub(super) const RESIZE_FLUSH_TIMER_ID: usize = 0x5343_485B;
+
+/// Returns `true` only for the Win32 size/move lifecycle messages intercepted by this subclass.
+/// High-frequency pointer/input messages (`WM_MOUSEMOVE`, `WM_NCHITTEST`, `WM_SETCURSOR`,
+/// `WM_POINTERUPDATE`, etc.) bypass the subclass immediately via `DefSubclassProc` without
+/// dereferencing subclass state, arming timers, or reading clocks.
+#[inline(always)]
+pub(super) const fn should_inspect_message(msg: u32, wparam: usize) -> bool {
+    matches!(
+        msg,
+        WM_NCDESTROY
+            | WM_ENTERSIZEMOVE
+            | WM_EXITSIZEMOVE
+            | WM_CANCELMODE
+            | WM_MOVING
+            | WM_SIZING
+            | WM_WINDOWPOSCHANGED
+            | WM_MOVE
+    ) || (msg == WM_SIZE && wparam == SIZE_RESTORED as usize)
+        || (msg == WM_TIMER && wparam == RESIZE_FLUSH_TIMER_ID)
+}
 
 struct Win32SubclassState {
     throttle: SizeMoveThrottle,
@@ -155,7 +175,7 @@ unsafe extern "system" fn sizemove_subclass_proc(
     _uid: usize,
     ref_data: usize,
 ) -> LRESULT {
-    if ref_data == 0 {
+    if ref_data == 0 || !should_inspect_message(msg, wparam.0) {
         return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
     }
     let state_ptr = ref_data as *mut Win32SubclassState;

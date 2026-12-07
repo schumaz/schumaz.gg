@@ -101,3 +101,72 @@ fn test_resize_throttles_to_cadence_and_timer_flushes_pending_resize_and_move() 
         })
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn test_subclass_bypasses_pointer_and_non_sizemove_messages_without_overhead() {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED, WM_CANCELMODE, WM_ENTERSIZEMOVE,
+        WM_EXITSIZEMOVE, WM_INPUT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEHWHEEL,
+        WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_MOVING, WM_NCDESTROY, WM_NCHITTEST, WM_NCMOUSEMOVE,
+        WM_PARENTNOTIFY, WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDOWN,
+        WM_SETCURSOR, WM_SIZE, WM_SIZING, WM_TIMER, WM_WINDOWPOSCHANGED,
+    };
+
+    for pointer_or_input_msg in [
+        WM_MOUSEMOVE,
+        WM_NCMOUSEMOVE,
+        WM_NCHITTEST,
+        WM_SETCURSOR,
+        WM_LBUTTONDOWN,
+        WM_LBUTTONUP,
+        WM_RBUTTONDOWN,
+        WM_MOUSEWHEEL,
+        WM_MOUSEHWHEEL,
+        WM_MOUSEACTIVATE,
+        WM_POINTERUPDATE,
+        WM_POINTERDOWN,
+        WM_POINTERUP,
+        WM_INPUT,
+        WM_PARENTNOTIFY,
+    ] {
+        assert!(
+            !hook::should_inspect_message(pointer_or_input_msg, 0),
+            "pointer/input message 0x{pointer_or_input_msg:04X} must bypass sizemove subclass"
+        );
+    }
+
+    assert!(!hook::should_inspect_message(
+        WM_SIZE,
+        SIZE_MINIMIZED as usize
+    ));
+    assert!(!hook::should_inspect_message(
+        WM_SIZE,
+        SIZE_MAXIMIZED as usize
+    ));
+    assert!(!hook::should_inspect_message(
+        WM_TIMER,
+        hook::RESIZE_FLUSH_TIMER_ID + 1
+    ));
+
+    for sizemove_msg in [
+        WM_NCDESTROY,
+        WM_ENTERSIZEMOVE,
+        WM_EXITSIZEMOVE,
+        WM_CANCELMODE,
+        WM_MOVING,
+        WM_SIZING,
+        WM_WINDOWPOSCHANGED,
+        WM_MOVE,
+    ] {
+        assert!(hook::should_inspect_message(sizemove_msg, 0));
+    }
+    assert!(hook::should_inspect_message(
+        WM_SIZE,
+        SIZE_RESTORED as usize
+    ));
+    assert!(hook::should_inspect_message(
+        WM_TIMER,
+        hook::RESIZE_FLUSH_TIMER_ID
+    ));
+}

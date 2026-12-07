@@ -44,11 +44,16 @@ pub fn update_hardware_acceleration_setting(
     Ok(state.status())
 }
 
+/// Builds Chromium/WebView2 launch arguments for the active hardware-acceleration mode.
+/// Intentionally omits `--force-gpu-mem-available-mb` and `--gpu-program-cache-size-kb` caps:
+/// aggressive limits cause tile eviction/re-rasterization and shader recompilation stalls
+/// under hover/click on 1080p–4K displays, while `webview_power.rs` handles low-memory/suspend
+/// policies when minimized or in-game.
 pub fn browser_args_for_hardware_acceleration(enabled: bool) -> String {
     let disabled_features = format!("{WRY_DEFAULT_DISABLED_FEATURES},{EXTRA_DISABLED_FEATURES}");
     if enabled {
         format!(
-            "--enable-gpu-rasterization --enable-features={ENABLED_FEATURES} --force-gpu-mem-available-mb=64 --gpu-program-cache-size-kb=2048 --disable-features={disabled_features} {SHARED_RUNTIME_ARGS}"
+            "--enable-gpu-rasterization --enable-features={ENABLED_FEATURES} --disable-features={disabled_features} {SHARED_RUNTIME_ARGS}"
         )
     } else {
         format!(
@@ -62,12 +67,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_browser_args_preserve_wry_disabled_features_and_cap_gpu_ram() {
+    fn test_browser_args_preserve_wry_disabled_features_without_aggressive_gpu_caps() {
         let enabled_args = browser_args_for_hardware_acceleration(true);
         assert!(enabled_args.contains("--enable-gpu-rasterization"));
         assert!(enabled_args.contains("--enable-features=CalculateNativeWinOcclusion"));
-        assert!(enabled_args.contains("--force-gpu-mem-available-mb=64"));
-        assert!(enabled_args.contains("--gpu-program-cache-size-kb=2048"));
+        assert!(!enabled_args.contains("--force-gpu-mem-available-mb"));
+        assert!(!enabled_args.contains("--gpu-program-cache-size-kb"));
         assert!(enabled_args.contains(WRY_DEFAULT_DISABLED_FEATURES));
         assert!(enabled_args.contains("--renderer-process-limit=1"));
         assert!(enabled_args.contains("--js-flags=--max-old-space-size=128"));
@@ -79,6 +84,8 @@ mod tests {
         assert!(disabled_args.contains("--disable-gpu"));
         assert!(disabled_args.contains("--disable-gpu-compositing"));
         assert!(disabled_args.contains("--enable-features=CalculateNativeWinOcclusion"));
+        assert!(!disabled_args.contains("--force-gpu-mem-available-mb"));
+        assert!(!disabled_args.contains("--gpu-program-cache-size-kb"));
         assert!(disabled_args.contains(WRY_DEFAULT_DISABLED_FEATURES));
         assert!(!disabled_args.contains("--enable-zero-copy"));
         assert_eq!(disabled_args.matches("--disable-features=").count(), 1);
