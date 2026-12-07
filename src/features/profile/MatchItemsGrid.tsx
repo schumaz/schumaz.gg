@@ -55,7 +55,7 @@ export function MatchItemsGrid({
     return (
       <Tooltip
         key={slotIdx}
-        content={<ItemTooltipContent itemId={itemId} metadata={itemMeta} />}
+        content={() => <ItemTooltipContent itemId={itemId} metadata={itemMeta} />}
         triggerClassName="ui-tooltip-trigger-fill"
         focusable={focusableTooltips}
       >
@@ -74,7 +74,7 @@ export function MatchItemsGrid({
 
   const trinketSlot = hasTrinket ? (
     <Tooltip
-      content={<ItemTooltipContent itemId={trinketId} metadata={trinketMeta} />}
+      content={() => <ItemTooltipContent itemId={trinketId} metadata={trinketMeta} />}
       triggerClassName="ui-tooltip-trigger-fill"
       focusable={focusableTooltips}
     >

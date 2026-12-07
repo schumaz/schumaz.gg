@@ -136,7 +136,7 @@ describe("ProfileTab Component", () => {
     expect(screen.getByTestId("loss-count")).toHaveTextContent("2");
   });
 
-  it("supports expanding match details, rich final-item tooltips, and refresh cooldown without wallpaper button", () => {
+  it("supports expanding match details, rich final-item tooltips, and refresh cooldown without wallpaper button", async () => {
     const onRefresh = vi.fn();
     const profileWithItemMeta: PlayerProfile = {
       ...mockProfile,
@@ -168,7 +168,7 @@ describe("ProfileTab Component", () => {
     const firstMatchCard = screen.getByTestId("match-item-1000");
     const firstItemImg = firstMatchCard.querySelector("img[alt='Companheiro de Luden']")!;
     fireEvent.mouseEnter(firstItemImg.closest(".ui-tooltip-trigger")!);
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Companheiro de Luden");
     expect(tooltip).toHaveTextContent(/2[.,]750 ouro/);
     expect(tooltip).toHaveTextContent("100 de Poder de Habilidade");

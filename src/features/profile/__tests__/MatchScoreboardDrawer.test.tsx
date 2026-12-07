@@ -59,7 +59,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
     // Rich tooltip inside scoreboard (trinket item6)
     const wardImg = screen.getByTestId("scoreboard-player-1").querySelector("img[alt='Sentinela Invisível']")!;
     fireEvent.mouseEnter(wardImg.closest(".ui-tooltip-trigger")!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Sentinela Invisível");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Sentinela Invisível");
     fireEvent.mouseLeave(wardImg.closest(".ui-tooltip-trigger")!);
 
     // Collapse & re-expand -> served from RAM cache with 0 new IPC calls
@@ -181,7 +181,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
 
     const augImg = screen.getByTestId("scoreboard-arena-team-1").querySelector("img[alt='Eureka']")!;
     fireEvent.mouseEnter(augImg.closest(".ui-tooltip-trigger")!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Aceleração extra.");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Aceleração extra.");
   });
 
   it("keeps saved summary visible with offline notice and supports error retry without leaking client paths", async () => {

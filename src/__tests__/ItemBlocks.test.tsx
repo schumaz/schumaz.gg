@@ -170,7 +170,7 @@ describe("ItemBlocks", () => {
     expect(screen.queryByText(/escolha/i)).not.toBeInTheDocument();
   });
 
-  it("shows rich item tooltip with gold, stats and summary instead of block title", () => {
+  it("shows rich item tooltip with gold, stats and summary instead of block title", async () => {
     const buildWithMeta: ChampionBuild = {
       ...mockBuild,
       item_metadata: {
@@ -196,7 +196,7 @@ describe("ItemBlocks", () => {
     expect(itemBox).not.toHaveAttribute("title");
 
     fireEvent.mouseEnter(itemBox.parentElement!);
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Capuz da Morte de Rabadon");
     expect(tooltip).toHaveTextContent(/3[.,]500 ouro/);
     expect(tooltip).toHaveTextContent("130 de Poder de Habilidade");

@@ -75,7 +75,7 @@ describe("ArenaAugmentsCard", () => {
     expect(screen.queryByTestId("arena-augment-102")).not.toBeInTheDocument();
   });
 
-  it("renders a full rich Tooltip on hover/focus with full description, rarity, and stats without native title attributes", () => {
+  it("renders a full rich Tooltip on hover/focus with full description, rarity, and stats without native title attributes", async () => {
     render(<ArenaAugmentsCard augments={[sampleAugments[0]]} />);
 
     const row = screen.getByTestId("arena-augment-101");
@@ -85,7 +85,7 @@ describe("ArenaAugmentsCard", () => {
     const trigger = screen.getByLabelText("Duelo Místico");
     fireEvent.mouseEnter(trigger);
 
-    const tooltip = screen.getByTestId("arena-augment-tooltip-101");
+    const tooltip = await screen.findByTestId("arena-augment-tooltip-101");
     expect(tooltip).toHaveTextContent("Duelo Místico");
     expect(tooltip).toHaveTextContent("Prismático");
     expect(tooltip).toHaveTextContent("61.0% Top 3 · 20.0% 1º · 4.200 partidas");

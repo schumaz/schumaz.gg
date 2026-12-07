@@ -81,14 +81,14 @@ export function SpellsBar({
       <Tooltip
         triggerClassName="invert-spells-tooltip-trigger"
         ariaLabel={t("spells.invertReadOnlyHint")}
-        content={
+        content={() => (
           <>
             <div className="rich-tooltip-header">
               <span className="rich-tooltip-title">{t("spells.invertBtn")}</span>
             </div>
             <p className="rich-tooltip-desc">{t("spells.invertReadOnlyHint")}</p>
           </>
-        }
+        )}
       >
         <span
           className="invert-spells-btn is-readonly"
@@ -175,7 +175,7 @@ export function SpellsBar({
                 </>
               );
 
-              const tooltipContent = (
+              const renderTooltipContent = () => (
                 <SpellPairTooltipContent
                   spells={displayPair}
                   subtitle={subtitle}
@@ -191,7 +191,7 @@ export function SpellsBar({
                     key={`spell-pair-${idx}-${option.spell1_id}-${option.spell2_id}`}
                     triggerClassName="ui-tooltip-trigger-block"
                     focusable={false}
-                    content={tooltipContent}
+                    content={renderTooltipContent}
                   >
                     <button
                       type="button"
@@ -213,7 +213,7 @@ export function SpellsBar({
                   triggerClassName="ui-tooltip-trigger-block"
                   focusable={true}
                   ariaLabel={pairLabel}
-                  content={tooltipContent}
+                  content={renderTooltipContent}
                 >
                   <div
                     className={`spell-pair-card is-readonly ${isSelected ? "active" : ""}`}

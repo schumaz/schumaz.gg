@@ -142,13 +142,13 @@ export function ArenaAugmentsCard({
             return (
               <Tooltip
                 key={aug.id}
-                content={
+                content={() => (
                   <AugmentTooltipContent
                     augmentId={aug.id}
                     metadata={aug}
                     subtitle={tooltipSubtitle || undefined}
                   />
-                }
+                )}
                 triggerClassName="ui-tooltip-trigger-block"
                 ariaLabel={aug.name}
                 tooltipTestId={`arena-augment-tooltip-${aug.id}`}

@@ -100,7 +100,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
 
     const zhonyaImg = screen.getByTestId("match-item-600").querySelector("img[alt='Ampulheta de Zhonya']")!;
     fireEvent.mouseEnter(zhonyaImg.closest(".ui-tooltip-trigger")!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Ampulheta de Zhonya");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Ampulheta de Zhonya");
   });
 
   it("preserves active mode filter on load more and hides button when has_more is false", async () => {

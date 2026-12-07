@@ -57,7 +57,11 @@ export function FilterDropdownMenu({
               isHighlighted ? "highlighted" : ""
             }`.trim()}
             onMouseDown={(e) => e.preventDefault()}
-            onMouseEnter={() => onHighlight(idx)}
+            onMouseEnter={() => {
+              if (!isHighlighted) {
+                onHighlight(idx);
+              }
+            }}
             onClick={() => onSelect(idx)}
           >
             {opt.icon && (

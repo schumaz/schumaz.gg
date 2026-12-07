@@ -10,7 +10,7 @@ import { useCacheClearInvalidation } from "./hooks/useCacheClearInvalidation";
 import { useWindowGraphicsMode } from "./hooks/useWindowMinimized";
 import { resolveCachedAssetUrl } from "./utils/assets";
 import { computeOrderedSpells } from "./utils/spells";
-import { ARAM_DOCK_ICON_URL, ErrorBoundary, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock } from "./components/ui";
+import { ARAM_DOCK_ICON_URL, ErrorBoundary, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock, TooltipProvider } from "./components/ui";
 import { FlashOnboardingModal, LanguageOnboardingModal, profileBlurPercentToPx, usePreferences } from "./features/settings";
 import { ProfileWallpaperBackdrop, usePlayerProfile } from "./features/profile";
 import { isSpellsLockedPhase, useLcuEvents } from "./features/champ-select";
@@ -152,7 +152,8 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
   return (
     <I18nProvider locale={locale} onLocaleChange={prefs.changeLanguage}>
-      <main
+      <TooltipProvider>
+        <main
         className={`container ${activeTab === "profile" ? "profile-active" : ""} ${
           profileBlurOff ? "profile-blur-off" : ""
         } ${hasProfileWallpaper ? "has-profile-wallpaper" : ""} ${graphics.shellClassName} ${
@@ -224,6 +225,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
           ) : null}
         </ShellErrorBoundary>
       </main>
+      </TooltipProvider>
     </I18nProvider>
   );
 }

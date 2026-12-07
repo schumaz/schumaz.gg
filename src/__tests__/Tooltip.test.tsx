@@ -1,6 +1,11 @@
-import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { Tooltip } from "../components/ui/Tooltip";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { act, render, screen, fireEvent } from "@testing-library/react";
+import {
+  DEFAULT_TOOLTIP_HANDOFF_WINDOW_MS,
+  DEFAULT_TOOLTIP_OPEN_DELAY_MS,
+  Tooltip,
+  TooltipProvider,
+} from "../components/ui/Tooltip";
 import { computeTooltipPosition } from "../components/ui/tooltipPosition";
 
 describe("computeTooltipPosition", () => {
@@ -48,7 +53,13 @@ describe("computeTooltipPosition", () => {
 });
 
 describe("Tooltip component", () => {
-  it("opens on mouse hover and keyboard focus, links via aria-describedby, and closes on blur or Escape", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("delays hover open via hover-intent, opens immediately on focus, links aria-describedby, and closes on blur or Escape", () => {
+    vi.useFakeTimers();
+
     render(
       <Tooltip content={<span>Rich details</span>} ariaLabel="Item slot">
         <span>Target</span>
@@ -60,6 +71,16 @@ describe("Tooltip component", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
     fireEvent.mouseEnter(trigger);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_TOOLTIP_OPEN_DELAY_MS - 10);
+    });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip).toHaveTextContent("Rich details");
     expect(trigger).toHaveAttribute("aria-describedby", tooltip.id);
@@ -77,6 +98,96 @@ describe("Tooltip component", () => {
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
     fireEvent.blur(trigger);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("cancels pending hover-intent on quick mouse sweep without invoking lazy content factory", () => {
+    vi.useFakeTimers();
+    const contentFactory = vi.fn(() => <span>Lazy body</span>);
+
+    render(
+      <TooltipProvider>
+        <Tooltip content={contentFactory} ariaLabel="Sweep icon">
+          <span>Icon</span>
+        </Tooltip>
+      </TooltipProvider>
+    );
+
+    const trigger = screen.getByLabelText("Sweep icon");
+    expect(contentFactory).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(trigger);
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    fireEvent.mouseLeave(trigger);
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_TOOLTIP_OPEN_DELAY_MS * 2);
+    });
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(contentFactory).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(trigger);
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_TOOLTIP_OPEN_DELAY_MS);
+    });
+    expect(contentFactory).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Lazy body");
+  });
+
+  it("reuses a single portal inside TooltipProvider and performs instant warm handoff between adjacent triggers", () => {
+    vi.useFakeTimers();
+
+    render(
+      <TooltipProvider>
+        <Tooltip content={() => <span>First item</span>} ariaLabel="Item A">
+          <span>A</span>
+        </Tooltip>
+        <Tooltip content={() => <span>Second item</span>} ariaLabel="Item B">
+          <span>B</span>
+        </Tooltip>
+      </TooltipProvider>
+    );
+
+    const portalsBefore = document.body.querySelectorAll(".ui-tooltip-surface");
+    expect(portalsBefore).toHaveLength(1);
+    const singletonNode = portalsBefore[0];
+
+    const triggerA = screen.getByLabelText("Item A");
+    const triggerB = screen.getByLabelText("Item B");
+
+    fireEvent.mouseEnter(triggerA);
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_TOOLTIP_OPEN_DELAY_MS);
+    });
+    expect(screen.getByRole("tooltip")).toBe(singletonNode);
+    expect(singletonNode).toHaveTextContent("First item");
+    expect(singletonNode).not.toHaveClass("is-handoff");
+
+    // Leave A and enter B within warm handoff window -> opens immediately without delay
+    fireEvent.mouseLeave(triggerA);
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    fireEvent.mouseEnter(triggerB);
+
+    expect(screen.getByRole("tooltip")).toBe(singletonNode);
+    expect(singletonNode).toHaveTextContent("Second item");
+    expect(singletonNode).toHaveClass("is-handoff");
+    expect(document.body.querySelectorAll(".ui-tooltip-surface")).toHaveLength(1);
+
+    // After warm window expires, entering A again requires the cold hover-intent delay
+    fireEvent.mouseLeave(triggerB);
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_TOOLTIP_HANDOFF_WINDOW_MS + 50);
+    });
+    fireEvent.mouseEnter(triggerA);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_TOOLTIP_OPEN_DELAY_MS);
+    });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("First item");
   });
 
   it("omits tabIndex on wrapper when focusable=false so nested buttons do not double-stop", () => {

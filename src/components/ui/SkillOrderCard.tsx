@@ -76,7 +76,7 @@ export function SkillOrderCard({ skillOrder, readOnly = false, onClose }: SkillO
                       </span>
                     )}
                     <Tooltip
-                      content={<SkillTooltipContent skillKey={key} ability={ability} />}
+                      content={() => <SkillTooltipContent skillKey={key} ability={ability} />}
                       ariaLabel={label}
                     >
                       <span
@@ -173,7 +173,7 @@ export function SkillOrderCard({ skillOrder, readOnly = false, onClose }: SkillO
               return (
                 <Fragment key={`row-${rowKey}`}>
                   <Tooltip
-                    content={<SkillTooltipContent skillKey={rowKey} ability={ability} />}
+                    content={() => <SkillTooltipContent skillKey={rowKey} ability={ability} />}
                     ariaLabel={abilityLabel}
                   >
                     <span className={`skill-row-label skill-key-${rowKey.toLowerCase()}`}>

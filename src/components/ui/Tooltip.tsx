@@ -1,22 +1,38 @@
 import {
-  CSSProperties,
   ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { TooltipPlacement } from "./tooltipPosition";
 import {
-  computeTooltipPosition,
-  TooltipCoords,
-  TooltipPlacement,
-} from "./tooltipPosition";
+  TooltipControllerContext,
+  TooltipPortalHost,
+  TooltipProvider,
+  TooltipProviderProps,
+} from "./TooltipProvider";
+import {
+  createTooltipStore,
+  DEFAULT_TOOLTIP_HANDOFF_WINDOW_MS,
+  DEFAULT_TOOLTIP_OPEN_DELAY_MS,
+  TooltipContent,
+  TooltipEntry,
+  TooltipStore,
+} from "./tooltipStore";
+
+export {
+  DEFAULT_TOOLTIP_HANDOFF_WINDOW_MS,
+  DEFAULT_TOOLTIP_OPEN_DELAY_MS,
+  TooltipProvider,
+};
+export type { TooltipContent, TooltipProviderProps };
 
 export interface TooltipProps {
-  content: ReactNode;
+  /** Static ReactNode or lazy factory invoked only while the tooltip is open. */
+  content: TooltipContent;
   children: ReactNode;
   preferredPlacement?: TooltipPlacement;
   /** Set `false` when wrapping a `<button>` or placing inside an existing `<button>`. */
@@ -30,8 +46,9 @@ export interface TooltipProps {
 }
 
 /**
- * Pure visual portal tooltip with smart viewport-lock clamping (`100vw × 100vh`),
- * mouse hover + keyboard focus accessibility, and `prefers-reduced-motion` support.
+ * Pure visual portal tooltip with hover-intent delay, warm handoff via singleton
+ * `TooltipProvider`, lazy content rendering, viewport-lock clamping (`100vw × 100vh`),
+ * keyboard focus accessibility, and `prefers-reduced-motion` support.
  */
 export function Tooltip({
   content,
@@ -44,71 +61,105 @@ export function Tooltip({
 }: TooltipProps) {
   const tooltipId = useId();
   const triggerRef = useRef<HTMLSpanElement | null>(null);
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<TooltipCoords | null>(null);
+  const contextStore = useContext(TooltipControllerContext);
+  const localStoreRef = useRef<TooltipStore | null>(null);
+  if (!contextStore && !localStoreRef.current) {
+    localStoreRef.current = createTooltipStore();
+  }
+  const store = contextStore ?? localStoreRef.current!;
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [hasLocalPortal, setHasLocalPortal] = useState(false);
+
+  const latestPropsRef = useRef({ content, preferredPlacement, tooltipTestId });
+  latestPropsRef.current = { content, preferredPlacement, tooltipTestId };
 
   const hasContent = content !== null && content !== undefined && content !== false;
 
-  const updatePosition = useCallback(() => {
+  const getContent = useCallback(() => latestPropsRef.current.content, []);
+
+  const handleActiveChange = useCallback(
+    (active: boolean) => {
+      if (active && !contextStore) {
+        setHasLocalPortal(true);
+      }
+      setIsOpen(active);
+    },
+    [contextStore]
+  );
+
+  const buildEntry = useCallback((): TooltipEntry | null => {
     const triggerEl = triggerRef.current;
-    const tooltipEl = tooltipRef.current;
-    if (!triggerEl || !tooltipEl || typeof window === "undefined") return;
+    if (!triggerEl) return null;
+    return {
+      id: tooltipId,
+      triggerEl,
+      getContent,
+      preferredPlacement: latestPropsRef.current.preferredPlacement,
+      tooltipTestId: latestPropsRef.current.tooltipTestId,
+      onActiveChange: handleActiveChange,
+    };
+  }, [tooltipId, getContent, handleActiveChange]);
 
-    const triggerRect = triggerEl.getBoundingClientRect();
-    const tooltipRect = tooltipEl.getBoundingClientRect();
-    const next = computeTooltipPosition(
-      triggerRect,
-      { width: tooltipRect.width || 240, height: tooltipRect.height || 64 },
-      { width: window.innerWidth, height: window.innerHeight },
-      preferredPlacement
-    );
-    setCoords(next);
-  }, [preferredPlacement]);
-
-  useLayoutEffect(() => {
-    if (!open || !hasContent) return;
-    updatePosition();
-  }, [open, hasContent, content, updatePosition]);
+  const lastSyncedRef = useRef<{
+    content: TooltipContent;
+    preferredPlacement: TooltipPlacement;
+    tooltipTestId: string | undefined;
+  } | null>(null);
 
   useEffect(() => {
-    if (!open || typeof window === "undefined") return;
+    if (!hasContent) {
+      store.close(tooltipId);
+    }
+  }, [hasContent, store, tooltipId]);
 
-    const handleClose = () => setOpen(false);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
+  useEffect(() => {
+    if (!isOpen) {
+      lastSyncedRef.current = null;
+      return;
+    }
+    const prev = lastSyncedRef.current;
+    lastSyncedRef.current = { content, preferredPlacement, tooltipTestId };
+    if (
+      prev &&
+      (prev.content !== content ||
+        prev.preferredPlacement !== preferredPlacement ||
+        prev.tooltipTestId !== tooltipTestId)
+    ) {
+      const entry = buildEntry();
+      if (entry) {
+        store.refresh(tooltipId, entry);
       }
-    };
+    }
+  }, [isOpen, content, preferredPlacement, tooltipTestId, buildEntry, store, tooltipId]);
 
-    window.addEventListener("scroll", handleClose, true);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("blur", handleClose);
-    window.addEventListener("keydown", handleKeyDown);
+  useEffect(() => {
     return () => {
-      window.removeEventListener("scroll", handleClose, true);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("blur", handleClose);
-      window.removeEventListener("keydown", handleKeyDown);
+      store.close(tooltipId);
     };
-  }, [open, updatePosition]);
+  }, [store, tooltipId]);
+
+  const handleMouseEnter = useCallback(() => {
+    const entry = buildEntry();
+    if (entry) {
+      store.open(entry, { immediate: false });
+    }
+  }, [buildEntry, store]);
+
+  const handleFocus = useCallback(() => {
+    const entry = buildEntry();
+    if (entry) {
+      store.open(entry, { immediate: true });
+    }
+  }, [buildEntry, store]);
+
+  const handleClose = useCallback(() => {
+    store.close(tooltipId);
+  }, [store, tooltipId]);
 
   if (!hasContent) {
     return <>{children}</>;
   }
-
-  const portalStyle: CSSProperties = coords
-    ? {
-        top: `${Math.round(coords.top)}px`,
-        left: `${Math.round(coords.left)}px`,
-        ["--tooltip-arrow-offset" as string]: `${Math.round(coords.arrowOffset)}px`,
-      }
-    : {
-        top: "-9999px",
-        left: "-9999px",
-      };
-
-  const placementClass = `is-${coords?.placement ?? preferredPlacement}`;
 
   return (
     <>
@@ -117,30 +168,16 @@ export function Tooltip({
         className={`ui-tooltip-trigger${triggerClassName ? ` ${triggerClassName}` : ""}`}
         tabIndex={focusable ? 0 : undefined}
         aria-label={focusable ? ariaLabel : undefined}
-        aria-describedby={open ? tooltipId : undefined}
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        aria-describedby={isOpen ? tooltipId : undefined}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleClose}
+        onFocus={handleFocus}
+        onBlur={handleClose}
       >
         {children}
       </span>
 
-      {open &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            ref={tooltipRef}
-            id={tooltipId}
-            role="tooltip"
-            data-testid={tooltipTestId ?? "rich-tooltip"}
-            className={`ui-tooltip-surface ${placementClass} ${coords ? "is-positioned" : ""}`}
-            style={portalStyle}
-          >
-            <div className="ui-tooltip-body">{content}</div>
-          </div>,
-          document.body
-        )}
+      {!contextStore && hasLocalPortal && <TooltipPortalHost store={store} />}
     </>
   );
 }

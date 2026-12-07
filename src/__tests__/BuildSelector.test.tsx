@@ -89,7 +89,7 @@ describe("BuildSelector", () => {
     expect(within(secondCard).queryByText(/WR/)).not.toBeInTheDocument();
   });
 
-  it("renders rich item tooltips on core icons when itemMetadata is provided", () => {
+  it("renders rich item tooltips on core icons when itemMetadata is provided", async () => {
     render(
       <BuildSelector
         buildOptions={mockOptions}
@@ -111,7 +111,7 @@ describe("BuildSelector", () => {
     const firstIconFrame = firstCard.querySelector(".build-pill-mini-frame")!;
     fireEvent.mouseEnter(firstIconFrame.parentElement!);
 
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Capuz da Morte de Rabadon");
     expect(tooltip).toHaveTextContent(/3[.,]500 ouro/);
   });

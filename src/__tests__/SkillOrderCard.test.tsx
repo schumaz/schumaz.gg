@@ -70,12 +70,12 @@ describe("SkillOrderCard", () => {
     expect(screen.getByTestId("skill-order-stats")).toHaveTextContent(/79\.2% uso/i);
   });
 
-  it("shows rich localized ability tooltip on hover and keyboard focus", () => {
+  it("shows rich localized ability tooltip on hover and keyboard focus", async () => {
     render(<SkillOrderCard skillOrder={sampleSkillOrder} />);
 
     const triggers = screen.getAllByLabelText("Disparo Místico");
     fireEvent.mouseEnter(triggers[0]);
-    const hoverTooltip = screen.getByRole("tooltip");
+    const hoverTooltip = await screen.findByRole("tooltip");
     expect(hoverTooltip).toHaveTextContent("Disparo Místico");
     expect(hoverTooltip).toHaveTextContent("5.5/5.25/5/4.75/4.5s recarga");
     expect(hoverTooltip).toHaveTextContent(/Ezreal dispara um raio de energia/);

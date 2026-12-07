@@ -95,7 +95,7 @@ export function BuildSelector({
                           </span>
                         )}
                         <Tooltip
-                          content={<ItemTooltipContent itemId={itemId} metadata={itemMeta} />}
+                          content={() => <ItemTooltipContent itemId={itemId} metadata={itemMeta} />}
                           focusable={false}
                         >
                           <span className="dd-icon-frame build-pill-mini-frame">

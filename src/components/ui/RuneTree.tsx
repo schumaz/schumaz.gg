@@ -32,7 +32,7 @@ function renderMinorPerk(perk: RuneMetadata, keyPrefix: string, index: number) {
   return (
     <Tooltip
       key={`${keyPrefix}-${index}-${perk.id}`}
-      content={<RuneTooltipContent rune={perk} />}
+      content={() => <RuneTooltipContent rune={perk} />}
       triggerClassName="ui-tooltip-trigger-block"
       ariaLabel={perk.name}
     >
@@ -157,7 +157,7 @@ export function RuneTree({
 
           {perksList.length > 0 && (
             <Tooltip
-              content={<RuneTooltipContent rune={perksList[0]} />}
+              content={() => <RuneTooltipContent rune={perksList[0]} />}
               triggerClassName="ui-tooltip-trigger-block"
               ariaLabel={perksList[0].name}
             >
@@ -204,7 +204,7 @@ export function RuneTree({
                 return (
                   <Tooltip
                     key={`shard-${index}-${shard.id}`}
-                    content={<RuneTooltipContent rune={shard} />}
+                    content={() => <RuneTooltipContent rune={shard} />}
                     triggerClassName="ui-tooltip-trigger-block"
                     ariaLabel={shard.name}
                   >

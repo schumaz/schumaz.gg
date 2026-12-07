@@ -14,7 +14,7 @@ function makeMatch(overrides: Partial<RecentMatchInfo>): RecentMatchInfo {
 }
 
 describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
-  it("renders Keystone + Secondary runes, spells, 2x3 items + trinket slot, rich tooltips, and valid button HTML", () => {
+  it("renders Keystone + Secondary runes, spells, 2x3 items + trinket slot, rich tooltips, and valid button HTML", async () => {
     const srMatch = makeMatch({
       game_id: 2001,
       queue_id: 420,
@@ -100,21 +100,23 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
     // Rich tooltip on Keystone rune
     const keystoneImg = screen.getByAltText("Eletrocutar");
     fireEvent.mouseEnter(keystoneImg.closest(".ui-tooltip-trigger")!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Eletrocutar");
-    expect(screen.getByRole("tooltip")).toHaveTextContent(/3 ataques/);
+    const keystoneTooltip = await screen.findByRole("tooltip");
+    expect(keystoneTooltip).toHaveTextContent("Eletrocutar");
+    expect(keystoneTooltip).toHaveTextContent(/3 ataques/);
     fireEvent.mouseLeave(keystoneImg.closest(".ui-tooltip-trigger")!);
 
     // Rich tooltip on Summoner spell
     const flashImg = screen.getByAltText("Flash");
     fireEvent.mouseEnter(flashImg.closest(".ui-tooltip-trigger")!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("300s recarga");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("300s recarga");
     fireEvent.mouseLeave(flashImg.closest(".ui-tooltip-trigger")!);
 
     // Rich tooltip on Trinket (item6)
     const trinketImg = trinketSlot.querySelector("img[alt='Sentinela Invisível']")!;
     fireEvent.mouseEnter(trinketImg.closest(".ui-tooltip-trigger")!);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Sentinela Invisível");
-    expect(screen.getByRole("tooltip")).toHaveTextContent(/Posiciona uma sentinela/);
+    const trinketTooltip = await screen.findByRole("tooltip");
+    expect(trinketTooltip).toHaveTextContent("Sentinela Invisível");
+    expect(trinketTooltip).toHaveTextContent(/Posiciona uma sentinela/);
   });
 
   it("renders neutral Remake badge and excludes remake matches from Win/Loss stats and streak pills", () => {
@@ -157,7 +159,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
     expect(screen.getByTestId("recent-streak").querySelectorAll(".streak-pill")).toHaveLength(2);
   });
 
-  it("renders Arena placement pill, omits CS, and shows Augment icons + rich tooltips in Arena & ARAM Mayhem", () => {
+  it("renders Arena placement pill, omits CS, and shows Augment icons + rich tooltips in Arena & ARAM Mayhem", async () => {
     const arenaMatch = makeMatch({
       game_id: 2005,
       queue_id: 1700,
@@ -234,7 +236,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
     const eurekaImg = arenaAugments.querySelector("img[alt='Eureka']")!;
     expect(eurekaImg.closest(".match-augment-frame")).toHaveClass("rarity-prismatic");
     fireEvent.mouseEnter(eurekaImg.closest(".ui-tooltip-trigger")!);
-    const tooltip = screen.getByRole("tooltip");
+    const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Eureka");
     expect(tooltip).toHaveTextContent("Prismático");
     expect(tooltip).toHaveTextContent(/Aceleração de Habilidade/);

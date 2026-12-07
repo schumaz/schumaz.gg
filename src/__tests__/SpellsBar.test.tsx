@@ -144,7 +144,7 @@ describe("SpellsBar", () => {
     expect(handleSelectPair).toHaveBeenCalledWith(1);
   });
 
-  it("renders non-clickable hover-only spell cards and swap indicator with identical visual layout in readOnly mode", () => {
+  it("renders non-clickable hover-only spell cards and swap indicator with identical visual layout in readOnly mode", async () => {
     const handleSelectPair = vi.fn();
     const handleInvert = vi.fn();
 
@@ -190,7 +190,7 @@ describe("SpellsBar", () => {
     expect(within(info1).queryByText("F")).not.toBeInTheDocument();
 
     fireEvent.mouseEnter(info1);
-    const pairTooltip = screen.getByRole("tooltip");
+    const pairTooltip = await screen.findByRole("tooltip");
     expect(pairTooltip).toHaveTextContent("Flash + Teleporte");
     expect(pairTooltip).toHaveTextContent("Alternativa");
     expect(pairTooltip).toHaveTextContent("50.6% WR");
@@ -208,7 +208,7 @@ describe("SpellsBar", () => {
     expect(handleInvert).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(readonlySwap);
-    expect(screen.getByRole("tooltip")).toHaveTextContent(
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Troca de D/F disponível na seleção de campeões"
     );
   });

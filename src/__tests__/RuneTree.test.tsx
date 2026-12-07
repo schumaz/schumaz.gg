@@ -105,7 +105,7 @@ describe("RuneTree", () => {
     expect(screen.getByText(/Feitiços dinâmicos recomendados/i)).toBeInTheDocument();
   });
 
-  it("renders standard rune tree sub-cards with visible minor perk names, shard labels, and rich tooltips", () => {
+  it("renders standard rune tree sub-cards with visible minor perk names, shard labels, and rich tooltips", async () => {
     render(
       <RuneTree
         build={mockNormalBuild}
@@ -136,14 +136,14 @@ describe("RuneTree", () => {
 
     const keystoneTrigger = screen.getByLabelText("Pressione o Ataque");
     fireEvent.mouseEnter(keystoneTrigger);
-    expect(screen.getByRole("tooltip")).toHaveTextContent(
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Atingir um Campeão 3 vezes causa Dano Adaptativo adicional."
     );
     fireEvent.mouseLeave(keystoneTrigger);
 
     const minorPerkTrigger = screen.getByLabelText("Triunfo");
     fireEvent.mouseEnter(minorPerkTrigger);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Triunfo");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Triunfo");
     fireEvent.mouseLeave(minorPerkTrigger);
 
     const healthShardTrigger = screen.getByLabelText("Vida");

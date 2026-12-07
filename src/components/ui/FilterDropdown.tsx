@@ -35,6 +35,7 @@ export function FilterDropdown({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
+  const shouldScrollHighlightedRef = useRef(false);
 
   const selectedOption = options[selectedIndex] ?? options[0];
   const listboxId = `${id}-listbox`;
@@ -65,13 +66,25 @@ export function FilterDropdown({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !shouldScrollHighlightedRef.current) return;
+    shouldScrollHighlightedRef.current = false;
     const optionEl = optionRefs.current[highlightedIndex];
     optionEl?.scrollIntoView?.({ block: "nearest" });
   }, [isOpen, highlightedIndex]);
 
+  const highlightFromKeyboard = (updater: number | ((prev: number) => number)) => {
+    shouldScrollHighlightedRef.current = true;
+    setHighlightedIndex(updater);
+  };
+
+  const highlightFromPointer = (index: number) => {
+    shouldScrollHighlightedRef.current = false;
+    setHighlightedIndex((prev) => (prev === index ? prev : index));
+  };
+
   const openDropdown = (initialIndex = selectedIndex) => {
     if (disabled || options.length === 0) return;
+    shouldScrollHighlightedRef.current = true;
     setHighlightedIndex(initialIndex);
     setIsOpen(true);
   };
@@ -123,7 +136,7 @@ export function FilterDropdown({
             openDropdown,
             closeDropdown,
             commitSelection,
-            setHighlightedIndex,
+            setHighlightedIndex: highlightFromKeyboard,
             onChange,
           })
         }
@@ -163,7 +176,7 @@ export function FilterDropdown({
           selectedValue={selectedOption?.value}
           highlightedIndex={highlightedIndex}
           optionRefs={optionRefs}
-          onHighlight={setHighlightedIndex}
+          onHighlight={highlightFromPointer}
           onSelect={commitSelection}
         />
       )}

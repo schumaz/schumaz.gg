@@ -213,7 +213,7 @@ export function ItemBlocks({
                         </span>
                       )}
                       <Tooltip
-                        content={<ItemTooltipContent itemId={itemId} metadata={itemMeta} />}
+                        content={() => <ItemTooltipContent itemId={itemId} metadata={itemMeta} />}
                         ariaLabel={itemAlt}
                       >
                         <div className="item-icon-box">

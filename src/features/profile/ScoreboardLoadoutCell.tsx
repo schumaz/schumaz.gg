@@ -57,7 +57,7 @@ export function ScoreboardAugmentsStrip({
         return (
           <Tooltip
             key={`${augId}-${idx}`}
-            content={<AugmentTooltipContent augmentId={augId} metadata={meta} />}
+            content={() => <AugmentTooltipContent augmentId={augId} metadata={meta} />}
             triggerClassName="ui-tooltip-trigger-fill"
             focusable={focusableTooltips}
           >
@@ -141,7 +141,7 @@ export function MatchLoadoutSlots({
             return meta ? (
               <Tooltip
                 key={`${spell.id}-${idx}`}
-                content={<SpellTooltipContent spell={meta} />}
+                content={() => <SpellTooltipContent spell={meta} />}
                 focusable={focusableTooltips}
               >
                 {frame}
@@ -179,7 +179,7 @@ export function MatchLoadoutSlots({
               return meta ? (
                 <Tooltip
                   key={`${slot.cls}-${idx}`}
-                  content={<RuneTooltipContent rune={meta} />}
+                  content={() => <RuneTooltipContent rune={meta} />}
                   focusable={focusableTooltips}
                 >
                   {frame}
