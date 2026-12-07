@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type {
@@ -72,6 +72,7 @@ export const ArenaTab = memo(function ArenaTab({
   const [tierFilter, setTierFilter] = useState<string>(() =>
     normalizeArenaTierFilter(savedChampionTierFilter)
   );
+  const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
     if (savedChampionTierFilter !== undefined) {
@@ -79,22 +80,27 @@ export const ArenaTab = memo(function ArenaTab({
     }
   }, [savedChampionTierFilter]);
 
-  const handleSelectTierFilter = (next: string) => {
-    const normalized = normalizeArenaTierFilter(next);
-    setTierFilter(normalized);
-    onChampionTierFilterChange?.(normalized);
-  };
+  const handleSelectTierFilter = useCallback(
+    (next: string) => {
+      const normalized = normalizeArenaTierFilter(next);
+      startTransition(() => {
+        setTierFilter(normalized);
+        onChampionTierFilterChange?.(normalized);
+      });
+    },
+    [onChampionTierFilterChange]
+  );
 
   const filteredChampions = useMemo(() => {
     const raw = tierData?.champions ?? [];
-    const query = normalizeChampionSearch(search);
+    const query = normalizeChampionSearch(deferredSearch);
 
     return raw.filter((c) => {
       if (tierFilter !== "all" && String(Math.max(0, c.tier)) !== tierFilter) return false;
       if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
       return true;
     });
-  }, [tierData?.champions, tierFilter, search]);
+  }, [tierData?.champions, tierFilter, deferredSearch]);
 
   const tierGroups = useMemo(() => groupArenaByTier(filteredChampions), [filteredChampions]);
 
@@ -156,7 +162,7 @@ export const ArenaTab = memo(function ArenaTab({
             tierData={tierData}
             tierError={tierError}
             tierGroups={tierGroups}
-            search={search}
+            search={deferredSearch}
             tierFilter={tierFilter}
             onSelectChampion={onSelectChampion}
             onRetryTierList={onRetryTierList}

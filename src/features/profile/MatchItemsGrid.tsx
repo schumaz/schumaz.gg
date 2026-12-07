@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import {
@@ -24,7 +25,7 @@ interface MatchItemsGridProps {
  * and scoreboard tables (`layout="strip"`). Defaults to non-focusable tooltips in `"grid"` mode
  * so it remains valid inside the expandable `<button>` row.
  */
-export function MatchItemsGrid({
+export const MatchItemsGrid = memo(function MatchItemsGrid({
   itemIds,
   itemIconUrls,
   trinketId = 0,
@@ -120,4 +121,4 @@ export function MatchItemsGrid({
       )}
     </div>
   );
-}
+});

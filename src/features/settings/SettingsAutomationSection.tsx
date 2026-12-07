@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { UserPreferences } from "../../types";
 import { useTranslation } from "../../i18n";
 
@@ -12,7 +13,7 @@ interface SettingsAutomationSectionProps {
   onRequestDisablePatchProtection: () => void;
 }
 
-export function SettingsAutomationSection({
+export const SettingsAutomationSection = memo(function SettingsAutomationSection({
   preferences,
   patch48hProtection,
   autoMarkDailyMissionsRead,
@@ -182,4 +183,4 @@ export function SettingsAutomationSection({
       </section>
     </div>
   );
-}
+});

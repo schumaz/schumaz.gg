@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { ChampionBuild, FlashKeyPreference, SpellMetadata } from "../../types";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
@@ -19,7 +20,7 @@ interface AramMayhemBuildPanelProps {
 /**
  * Read-only ARAM Mayhem build consultation panel showing Summoner Spells and the 5 item blocks.
  */
-export function AramMayhemBuildPanel({
+export const AramMayhemBuildPanel = memo(function AramMayhemBuildPanel({
   championName,
   build,
   loading,
@@ -67,4 +68,4 @@ export function AramMayhemBuildPanel({
       ) : null}
     </div>
   );
-}
+});

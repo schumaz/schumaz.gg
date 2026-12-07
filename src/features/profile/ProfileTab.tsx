@@ -1,4 +1,4 @@
-import { CSSProperties, memo, useCallback, useEffect, useMemo, useState } from "react";
+import { CSSProperties, memo, startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { profileBlurPercentToPx } from "../settings/preferencesStorage";
@@ -68,8 +68,10 @@ export const ProfileTab = memo(function ProfileTab({
 
   const handleSelectMode = useCallback(
     (mode: string) => {
-      setSelectedMode(mode);
-      onModeFilterChange?.(mode);
+      startTransition(() => {
+        setSelectedMode(mode);
+        onModeFilterChange?.(mode);
+      });
     },
     [onModeFilterChange]
   );

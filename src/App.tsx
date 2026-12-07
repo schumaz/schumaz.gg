@@ -1,4 +1,4 @@
-import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import appIconUrl from "./assets/app-icon.png";
 import { ActiveTab, FlashKeyPreference } from "./types";
@@ -28,41 +28,34 @@ export interface AppProps { forceStartupLoading?: boolean; }
 function App({ forceStartupLoading }: AppProps = {}) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("profile");
   const patchChangeHandlersRef = useRef<Array<() => void>>([]);
+  const lcuRef = useRef<ReturnType<typeof useLcuEvents> | null>(null);
 
-  const handleFlashKeyChange = (newFlashKey: FlashKeyPreference) => {
-    if (
-      isSpellsLockedPhase(lcu.gameflowPhase, lcu.champSelect?.is_lobby_preselect) ||
-      lcu.build?.supports_spells === false ||
-      lcu.champSelect?.queue_mode === "Arena"
-    ) {
-      return;
-    }
-    const reordered = computeOrderedSpells(
-      lcu.build?.spells,
-      lcu.selectedSpellPairIndex,
-      lcu.build?.spell_options,
-      newFlashKey,
-      lcu.spellsInverted
-    );
-    if (reordered.length >= 2) {
-      injectorIpc.injectSummonerSpells(reordered[0].id, reordered[1].id, null).catch(() => {});
-    }
-  };
+  const handleSelectTab = useCallback((tab: ActiveTab) => startTransition(() => setActiveTab(tab)), []);
+  const handleChampionPulled = useCallback(() => handleSelectTab("runes"), [handleSelectTab]);
+  const handleMatchEnded = useCallback(() => handleSelectTab("profile"), [handleSelectTab]);
 
-  const handlePatchProtectionChange = () => {
-    if (lcu.build) lcu.handleFilterChange("patch", "");
+  const handleFlashKeyChange = useCallback((newFlashKey: FlashKeyPreference) => {
+    const cur = lcuRef.current;
+    if (!cur || isSpellsLockedPhase(cur.gameflowPhase, cur.champSelect?.is_lobby_preselect) || cur.build?.supports_spells === false || cur.champSelect?.queue_mode === "Arena") return;
+    const reordered = computeOrderedSpells(cur.build?.spells, cur.selectedSpellPairIndex, cur.build?.spell_options, newFlashKey, cur.spellsInverted);
+    if (reordered.length >= 2) injectorIpc.injectSummonerSpells(reordered[0].id, reordered[1].id, null).catch(() => {});
+  }, []);
+
+  const handlePatchProtectionChange = useCallback(() => {
+    if (lcuRef.current?.build) lcuRef.current.handleFilterChange("patch", "");
     for (const handler of patchChangeHandlersRef.current) handler();
-  };
+  }, []);
 
   const prefs = usePreferences(handleFlashKeyChange, handlePatchProtectionChange);
   const { locale, preferences, navigationState, updateNavigationState } = prefs;
 
   const lcu = useLcuEvents(preferences.flashKey, {
-    onChampionPulled: () => setActiveTab("runes"),
-    onMatchEnded: () => setActiveTab("profile"),
+    onChampionPulled: handleChampionPulled,
+    onMatchEnded: handleMatchEnded,
     locale,
     localeReady: prefs.preferencesReady,
   });
+  lcuRef.current = lcu;
 
   const graphics = useWindowGraphicsMode(lcu.gameflowPhase);
 
@@ -80,14 +73,15 @@ function App({ forceStartupLoading }: AppProps = {}) {
     [navigationState?.savedAramMode, navigationState?.aramMayhemLastChampion, updateNavigationState]
   );
 
+  const hasNavigationState = navigationState !== null;
   const rankedPersistence = useMemo(
-    () => ({ savedFilters: navigationState ? { region: navigationState.rankedFilterRegion, tier: navigationState.rankedFilterTier, lane: navigationState.rankedFilterLane, patch: navigationState.rankedFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
-    [navigationState, updateNavigationState]
+    () => ({ savedFilters: hasNavigationState ? { region: navigationState.rankedFilterRegion, tier: navigationState.rankedFilterTier, lane: navigationState.rankedFilterLane, patch: navigationState.rankedFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
+    [hasNavigationState, navigationState?.rankedFilterRegion, navigationState?.rankedFilterTier, navigationState?.rankedFilterLane, navigationState?.rankedFilterPatch, updateNavigationState]
   );
 
   const arenaPersistence = useMemo(
-    () => ({ savedFilters: navigationState ? { patch: navigationState.arenaFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
-    [navigationState?.arenaFilterPatch, updateNavigationState]
+    () => ({ savedFilters: hasNavigationState ? { patch: navigationState.arenaFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
+    [hasNavigationState, navigationState?.arenaFilterPatch, updateNavigationState]
   );
 
   const patch48hProtection = preferences.patch48hProtection ?? true;
@@ -141,9 +135,14 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
   const hasOnboardingOverlay = !boot.isBooting && prefs.preferencesReady && (prefs.needsLanguageOnboarding || prefs.needsFlashOnboarding);
 
+  const mainStyle = useMemo(
+    () => (activeTab === "profile" ? ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties) : undefined),
+    [activeTab, effectiveProfileUiBlurPx]
+  );
+
   const nav = useAppNavigation({
     activeTab,
-    setActiveTab,
+    setActiveTab: handleSelectTab,
     shortcutsEnabled: !boot.isBooting && prefs.preferencesReady && !hasOnboardingOverlay,
     ranked,
     arena,
@@ -159,7 +158,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
         } ${hasProfileWallpaper ? "has-profile-wallpaper" : ""} ${graphics.shellClassName} ${
           !prefs.hardwareAcceleration ? "gpu-effects-disabled" : ""
         }`}
-        style={activeTab === "profile" ? ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties) : undefined}
+        style={mainStyle}
       >
         <ErrorBoundary fallback={null}>
           <ProfileWallpaperBackdrop
@@ -192,12 +191,12 @@ function App({ forceStartupLoading }: AppProps = {}) {
             aram={aram}
             updater={updater}
             onInvertSpells={handleInvertSpells}
-            onSelectTab={setActiveTab}
+            onSelectTab={handleSelectTab}
           />
 
           <NavigationDock
             activeTab={activeTab}
-            onTabChange={setActiveTab}
+            onTabChange={handleSelectTab}
             onRankedClick={nav.handleRankedDockClick}
             onArenaClick={nav.handleArenaDockClick}
             onAramClick={nav.handleAramDockClick}

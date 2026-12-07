@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ActiveTab } from "../types";
 
 export type TabTransitionDirection = "forward" | "backward";
@@ -20,7 +20,7 @@ export interface TabTransitionState {
   direction: TabTransitionDirection;
 }
 
-interface InternalTabTransitionState extends TabTransitionState {
+interface CommittedTabTransitionState extends TabTransitionState {
   currentTab: ActiveTab;
   generation: number;
 }
@@ -37,59 +37,73 @@ export function getTabTransitionDirection(
 
 /**
  * Tracks synchronous tab transitions so `.tabs-viewport` commits entering,
- * exiting, and directional attributes in the exact same render as `activeTab`.
+ * exiting, and directional attributes in the exact same render as `activeTab`
+ * without triggering a synchronous double-render via `setState` during render.
  */
 export function useTabTransition(
   activeTab: ActiveTab,
   disabled = false
 ): TabTransitionState {
-  const [state, setState] = useState<InternalTabTransitionState>(() => ({
+  const committedRef = useRef<CommittedTabTransitionState>({
     currentTab: activeTab,
     enteringTab: null,
     exitingTab: null,
     direction: "forward",
     generation: 0,
-  }));
+  });
+  const [clearedGeneration, setClearedGeneration] = useState(0);
 
-  if (state.currentTab !== activeTab) {
-    setState((prev) => ({
+  const committed = committedRef.current;
+  const tabChanged = committed.currentTab !== activeTab;
+  const generation = tabChanged ? committed.generation + 1 : committed.generation;
+  const direction = tabChanged
+    ? getTabTransitionDirection(committed.currentTab, activeTab)
+    : committed.direction;
+  const isCleared = clearedGeneration >= generation;
+  const enteringTab = disabled
+    ? null
+    : tabChanged
+      ? activeTab
+      : isCleared
+        ? null
+        : committed.enteringTab;
+  const exitingTab = disabled
+    ? null
+    : tabChanged
+      ? committed.currentTab
+      : isCleared
+        ? null
+        : committed.exitingTab;
+
+  useLayoutEffect(() => {
+    committedRef.current = {
       currentTab: activeTab,
-      enteringTab: disabled ? null : activeTab,
-      exitingTab: disabled ? null : prev.currentTab,
-      direction: getTabTransitionDirection(prev.currentTab, activeTab),
-      generation: prev.generation + 1,
-    }));
-  } else if (disabled && (state.enteringTab !== null || state.exitingTab !== null)) {
-    setState((prev) => ({
-      ...prev,
-      enteringTab: null,
-      exitingTab: null,
-    }));
-  }
+      enteringTab,
+      exitingTab,
+      direction,
+      generation,
+    };
+  }, [activeTab, enteringTab, exitingTab, direction, generation]);
 
   useEffect(() => {
-    if (disabled || (state.enteringTab === null && state.exitingTab === null)) {
+    if (disabled || (enteringTab === null && exitingTab === null)) {
       return;
     }
 
-    const activeGeneration = state.generation;
+    const activeGeneration = generation;
     const timer = window.setTimeout(() => {
-      setState((prev) =>
-        prev.generation === activeGeneration
-          ? { ...prev, enteringTab: null, exitingTab: null }
-          : prev
-      );
+      setClearedGeneration((prev) => Math.max(prev, activeGeneration));
     }, TAB_TRANSITION_CLEANUP_MS);
 
     return () => window.clearTimeout(timer);
-  }, [disabled, state.generation, state.enteringTab, state.exitingTab]);
+  }, [disabled, generation, enteringTab, exitingTab]);
 
   return useMemo(
     () => ({
-      enteringTab: disabled ? null : state.enteringTab,
-      exitingTab: disabled ? null : state.exitingTab,
-      direction: state.direction,
+      enteringTab,
+      exitingTab,
+      direction,
     }),
-    [disabled, state.enteringTab, state.exitingTab, state.direction]
+    [enteringTab, exitingTab, direction]
   );
 }

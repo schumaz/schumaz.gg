@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { memo, PureComponent, useCallback, type ErrorInfo, type ReactNode } from "react";
 import type { ActiveTab } from "../../types";
 import { ErrorFallbackCard } from "./ErrorFallbackCard";
 import { StatusDock } from "./StatusDock";
@@ -36,7 +36,7 @@ function haveResetKeysChanged(
 /**
  * Isolates render exceptions in React subtrees so unexpected payloads cannot crash the whole shell.
  */
-export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+export class ErrorBoundary extends PureComponent<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
@@ -96,7 +96,7 @@ interface TabErrorBoundaryProps {
 /**
  * Wraps an individual tab inside `.tabs-viewport`, preserving tab visibility classes when it fails.
  */
-export function TabErrorBoundary({
+export const TabErrorBoundary = memo(function TabErrorBoundary({
   tabId,
   isActive,
   resetKeys,
@@ -104,31 +104,36 @@ export function TabErrorBoundary({
   onError,
   children,
 }: TabErrorBoundaryProps) {
+  const renderFallback = useCallback(
+    ({ error, resetError }: ErrorFallbackRenderProps) => (
+      <div
+        className={`tab-content ${isActive ? "active-tab" : "inactive-tab"}`}
+        data-tab={tabId}
+        data-testid={`tab-error-boundary-${tabId}`}
+        aria-hidden={!isActive || undefined}
+      >
+        <ErrorFallbackCard
+          scope="tab"
+          error={error}
+          onRetry={resetError}
+          testId={`tab-error-card-${tabId}`}
+        />
+      </div>
+    ),
+    [isActive, tabId]
+  );
+
   return (
     <ErrorBoundary
       resetKeys={resetKeys}
       onReset={onReset}
       onError={onError}
-      fallback={({ error, resetError }) => (
-        <div
-          className={`tab-content ${isActive ? "active-tab" : "inactive-tab"}`}
-          data-tab={tabId}
-          data-testid={`tab-error-boundary-${tabId}`}
-          aria-hidden={!isActive || undefined}
-        >
-          <ErrorFallbackCard
-            scope="tab"
-            error={error}
-            onRetry={resetError}
-            testId={`tab-error-card-${tabId}`}
-          />
-        </div>
-      )}
+      fallback={renderFallback}
     >
       {children}
     </ErrorBoundary>
   );
-}
+});
 
 interface ShellErrorBoundaryProps {
   children: ReactNode;
@@ -145,34 +150,39 @@ const defaultReloadApp = () => {
 /**
  * Isolates workspace exceptions inside `App` while keeping `StatusDock` mounted outside.
  */
-export function ShellErrorBoundary({
+export const ShellErrorBoundary = memo(function ShellErrorBoundary({
   children,
   resetKeys,
   onReset,
   onReload = defaultReloadApp,
   onError,
 }: ShellErrorBoundaryProps) {
+  const renderFallback = useCallback(
+    ({ error, resetError }: ErrorFallbackRenderProps) => (
+      <div className="error-boundary-shell-body" data-testid="shell-error-boundary">
+        <ErrorFallbackCard
+          scope="shell"
+          error={error}
+          onRetry={resetError}
+          onReload={onReload}
+          testId="shell-error-card"
+        />
+      </div>
+    ),
+    [onReload]
+  );
+
   return (
     <ErrorBoundary
       resetKeys={resetKeys}
       onReset={onReset}
       onError={onError}
-      fallback={({ error, resetError }) => (
-        <div className="error-boundary-shell-body" data-testid="shell-error-boundary">
-          <ErrorFallbackCard
-            scope="shell"
-            error={error}
-            onRetry={resetError}
-            onReload={onReload}
-            testId="shell-error-card"
-          />
-        </div>
-      )}
+      fallback={renderFallback}
     >
       {children}
     </ErrorBoundary>
   );
-}
+});
 
 /**
  * Root boundary for `main.tsx` that preserves borderless `StatusDock` controls if `App` crashes.
@@ -183,27 +193,28 @@ export function RootErrorBoundary({
   onReload = defaultReloadApp,
   onError,
 }: Omit<ShellErrorBoundaryProps, "resetKeys">) {
+  const renderFallback = useCallback(
+    ({ error, resetError }: ErrorFallbackRenderProps) => (
+      <main className="container" data-testid="root-error-boundary">
+        <ErrorBoundary fallback={null}>
+          <StatusDock summoner={null} />
+        </ErrorBoundary>
+        <div className="error-boundary-shell-body">
+          <ErrorFallbackCard
+            scope="shell"
+            error={error}
+            onRetry={resetError}
+            onReload={onReload}
+            testId="root-error-card"
+          />
+        </div>
+      </main>
+    ),
+    [onReload]
+  );
+
   return (
-    <ErrorBoundary
-      onReset={onReset}
-      onError={onError}
-      fallback={({ error, resetError }) => (
-        <main className="container" data-testid="root-error-boundary">
-          <ErrorBoundary fallback={null}>
-            <StatusDock summoner={null} />
-          </ErrorBoundary>
-          <div className="error-boundary-shell-body">
-            <ErrorFallbackCard
-              scope="shell"
-              error={error}
-              onRetry={resetError}
-              onReload={onReload}
-              testId="root-error-card"
-            />
-          </div>
-        </main>
-      )}
-    >
+    <ErrorBoundary onReset={onReset} onError={onError} fallback={renderFallback}>
       {children}
     </ErrorBoundary>
   );

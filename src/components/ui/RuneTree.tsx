@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ChampionBuild, RuneMetadata } from "../../types";
 import { TranslationKey, useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -81,7 +82,7 @@ function renderTreeHeader(
 /**
  * Structured rune tree panel with sub-cards matching ItemBlocks surface language and rich tooltips.
  */
-export function RuneTree({
+export const RuneTree = memo(function RuneTree({
   build,
   selectedRunePageIndex,
   onSelectRunePage,
@@ -230,4 +231,4 @@ export function RuneTree({
       </div>
     </section>
   );
-}
+});

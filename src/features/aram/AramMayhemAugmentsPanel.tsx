@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { AramAugmentEntry } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -104,7 +104,7 @@ interface AramMayhemAugmentsPanelProps {
   onRetryAugments: () => void;
 }
 
-export function AramMayhemAugmentsPanel({
+export const AramMayhemAugmentsPanel = memo(function AramMayhemAugmentsPanel({
   rarityFilter,
   onSelectRarityFilter,
   augmentSearch,
@@ -206,4 +206,4 @@ export function AramMayhemAugmentsPanel({
       </div>
     </>
   );
-}
+});

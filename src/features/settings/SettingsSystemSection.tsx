@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { CacheClearScope, LocalCacheInfo } from "../../types";
 import type { AppUpdateState, UpdateCheckResult } from "../../hooks/useAppUpdater";
 import type { AppDistributionInfo } from "../../services/ipc";
@@ -29,7 +30,7 @@ interface SettingsSystemSectionProps {
   onOpenLogsFolder?: () => void;
 }
 
-export function SettingsSystemSection({
+export const SettingsSystemSection = memo(function SettingsSystemSection({
   isActive = true,
   cacheInfo = null,
   cacheLoading = false,
@@ -89,4 +90,4 @@ export function SettingsSystemSection({
       </section>
     </div>
   );
-}
+});

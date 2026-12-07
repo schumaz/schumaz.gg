@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 import { ChampionBuild, ItemBlockKind } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -32,7 +32,7 @@ interface ItemBlocksProps {
   readOnly?: boolean;
 }
 
-export function ItemBlocks({
+export const ItemBlocks = memo(function ItemBlocks({
   build,
   selectedBuildIndex,
   onSelectBuild,
@@ -242,4 +242,4 @@ export function ItemBlocks({
       </div>
     </section>
   );
-}
+});

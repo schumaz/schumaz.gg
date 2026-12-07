@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { AppLocale, AutostartStatus } from "../../types";
 import type { AppDistributionInfo } from "../../services/ipc";
 import { useTranslation } from "../../i18n";
@@ -34,7 +35,7 @@ interface SettingsGeneralSectionProps {
   onCloseToTrayChange?: (enabled: boolean) => void;
 }
 
-export function SettingsGeneralSection({
+export const SettingsGeneralSection = memo(function SettingsGeneralSection({
   activeLocale,
   onSelectLanguage,
   autostartStatus = null,
@@ -189,4 +190,4 @@ export function SettingsGeneralSection({
       </section>
     </div>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import {
   RankedChampionEntry,
@@ -26,7 +27,7 @@ interface RankedTierListCardProps {
   onRetryTierList: () => void;
 }
 
-export function RankedTierListCard({
+export const RankedTierListCard = memo(function RankedTierListCard({
   tierLoading,
   tierData,
   tierError,
@@ -213,4 +214,4 @@ export function RankedTierListCard({
       )}
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { clampProfileBlur } from "./preferencesStorage";
 import type { ProfileBlurUpdateOptions } from "./useProfileAppearance";
 import { useTranslation } from "../../i18n";
@@ -19,7 +19,7 @@ interface SettingsAppearanceSectionProps {
   onRestartApp?: () => void;
 }
 
-export function SettingsAppearanceSection({
+export const SettingsAppearanceSection = memo(function SettingsAppearanceSection({
   profileBlur,
   onProfileBlurChange,
   wallpaperVisible,
@@ -236,4 +236,4 @@ export function SettingsAppearanceSection({
       </section>
     </div>
   );
-}
+});

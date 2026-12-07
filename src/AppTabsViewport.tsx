@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { ActiveTab } from "./types";
 import type { useAppUpdater } from "./hooks/useAppUpdater";
 import { useTabTransition } from "./hooks/useTabTransition";
@@ -68,6 +68,22 @@ export function AppTabsViewport({
   const handleRankedTierFilterChange = useCallback((tier: string) => updateNavigationState({ rankedChampionTierFilter: tier }), [updateNavigationState]);
   const handleArenaTierFilterChange = useCallback((tier: string) => updateNavigationState({ arenaChampionTierFilter: tier }), [updateNavigationState]);
 
+  const profileResetKeys = useMemo(() => [playerProfile.profile, lcu.summoner], [playerProfile.profile, lcu.summoner]);
+  const runesResetKeys = useMemo(() => [lcu.build, lcu.champSelect], [lcu.build, lcu.champSelect]);
+  const rankedResetKeys = useMemo(
+    () => [ranked.tierData, ranked.championBuild, ranked.selectedChampion],
+    [ranked.tierData, ranked.championBuild, ranked.selectedChampion]
+  );
+  const arenaResetKeys = useMemo(
+    () => [arena.tierData, arena.championBuild, arena.selectedChampion],
+    [arena.tierData, arena.championBuild, arena.selectedChampion]
+  );
+  const aramResetKeys = useMemo(
+    () => [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion],
+    [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion]
+  );
+  const settingsResetKeys = useMemo(() => [locale, preferences], [locale, preferences]);
+
   return (
     <div
       className="tabs-viewport"
@@ -76,7 +92,7 @@ export function AppTabsViewport({
       data-transition-dir={hasActiveTransition ? tabTransition.direction : undefined}
       aria-hidden={isBooting || isBlockedByOverlay || undefined}
     >
-      <TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={[playerProfile.profile, lcu.summoner]}>
+      <TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={profileResetKeys}>
         <ProfileTab
           summoner={lcu.summoner}
           profile={playerProfile.profile}
@@ -93,7 +109,7 @@ export function AppTabsViewport({
         />
       </TabErrorBoundary>
 
-      <TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={[lcu.build, lcu.champSelect]}>
+      <TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={runesResetKeys}>
         <ChampSelectTab
           isActive={activeTab === "runes"}
           build={lcu.build}
@@ -116,7 +132,7 @@ export function AppTabsViewport({
         />
       </TabErrorBoundary>
 
-      <TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={[ranked.tierData, ranked.championBuild, ranked.selectedChampion]}>
+      <TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={rankedResetKeys}>
         <RankedTab
           isActive={activeTab === "ranked"}
           filters={ranked.filters}
@@ -145,7 +161,7 @@ export function AppTabsViewport({
         />
       </TabErrorBoundary>
 
-      <TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={[arena.tierData, arena.championBuild, arena.selectedChampion]}>
+      <TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={arenaResetKeys}>
         <ArenaTab
           isActive={activeTab === "arena"}
           filters={arena.filters}
@@ -170,7 +186,7 @@ export function AppTabsViewport({
         />
       </TabErrorBoundary>
 
-      <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={[aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion]}>
+      <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={aramResetKeys}>
         <AramTab
           isActive={activeTab === "aram"}
           flashKey={preferences.flashKey}
@@ -181,7 +197,7 @@ export function AppTabsViewport({
         />
       </TabErrorBoundary>
 
-      <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={[locale, preferences]}>
+      <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={settingsResetKeys}>
         <SettingsTab
           isActive={activeTab === "settings"}
           preferences={preferences}

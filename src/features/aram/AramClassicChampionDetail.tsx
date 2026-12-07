@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import {
   AramChampionRank,
@@ -37,7 +38,7 @@ interface AramClassicChampionDetailProps {
  * Read-only Classic ARAM champion build detail screen reusing FiltersHeader,
  * SkillOrderPopover/Card, RuneTree, SpellsBar, and ItemBlocks.
  */
-export function AramClassicChampionDetail({
+export const AramClassicChampionDetail = memo(function AramClassicChampionDetail({
   selectedChampion,
   championBuild,
   buildLoading,
@@ -161,4 +162,4 @@ export function AramClassicChampionDetail({
       )}
     </div>
   );
-}
+});

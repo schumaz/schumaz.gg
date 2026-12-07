@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type { AramAugmentEntry, SpellMetadata } from "../../types";
@@ -33,6 +33,13 @@ export const AramTab = memo(function AramTab({
   const [mayhemChampSearch, setMayhemChampSearch] = useState("");
   const [augmentSearch, setAugmentSearch] = useState("");
   const [rarityFilter, setRarityFilter] = useState<AugmentRarityFilter>("all");
+  const deferredAramSearch = useDeferredValue(aramSearch);
+  const deferredMayhemChampSearch = useDeferredValue(mayhemChampSearch);
+  const deferredAugmentSearch = useDeferredValue(augmentSearch);
+
+  const handleSelectRarityFilter = useCallback((next: AugmentRarityFilter) => {
+    startTransition(() => setRarityFilter(next));
+  }, []);
 
   const { savedMode, showChooser, onSelectMode } = mode;
   const activeMode = savedMode ?? "aram";
@@ -46,16 +53,16 @@ export const AramTab = memo(function AramTab({
   const classicBuild = classic?.build ?? null;
 
   const filteredAramChampions = useMemo(() => {
-    const query = normalizeChampionSearch(aramSearch);
+    const query = normalizeChampionSearch(deferredAramSearch);
     if (!query) return currentChampions;
     return currentChampions.filter((c) => normalizeChampionSearch(c.name).includes(query));
-  }, [currentChampions, aramSearch]);
+  }, [currentChampions, deferredAramSearch]);
 
   const filteredMayhemChampions = useMemo(() => {
-    const query = normalizeChampionSearch(mayhemChampSearch);
+    const query = normalizeChampionSearch(deferredMayhemChampSearch);
     if (!query) return currentChampions;
     return currentChampions.filter((c) => normalizeChampionSearch(c.name).includes(query));
-  }, [currentChampions, mayhemChampSearch]);
+  }, [currentChampions, deferredMayhemChampSearch]);
 
   const selectedChampion = useMemo(() => {
     if (!selectedChampionKey) return null;
@@ -66,14 +73,14 @@ export const AramTab = memo(function AramTab({
     if (!selectedChampionKey) return [];
     const raw = augmentsByChampion[selectedChampionKey] ?? [];
     const sorted = sortAugmentsBestToWorst(raw);
-    const query = normalizeChampionSearch(augmentSearch);
+    const query = normalizeChampionSearch(deferredAugmentSearch);
 
     return sorted.filter((aug) => {
       if (rarityFilter !== "all" && aug.rarity !== rarityFilter) return false;
       if (query && !normalizeChampionSearch(aug.name).includes(query)) return false;
       return true;
     });
-  }, [selectedChampionKey, augmentsByChampion, rarityFilter, augmentSearch]);
+  }, [selectedChampionKey, augmentsByChampion, rarityFilter, deferredAugmentSearch]);
 
   const activeMayhemBuild = selectedChampionKey
     ? mayhem?.buildsByChampion?.[selectedChampionKey.trim().toLowerCase()] ?? null
@@ -127,11 +134,11 @@ export const AramTab = memo(function AramTab({
             flashKey={flashKey}
             selectedRunePageIndex={classic?.runePageIndex ?? 0}
             selectedBuildIndex={classic?.buildIndex ?? 0}
-            onDetailFilterChange={(filterType, val) => classic?.onDetailFilterChange?.(filterType, val)}
-            onBackToTierList={() => classic?.onBackToList?.()}
-            onRetryBuild={() => classic?.onRetryBuild?.()}
-            onSelectRunePage={(idx) => classic?.onSelectRunePage?.(idx)}
-            onSelectBuild={(idx) => classic?.onSelectBuild?.(idx)}
+            onDetailFilterChange={classic?.onDetailFilterChange ?? noop}
+            onBackToTierList={classic?.onBackToList ?? noop}
+            onRetryBuild={classic?.onRetryBuild ?? noop}
+            onSelectRunePage={classic?.onSelectRunePage ?? noop}
+            onSelectBuild={classic?.onSelectBuild ?? noop}
             motionClassName={subviewMotionClass}
           />
         ) : (
@@ -160,7 +167,7 @@ export const AramTab = memo(function AramTab({
           onSelectChampion={mayhem?.onSelectChampion ?? noop}
           onRetryTierList={tierList.onRetry}
           rarityFilter={rarityFilter}
-          onSelectRarityFilter={setRarityFilter}
+          onSelectRarityFilter={handleSelectRarityFilter}
           augmentSearch={augmentSearch}
           onAugmentSearchChange={setAugmentSearch}
           augmentsLoading={mayhem?.augmentsLoading ?? false}
@@ -168,15 +175,15 @@ export const AramTab = memo(function AramTab({
           currentAugments={currentAugments}
           onRetryAugments={mayhem?.onRetryAugments ?? noop}
           activePanel={mayhem?.panel ?? "augments"}
-          onSelectPanel={(panel) => mayhem?.onSelectPanel?.(panel)}
+          onSelectPanel={mayhem?.onSelectPanel ?? noop}
           mayhemBuild={activeMayhemBuild}
           mayhemBuildLoading={mayhem?.buildLoading ?? false}
           mayhemBuildError={mayhem?.buildError ?? null}
           mayhemOrderedSpells={mayhem?.orderedSpells ?? EMPTY_SPELLS}
           flashKey={flashKey}
           mayhemBuildIndex={mayhem?.buildIndex ?? 0}
-          onSelectMayhemBuild={(idx) => mayhem?.onSelectBuild?.(idx)}
-          onRetryMayhemBuild={mayhem?.onRetryBuild}
+          onSelectMayhemBuild={mayhem?.onSelectBuild ?? noop}
+          onRetryMayhemBuild={mayhem?.onRetryBuild ?? noop}
           isTabActive={isActive}
           motionClassName={subviewMotionClass}
         />

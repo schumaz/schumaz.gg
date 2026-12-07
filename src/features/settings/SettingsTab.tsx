@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from "react";
-import { UserPreferences } from "../../types";
+import { memo, useCallback, useEffect, useState } from "react";
+import type { CacheClearScope, UserPreferences } from "../../types";
 import type { AppUpdateState, UpdateCheckResult } from "../../hooks/useAppUpdater";
 import type { AppDistributionInfo } from "../../services/ipc";
 import { useTranslation } from "../../i18n";
@@ -87,6 +87,46 @@ export const SettingsTab = memo(function SettingsTab({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showDisablePatchProtectionModal]);
 
+  const setAutostartEnabled = autostart.setAutostartEnabled;
+  const clearLocalCache = localCache.clearCache;
+  const copyDiagnosticSummary = diagnostics.copySummary;
+  const openDiagnosticsLogsFolder = diagnostics.openLogsFolder;
+
+  const handleAutostartChange = useCallback(
+    (enabled: boolean) => {
+      void setAutostartEnabled(enabled);
+    },
+    [setAutostartEnabled]
+  );
+
+  const handleRequestDisablePatchProtection = useCallback(() => {
+    setShowDisablePatchProtectionModal(true);
+  }, []);
+
+  const handleClearCache = useCallback(
+    (scope: CacheClearScope) => {
+      void clearLocalCache(scope);
+    },
+    [clearLocalCache]
+  );
+
+  const handleCopyDiagnosticSummary = useCallback(() => {
+    void copyDiagnosticSummary();
+  }, [copyDiagnosticSummary]);
+
+  const handleOpenLogsFolder = useCallback(() => {
+    void openDiagnosticsLogsFolder();
+  }, [openDiagnosticsLogsFolder]);
+
+  const handleRevertPatchProtection = useCallback(() => {
+    setShowDisablePatchProtectionModal(false);
+  }, []);
+
+  const handleAcceptDisablePatchProtection = useCallback(() => {
+    setShowDisablePatchProtectionModal(false);
+    onUpdatePreference("patch48hProtection", false);
+  }, [onUpdatePreference]);
+
   return (
     <div
       className={`tab-content ${isActive ? "active-tab" : "inactive-tab"}`}
@@ -102,9 +142,7 @@ export const SettingsTab = memo(function SettingsTab({
           autostartLoading={autostart.loading}
           autostartUpdating={autostart.updating}
           autostartError={autostart.error}
-          onAutostartChange={(enabled) => {
-            void autostart.setAutostartEnabled(enabled);
-          }}
+          onAutostartChange={handleAutostartChange}
           distributionInfo={updates?.distributionInfo}
           closeToTray={general?.closeToTray ?? false}
           onCloseToTrayChange={general?.onCloseToTrayChange}
@@ -115,7 +153,7 @@ export const SettingsTab = memo(function SettingsTab({
           patch48hProtection={patch48hProtection}
           autoMarkDailyMissionsRead={autoMarkDailyMissionsRead}
           onUpdatePreference={onUpdatePreference}
-          onRequestDisablePatchProtection={() => setShowDisablePatchProtectionModal(true)}
+          onRequestDisablePatchProtection={handleRequestDisablePatchProtection}
         />
 
         <SettingsAppearanceSection
@@ -135,9 +173,7 @@ export const SettingsTab = memo(function SettingsTab({
           cacheLoading={localCache.loading}
           cacheClearing={localCache.clearing}
           cacheStatus={localCache.status}
-          onClearCache={(scope) => {
-            void localCache.clearCache(scope);
-          }}
+          onClearCache={handleClearCache}
           updateState={updates?.updateState}
           distributionInfo={updates?.distributionInfo}
           lastUpdateCheckResult={updates?.lastCheckResult}
@@ -148,22 +184,15 @@ export const SettingsTab = memo(function SettingsTab({
           diagnosticsCopying={diagnostics.copying}
           diagnosticsOpeningLogs={diagnostics.openingFolder}
           diagnosticsStatus={diagnostics.status}
-          onCopyDiagnosticSummary={() => {
-            void diagnostics.copySummary();
-          }}
-          onOpenLogsFolder={() => {
-            void diagnostics.openLogsFolder();
-          }}
+          onCopyDiagnosticSummary={handleCopyDiagnosticSummary}
+          onOpenLogsFolder={handleOpenLogsFolder}
         />
       </div>
 
       {showDisablePatchProtectionModal && (
         <PatchProtectionModal
-          onRevert={() => setShowDisablePatchProtectionModal(false)}
-          onAccept={() => {
-            setShowDisablePatchProtectionModal(false);
-            onUpdatePreference("patch48hProtection", false);
-          }}
+          onRevert={handleRevertPatchProtection}
+          onAccept={handleAcceptDisablePatchProtection}
         />
       )}
     </div>

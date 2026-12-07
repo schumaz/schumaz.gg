@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import {
@@ -83,6 +83,7 @@ export const RankedTab = memo(function RankedTab({
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState<string>(savedChampionTierFilter || "all");
+  const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
     if (savedChampionTierFilter) {
@@ -90,17 +91,22 @@ export const RankedTab = memo(function RankedTab({
     }
   }, [savedChampionTierFilter]);
 
-  const handleSelectTierFilter = (next: string) => {
-    setTierFilter(next);
-    onChampionTierFilterChange?.(next);
-  };
+  const handleSelectTierFilter = useCallback(
+    (next: string) => {
+      startTransition(() => {
+        setTierFilter(next);
+        onChampionTierFilterChange?.(next);
+      });
+    },
+    [onChampionTierFilterChange]
+  );
 
   const laneMeta = useMemo(() => getLaneMeta(t), [t]);
   const isAllLanes = filters.lane === "all";
 
   const filteredChampions = useMemo(() => {
     const raw = tierData?.champions ?? [];
-    const query = normalizeChampionSearch(search);
+    const query = normalizeChampionSearch(deferredSearch);
 
     return raw.filter((c) => {
       if (filters.lane !== "all" && c.lane !== filters.lane) return false;
@@ -108,7 +114,7 @@ export const RankedTab = memo(function RankedTab({
       if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
       return true;
     });
-  }, [tierData?.champions, filters.lane, tierFilter, search]);
+  }, [tierData?.champions, filters.lane, tierFilter, deferredSearch]);
 
   const tierGroups = useMemo(() => {
     return groupByTier(filteredChampions, isAllLanes ? "all" : "lane");
@@ -186,7 +192,7 @@ export const RankedTab = memo(function RankedTab({
             tierData={tierData}
             tierError={tierError}
             tierGroups={tierGroups}
-            search={search}
+            search={deferredSearch}
             tierFilter={tierFilter}
             laneFilter={filters.lane}
             isAllLanes={isAllLanes}

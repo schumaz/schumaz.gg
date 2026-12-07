@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import type { ArenaChampionEntry, ArenaTierListResponse } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -19,7 +20,7 @@ interface ArenaTierListCardProps {
 /**
  * Scrollable tier-grouped Arena (`3x6`) champion list displaying Top 3 rate, 1st place rate, pick rate, and ban rate.
  */
-export function ArenaTierListCard({
+export const ArenaTierListCard = memo(function ArenaTierListCard({
   tierLoading,
   tierData,
   tierError,
@@ -168,4 +169,4 @@ export function ArenaTierListCard({
       )}
     </div>
   );
-}
+});

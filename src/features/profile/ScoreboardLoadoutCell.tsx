@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getAugmentRarityClass } from "../../utils/augmentRarity";
@@ -29,7 +30,7 @@ export interface MatchLoadoutData {
   augment_ids?: number[];
 }
 
-export function ScoreboardAugmentsStrip({
+export const ScoreboardAugmentsStrip = memo(function ScoreboardAugmentsStrip({
   augmentIds,
   augmentMetadata,
   focusableTooltips = true,
@@ -73,13 +74,13 @@ export function ScoreboardAugmentsStrip({
       })}
     </div>
   );
-}
+});
 
 /**
  * Renders summoner spells plus either Arena/Mayhem augments or keystone/secondary rune icons.
  * Used directly inside `.match-champ-col` (with `focusableTooltips={false}`) and inside `.sb-loadout-cell`.
  */
-export function MatchLoadoutSlots({
+export const MatchLoadoutSlots = memo(function MatchLoadoutSlots({
   loadout,
   runeMetadata,
   spellMetadata,
@@ -193,9 +194,9 @@ export function MatchLoadoutSlots({
       )}
     </>
   );
-}
+});
 
-export function ScoreboardLoadoutCell({
+export const ScoreboardLoadoutCell = memo(function ScoreboardLoadoutCell({
   participant,
   runeMetadata,
   spellMetadata,
@@ -216,4 +217,4 @@ export function ScoreboardLoadoutCell({
       />
     </div>
   );
-}
+});

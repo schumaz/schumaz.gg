@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import { AramAugmentEntry, AramChampionRank, AramMode, ChampionBuild, FlashKeyPreference, SpellMetadata } from "../../types";
@@ -42,7 +43,9 @@ interface AramMayhemViewProps {
   motionClassName?: string;
 }
 
-export function AramMayhemView({
+const noop = () => {};
+
+export const AramMayhemView = memo(function AramMayhemView({
   currentChampions, filteredMayhemChampions, isLoadingList, listError, mayhemChampSearch,
   onMayhemChampSearchChange, selectedChampionKey, selectedChampion, onSelectChampion, onRetryTierList,
   rarityFilter, onSelectRarityFilter, augmentSearch, onAugmentSearchChange, augmentsLoading,
@@ -211,8 +214,8 @@ export function AramMayhemView({
                     orderedSpells={mayhemOrderedSpells}
                     flashKey={flashKey}
                     selectedBuildIndex={mayhemBuildIndex}
-                    onSelectBuild={(idx) => onSelectMayhemBuild?.(idx)}
-                    onRetryBuild={() => onRetryMayhemBuild?.()}
+                    onSelectBuild={onSelectMayhemBuild ?? noop}
+                    onRetryBuild={onRetryMayhemBuild ?? noop}
                   />
                 )}
               </div>
@@ -222,4 +225,4 @@ export function AramMayhemView({
       </div>
     </div>
   );
-}
+});

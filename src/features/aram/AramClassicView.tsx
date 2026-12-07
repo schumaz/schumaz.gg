@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { AramChampionRank, AramMode } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -17,7 +18,7 @@ interface AramClassicViewProps {
   motionClassName?: string;
 }
 
-export function AramClassicView({
+export const AramClassicView = memo(function AramClassicView({
   currentChampions,
   filteredAramChampions,
   isLoadingList,
@@ -138,4 +139,4 @@ export function AramClassicView({
       </div>
     </div>
   );
-}
+});
