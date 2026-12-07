@@ -90,6 +90,58 @@ describe("Page & Subview Transitions", () => {
     });
   });
 
+  it("commits tab transition attributes in a single render pass without synchronous double-renders", () => {
+    vi.useFakeTimers();
+    const committedStates: Array<{
+      renderCount: number;
+      enteringTab: ActiveTab | null;
+      exitingTab: ActiveTab | null;
+      direction: string;
+    }> = [];
+    let renders = 0;
+
+    const { rerender } = renderHook(
+      ({ tab }: { tab: ActiveTab }) => {
+        renders += 1;
+        const state = useTabTransition(tab, false);
+        committedStates.push({ renderCount: renders, ...state });
+        return state;
+      },
+      { initialProps: { tab: "profile" as ActiveTab } }
+    );
+
+    expect(renders).toBe(1);
+    rerender({ tab: "ranked" });
+    expect(renders).toBe(2);
+    expect(committedStates[1]).toEqual({
+      renderCount: 2,
+      enteringTab: "ranked",
+      exitingTab: "profile",
+      direction: "forward",
+    });
+
+    // Re-rendering with the same activeTab does not emit a new transition or extra render
+    rerender({ tab: "ranked" });
+    expect(renders).toBe(3);
+    expect(committedStates[2]).toEqual({
+      renderCount: 3,
+      enteringTab: "ranked",
+      exitingTab: "profile",
+      direction: "forward",
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(TAB_TRANSITION_CLEANUP_MS);
+    });
+    expect(renders).toBe(4);
+    expect(committedStates[3]).toEqual({
+      renderCount: 4,
+      enteringTab: null,
+      exitingTab: null,
+      direction: "forward",
+    });
+  });
+
   it("animates intra-tab subviews only when the tab remains active and clears after completion", () => {
     vi.useFakeTimers();
     const { result, rerender } = renderHook(

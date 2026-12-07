@@ -202,5 +202,13 @@ describe("Tooltip component", () => {
 
     fireEvent.focus(button);
     expect(screen.getByRole("tooltip")).toHaveTextContent("Spell info");
+
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    fireEvent.focus(button);
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    fireEvent.blur(window);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

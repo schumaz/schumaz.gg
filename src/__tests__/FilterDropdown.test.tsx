@@ -61,6 +61,71 @@ describe("FilterDropdown scrollIntoView isolation", () => {
         "data-highlighted",
         "true"
       );
+
+      scrollSpy.mockClear();
+      fireEvent.keyDown(trigger, { key: "End" });
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("option", { name: "Option 4" })).toHaveAttribute(
+        "data-highlighted",
+        "true"
+      );
+
+      scrollSpy.mockClear();
+      fireEvent.keyDown(trigger, { key: "ArrowUp" });
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      expect(option3).toHaveAttribute("data-highlighted", "true");
+
+      // Re-entering already highlighted option via pointer must not call scrollIntoView
+      scrollSpy.mockClear();
+      fireEvent.mouseEnter(option3);
+      expect(scrollSpy).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
+  it("commits selection on click without scrollIntoView, closes menu, and supports closed-mode keyboard selection", () => {
+    const scrollSpy = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+    const onChange = vi.fn();
+
+    try {
+      render(
+        <div>
+          <span id="test-dd2-label">Lane</span>
+          <FilterDropdown
+            id="test-dd2"
+            labelId="test-dd2-label"
+            testId="test-dd2-trigger"
+            value="opt-1"
+            options={[
+              { value: "opt-1", label: "Alpha" },
+              { value: "opt-2", label: "Bravo" },
+              { value: "opt-3", label: "Charlie" },
+            ]}
+            onChange={onChange}
+          />
+        </div>
+      );
+
+      const trigger = screen.getByTestId("test-dd2-trigger");
+      fireEvent.click(trigger);
+      scrollSpy.mockClear();
+
+      const bravo = screen.getByRole("option", { name: "Bravo" });
+      fireEvent.mouseEnter(bravo);
+      fireEvent.click(bravo);
+
+      expect(onChange).toHaveBeenCalledWith("opt-2");
+      expect(scrollSpy).not.toHaveBeenCalled();
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Typeahead while closed selects matching option without opening or scrolling
+      fireEvent.keyDown(trigger, { key: "c" });
+      expect(onChange).toHaveBeenCalledWith("opt-3");
+      expect(scrollSpy).not.toHaveBeenCalled();
     } finally {
       Element.prototype.scrollIntoView = originalScrollIntoView;
     }

@@ -74,6 +74,8 @@ mod tests {
         assert!(!enabled_args.contains("--force-gpu-mem-available-mb"));
         assert!(!enabled_args.contains("--gpu-program-cache-size-kb"));
         assert!(enabled_args.contains(WRY_DEFAULT_DISABLED_FEATURES));
+        assert!(enabled_args.contains(EXTRA_DISABLED_FEATURES));
+        assert!(enabled_args.contains(SHARED_RUNTIME_ARGS));
         assert!(enabled_args.contains("--renderer-process-limit=1"));
         assert!(enabled_args.contains("--js-flags=--max-old-space-size=128"));
         assert!(!enabled_args.contains("--enable-zero-copy"));
@@ -83,10 +85,13 @@ mod tests {
         let disabled_args = browser_args_for_hardware_acceleration(false);
         assert!(disabled_args.contains("--disable-gpu"));
         assert!(disabled_args.contains("--disable-gpu-compositing"));
+        assert!(!disabled_args.contains("--enable-gpu-rasterization"));
         assert!(disabled_args.contains("--enable-features=CalculateNativeWinOcclusion"));
         assert!(!disabled_args.contains("--force-gpu-mem-available-mb"));
         assert!(!disabled_args.contains("--gpu-program-cache-size-kb"));
         assert!(disabled_args.contains(WRY_DEFAULT_DISABLED_FEATURES));
+        assert!(disabled_args.contains(EXTRA_DISABLED_FEATURES));
+        assert!(disabled_args.contains(SHARED_RUNTIME_ARGS));
         assert!(!disabled_args.contains("--enable-zero-copy"));
         assert_eq!(disabled_args.matches("--disable-features=").count(), 1);
         assert_eq!(disabled_args.matches("--enable-features=").count(), 1);
