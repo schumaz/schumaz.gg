@@ -106,21 +106,10 @@
   box-shadow: 0 0 6px rgba(248, 113, 113, 0.5);
 }
 
-.tier-filter-dot.tier-1 {
-  background: #60a5fa;
-}
-
-.tier-filter-dot.tier-2 {
-  background: #4ade80;
-}
-
-.tier-filter-dot.tier-3 {
-  background: #facc15;
-}
-
-.tier-filter-dot.tier-4 {
-  background: #94a3b8;
-}
+.tier-filter-dot.tier-1 { background: #60a5fa; }
+.tier-filter-dot.tier-2 { background: #4ade80; }
+.tier-filter-dot.tier-3 { background: #facc15; }
+.tier-filter-dot.tier-4 { background: #94a3b8; }
 
 /* Main Scrollable List Card */
 .tierlist-list-card {
@@ -177,7 +166,9 @@
 }
 
 .tierlist-champ-row {
+  position: relative;
   width: 100%;
+  contain: layout style paint;
   content-visibility: auto;
   contain-intrinsic-block-size: auto 48px;
   display: flex;
@@ -192,24 +183,28 @@
   font-family: inherit;
   cursor: pointer;
   outline: none;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    transform 0.12s ease;
+  transition: transform 0.12s ease;
 }
 
-.tierlist-champ-row:hover {
+.tierlist-champ-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
   background: var(--bg-card-hover);
-  border-color: var(--accent-border);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  opacity: 0;
+  transition: opacity 0.14s ease;
 }
 
-.tierlist-champ-row:active {
-  transform: scale(0.996);
-}
+.tierlist-champ-row:hover::after { opacity: 1; }
+.tierlist-champ-row:active { transform: scale(0.996); }
 
 .tierlist-champ-row:focus-visible {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px var(--accent-subtle);
+  box-shadow: inset 0 0 0 1px var(--accent-primary);
 }
 
 .tierlist-rank-num {

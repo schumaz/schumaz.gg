@@ -416,10 +416,12 @@ img {
   will-change: auto !important;
 }
 
-.tabs-viewport:not([data-exiting-tab="profile"]) > [data-tab="profile"].inactive-tab,
-.tabs-viewport:not([data-exiting-tab="profile"]) > [data-tab="profile"].inactive-tab *,
-.tab-content.inactive-tab:not([data-tab="profile"]),
-.tab-content.inactive-tab:not([data-tab="profile"]) * {
+.tab-content.inactive-tab,
+.tab-content.inactive-tab *,
+.tab-content.inactive-tab *::before,
+.tab-content.inactive-tab *::after,
+.tabs-viewport[data-transition-dir] .tab-content *,
+.tabs-viewport[data-transition-dir] .tab-content *::before {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -518,11 +520,9 @@ img {
 
 .gpu-effects-disabled .status-badge,
 .gpu-effects-disabled .update-pill,
-.gpu-effects-disabled .profile-hero-card,
-.gpu-effects-disabled .profile-section-card,
-.gpu-effects-disabled .profile-matches-card,
 .gpu-effects-disabled .ranked-lane-section-header,
 .gpu-effects-disabled .card,
+.gpu-effects-disabled .card::before,
 .gpu-effects-disabled .modal-backdrop,
 .gpu-effects-disabled .language-onboarding-backdrop {
   backdrop-filter: none !important;

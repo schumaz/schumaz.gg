@@ -113,4 +113,34 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(skeletonCss).not.toContain(".language-onboarding-");
     expect(skeletonCss).not.toContain(".settings-language-");
   });
+
+  it("isolates profile backdrop blur, suspends blur during tab transitions, and uses compositor-only hover layers", () => {
+    const profileCss = readFileSync("src/features/profile/ProfileTab.css", "utf8") as string;
+    const tokensCss = readFileSync("src/styles/tokens-shell.css", "utf8") as string;
+    const cardsCss = readFileSync("src/styles/cards-controls.css", "utf8") as string;
+    const dockCss = readFileSync("src/styles/navigation-dock.css", "utf8") as string;
+    const tierListCss = readFileSync("src/styles/TierListShared.css", "utf8") as string;
+    const matchesCss = readFileSync("src/features/profile/ProfileMatches.css", "utf8") as string;
+    const heroCss = readFileSync("src/features/profile/ProfileHeroCard.css", "utf8") as string;
+    const aramMayhemCss = readFileSync("src/features/aram/AramMayhem.css", "utf8") as string;
+
+    expect(profileCss).toMatch(
+      /\.profile-view:not\(\.profile-blur-off\)\s+\.card:not\(\.idle-card\)::before\s*\{[^}]*contain:\s*layout paint;[^}]*backdrop-filter:\s*blur\(/
+    );
+    expect(tokensCss).toMatch(
+      /\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
+    );
+    expect(tokensCss).toContain(".gpu-effects-disabled .card::before");
+
+    expect(matchesCss).not.toMatch(/transition:\s*all\b/);
+    expect(heroCss).not.toMatch(/transition:\s*all\b/);
+    expect(cardsCss).toMatch(/\.card::after\s*\{[^}]*transition:\s*opacity\b/);
+    expect(dockCss).toMatch(/\.floating-dock::before\s*\{[^}]*transition:\s*opacity\b/);
+    expect(dockCss).not.toMatch(/\.dock-icon-img\s*\{[^}]*\bfilter:/);
+
+    expect(tierListCss).toMatch(/\.tierlist-champ-row\s*\{[^}]*contain:\s*layout style paint;/);
+    expect(matchesCss).toMatch(/\.match-card\s*\{[^}]*contain:\s*layout style paint;/);
+    expect(aramMayhemCss).toMatch(/\.aram-mayhem-champ-row\s*\{[^}]*contain:\s*layout style paint;/);
+    expect(aramMayhemCss).toMatch(/\.aram-augment-row\s*\{[^}]*contain:\s*layout style paint;/);
+  });
 });

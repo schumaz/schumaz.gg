@@ -70,18 +70,29 @@
 }
 
 .profile-view .card:not(.idle-card) {
+  position: relative;
+  z-index: 1;
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.28);
 }
 
-.profile-view:not(.profile-blur-off) .card:not(.idle-card) {
+/* Isolate backdrop blur on a static sibling layer so inner hovers never re-sample the wallpaper */
+.profile-view:not(.profile-blur-off) .card:not(.idle-card)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  contain: layout paint;
   backdrop-filter: blur(var(--profile-ui-blur, 16px));
   -webkit-backdrop-filter: blur(var(--profile-ui-blur, 16px));
 }
 
-.container.profile-blur-off .profile-view .card:not(.idle-card),
-.profile-view.profile-blur-off .card:not(.idle-card) {
+.container.profile-blur-off .profile-view .card:not(.idle-card)::before,
+.profile-view.profile-blur-off .card:not(.idle-card)::before {
+  content: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }

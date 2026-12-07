@@ -62,11 +62,27 @@
   z-index: 100;
 }
 
-.floating-dock:hover {
+.floating-dock::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid transparent;
+  border-radius: inherit;
   background-image:
     var(--dock-surface-gradient-hover),
     var(--dock-border-gradient-hover);
+  background-origin: padding-box, border-box;
+  background-clip: padding-box, border-box;
+  background-repeat: no-repeat;
   box-shadow: var(--dock-shadow-hover);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.floating-dock:hover::before {
+  opacity: 1;
 }
 
 .dock-btn {
@@ -84,17 +100,26 @@
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  transition:
-    background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.15s ease;
+  transition: transform 0.15s ease;
+}
+
+.dock-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: rgba(255, 255, 255, 0.055);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dock-btn:hover:not(.active) {
   color: var(--text-primary);
-  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dock-btn:hover:not(.active)::before {
+  opacity: 1;
 }
 
 .dock-btn:active {
@@ -113,7 +138,7 @@
   width: var(--icon-dock-size);
   height: var(--icon-dock-size);
   display: block;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s ease;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dock-btn.active .dock-icon {
@@ -125,12 +150,13 @@
   width: var(--icon-dock-size);
   height: var(--icon-dock-size);
   object-fit: contain;
-  filter: saturate(0.75) brightness(0.9);
+  opacity: 0.78;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
 }
 
 .dock-btn:hover .dock-icon-img,
 .dock-btn.active .dock-icon-img {
-  filter: none;
+  opacity: 1;
 }
 
 .dock-active-pill {
