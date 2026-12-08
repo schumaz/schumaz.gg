@@ -1,6 +1,7 @@
 use super::augments::{AramAugmentsQuery, fetch_aram_mayhem_augments_internal};
-use super::cache::aram_augments_file_path;
+use super::cache::{aram_augments_cache_key, aram_augments_file_path};
 use super::{AramTierQuery, fetch_aram_tier_list_internal};
+use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{
     AppLocale, AramAugmentEntry, AramMode, ArenaAugmentMetadata, ChampionMetadata,
@@ -39,9 +40,12 @@ fn make_dd() -> DataDragonCache {
             (62, champ_meta(62, "MonkeyKing", "Wukong")),
         ]),
         arena_augments: HashMap::from([
+            (1030, aug_meta(1030, "Eureca", "Bonus AP.", "eureka_small.png", 8)),
+            (1032, aug_meta(1032, "Carrasco", "Dano bônus.", "executioner_small.png", 4)),
             (1074, aug_meta(1074, "Raio Encolhedor", "", "shrinkray_small.png", 4)),
             (2062, aug_meta(2062, "Conjuração Ecoante", "Conjura duas vezes.", "echo_small.png", 8)),
             (3075, aug_meta(3075, "Coice", "Causa dano bônus.", "recoil_small.png", 4)),
+            (3176, aug_meta(3176, "", "", "pentakill_small.png", 4)),
         ]),
         ..Default::default()
     }
@@ -72,70 +76,47 @@ async fn test_augments_html_primary_fetches_all_tiers_with_canonical_slug_and_fa
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
-    // 1. HTML RSC primary resolves canonical slug ("Wukong" -> "monkeyking") and returns all tiers
-    //    (S + C) in 1 single request with 0 MCP calls.
+    // 1. HTML RSC primary resolves canonical slug ("Wukong" -> "monkeyking") and returns all 6 tiers
+    //    (S..E: 0..=5) in 1 single request with 0 MCP calls.
     let html_body = html_augments_response(
-        r#"[{"id":3075,"name":"Coice","tier":0,"performance":99.6,"popular":3.8},{"id":1074,"name":"Raio Encolhedor","tier":3,"performance":79.75,"popular":0.22,"desc":"HTML desc."}]"#,
+        r#"[{"id":3075,"name":"Coice","tier":0,"performance":99.6,"popular":3.8},{"id":3176,"name":"Fortalece!","tier":1,"performance":95.1,"popular":2.5,"desc":"Fortalecido."},{"id":1030,"name":"Eureca","tier":2,"performance":90.2,"popular":1.9},{"id":1074,"name":"Raio Encolhedor","tier":3,"performance":79.75,"popular":0.22,"desc":"HTML desc."},{"id":2062,"name":"Conjuração Ecoante","tier":4,"performance":72.0,"popular":0.15},{"id":1032,"name":"Carrasco","tier":5,"performance":60.0,"popular":0.05}]"#,
     );
-    Mock::given(method("GET"))
-        .and(path("/html_primary/monkeyking/augments"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(html_body))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/mcp_unused"))
-        .respond_with(ResponseTemplate::new(200))
-        .expect(0)
-        .mount(&server)
-        .await;
+    Mock::given(method("GET")).and(path("/html_primary/monkeyking/augments"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(html_body)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path("/mcp_unused"))
+        .respond_with(ResponseTemplate::new(200)).expect(0).mount(&server).await;
 
     let (mcp_unused_url, html_primary_url) = (
         format!("{}/mcp_unused", server.uri()),
         format!("{}/html_primary", server.uri()),
     );
     let primary_query = AramAugmentsQuery {
-        champion_key: "Wukong",
-        mcp_endpoint: &mcp_unused_url,
-        web_base: &html_primary_url,
-        locale: AppLocale::PtBr,
-        aram_dir: Some(&dir),
-        known_latest: Some("16.25"),
+        champion_key: "Wukong", mcp_endpoint: &mcp_unused_url, web_base: &html_primary_url,
+        locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
         html_fallback_enabled: true,
     };
 
-    let full = fetch_aram_mayhem_augments_internal(&client, &primary_query, &dd)
-        .await
-        .unwrap();
-    assert_eq!(full.len(), 2);
-    assert_eq!((full[0].id, full[0].tier), (3075, 0));
-    assert_eq!((full[1].id, full[1].tier, full[1].performance), (1074, 3, 79.75));
+    let full = fetch_aram_mayhem_augments_internal(&client, &primary_query, &dd).await.unwrap();
+    assert_eq!(full.iter().map(|a| a.tier).collect::<Vec<_>>(), vec![0, 1, 2, 3, 4, 5]);
+    assert_eq!((full[1].id, full[1].name.as_str()), (3176, "Fortalece!"));
     let disk_env = crate::storage::read_lz4_envelope::<Vec<AramAugmentEntry>>(
         &aram_augments_file_path(&dir, AppLocale::PtBr, "monkeyking"),
     )
     .unwrap();
-    assert_eq!(disk_env.payload.len(), 2);
+    assert_eq!(disk_env.payload.len(), 6);
 
-    // 2. When HTML primary returns 503 and there is no disk cache, falls back to MCP.
+    // 2. When HTML primary returns 503 and there is no disk cache, falls back to MCP without
+    //    persisting the degraded payload (tier >= 3) to disk (72h) or RAM.
     let mcp_dsl = "class Augment: id,name,desc,tier,performance,popular\nLolListAramAugments(Data([Augment(1074,\"Raio Encolhedor\",\"MCP desc.\",3,79.75,0.22)]))";
-    Mock::given(method("GET"))
-        .and(path("/html_down/twistedfate/augments"))
-        .respond_with(ResponseTemplate::new(503))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/mcp_fallback"))
+    Mock::given(method("GET")).and(path("/html_down/twistedfate/augments"))
+        .respond_with(ResponseTemplate::new(503)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path("/mcp_fallback"))
         .and(body_string_contains("lol_list_aram_augments"))
         .and(body_string_contains("\"champion_id\":4"))
         .and(body_string_contains("\"lang\":\"pt_BR\""))
-        .and(body_string_contains(
-            "data.augments[].{id,name,desc,tier,performance,popular}",
-        ))
+        .and(body_string_contains("data.augments[].{id,name,desc,tier,performance,popular}"))
         .respond_with(ResponseTemplate::new(200).set_body_json(mcp_text_response(mcp_dsl)))
-        .expect(1)
-        .mount(&server)
-        .await;
+        .expect(1).mount(&server).await;
 
     let dir_fb = dir.join("fallback");
     std::fs::create_dir_all(&dir_fb).unwrap();
@@ -143,23 +124,16 @@ async fn test_augments_html_primary_fetches_all_tiers_with_canonical_slug_and_fa
         format!("{}/mcp_fallback", server.uri()),
         format!("{}/html_down", server.uri()),
     );
-    let fallback = fetch_aram_mayhem_augments_internal(
-        &client,
-        &AramAugmentsQuery {
-            champion_key: "Twisted Fate",
-            mcp_endpoint: &mcp_fb_url,
-            web_base: &html_down_url,
-            locale: AppLocale::PtBr,
-            aram_dir: Some(&dir_fb),
-            known_latest: Some("16.25"),
-            html_fallback_enabled: true,
-        },
-        &dd,
-    )
-    .await
-    .unwrap();
+    let fb_query = AramAugmentsQuery {
+        champion_key: "Twisted Fate", mcp_endpoint: &mcp_fb_url, web_base: &html_down_url,
+        locale: AppLocale::PtBr, aram_dir: Some(&dir_fb), known_latest: Some("16.25"),
+        html_fallback_enabled: true,
+    };
+    let fallback = fetch_aram_mayhem_augments_internal(&client, &fb_query, &dd).await.unwrap();
     assert_eq!((fallback.len(), fallback[0].id, fallback[0].tier), (1, 1074, 3));
     assert!(!aram_augments_file_path(&dir_fb, AppLocale::PtBr, "twistedfate").exists());
+    let fb_key = aram_augments_cache_key(AppLocale::PtBr, &mcp_fb_url, &html_down_url, "twistedfate");
+    assert!(build_provider_caches().aram_augments.get_ram(&fb_key, None).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -21,18 +21,32 @@ fn aug_meta(id: i32, name: &str, desc: &str, icon: &str, rarity: i32) -> ArenaAu
 fn make_dd() -> DataDragonCache {
     DataDragonCache {
         version: "16.25.1".to_string(),
-        champions: HashMap::from([(
-            4,
-            ChampionMetadata {
-                champion_id: 4,
-                key_name: "TwistedFate".to_string(),
-                display_name: "Twisted Fate".to_string(),
-                icon_url:
-                    "https://ddragon.leagueoflegends.com/cdn/16.25.1/img/champion/TwistedFate.png"
-                        .to_string(),
-            },
-        )]),
+        champions: HashMap::from([
+            (
+                4,
+                ChampionMetadata {
+                    champion_id: 4,
+                    key_name: "TwistedFate".to_string(),
+                    display_name: "Twisted Fate".to_string(),
+                    icon_url:
+                        "https://ddragon.leagueoflegends.com/cdn/16.25.1/img/champion/TwistedFate.png"
+                            .to_string(),
+                },
+            ),
+            (
+                62,
+                ChampionMetadata {
+                    champion_id: 62,
+                    key_name: "MonkeyKing".to_string(),
+                    display_name: "Wukong".to_string(),
+                    icon_url:
+                        "https://ddragon.leagueoflegends.com/cdn/16.25.1/img/champion/MonkeyKing.png"
+                            .to_string(),
+                },
+            ),
+        ]),
         arena_augments: HashMap::from([
+            (1050, aug_meta(1050, "Ghost Card", "Removed.", "ghost_small.png", 1)),
             (
                 1074,
                 aug_meta(1074, "Raio Encolhedor", "", "shrinkray_small.png", 4),
@@ -58,6 +72,7 @@ fn make_dd() -> DataDragonCache {
                 ),
             ),
             (3075, aug_meta(3075, "Coice", "", "recoil_small.png", 4)),
+            (3176, aug_meta(3176, "", "", "pentakill_small.png", 4)),
         ]),
         ..Default::default()
     }
@@ -77,6 +92,8 @@ fn test_resolve_champion_id_for_aram_handles_key_display_and_numeric() {
     assert_eq!(resolve_champion_id_for_aram("Twisted Fate", &dd), Some(4));
     assert_eq!(resolve_champion_id_for_aram("TwistedFate", &dd), Some(4));
     assert_eq!(resolve_champion_id_for_aram("twistedfate", &dd), Some(4));
+    assert_eq!(resolve_champion_id_for_aram("Wukong", &dd), Some(62));
+    assert_eq!(resolve_champion_id_for_aram("monkeyking", &dd), Some(62));
     assert_eq!(resolve_champion_id_for_aram("4", &dd), Some(4));
     assert_eq!(resolve_champion_id_for_aram("unknownchamp", &dd), None);
     assert_eq!(resolve_champion_id_for_aram("", &dd), None);
@@ -268,4 +285,29 @@ fn test_parse_mcp_augments_dsl_handles_unquoted_multibyte_utf8_safely() {
         (parsed[1].id, parsed[1].desc.as_deref()),
         (2062, Some("증강 설명 (15%)"))
     );
+}
+
+#[test]
+fn test_parse_mcp_augments_preserves_3176_and_filters_ghost_cards() {
+    let json_payload = serde_json::json!({
+        "data": {
+            "augments": [
+                { "id": 3176, "name": "Empower!", "desc": "Empowered.", "tier": 0, "performance": 92.4, "popular": 2.1 },
+                { "id": 1074, "name": "Shrink Ray", "desc": "Reduces damage.", "tier": 3, "performance": 79.7, "popular": 0.3 },
+                { "id": 1050, "name": null, "desc": "", "tier": 5, "performance": 40.0, "popular": 0.0 },
+                { "id": 3075, "name": "   ", "desc": "", "tier": 5, "performance": 41.0, "popular": 0.0 }
+            ]
+        }
+    });
+    let mut parsed =
+        parse_aram_mayhem_augments_mcp_for_locale(&json_payload, &make_dd(), AppLocale::EnUs)
+            .unwrap();
+    assert_eq!(parsed.len(), 2);
+    assert!(!parsed.iter().any(|a| a.id == 1050 || a.id == 3075));
+    assert_eq!((parsed[0].id, parsed[0].name.as_str(), parsed[0].rarity), (3176, "Empower!", Some(4)));
+    assert!(parsed[0].icon_url.ends_with("/pentakill_small.png"));
+    assert_eq!((parsed[1].id, parsed[1].name.as_str()), (1074, "Raio Encolhedor"));
+
+    crate::build_provider::analytics::aram::cache::rehydrate_aram_augments(&mut parsed, &make_dd());
+    assert_eq!((parsed[0].id, parsed[0].name.as_str(), parsed[0].rarity), (3176, "Empower!", Some(4)));
 }

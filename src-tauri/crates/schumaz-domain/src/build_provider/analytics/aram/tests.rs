@@ -34,6 +34,7 @@ fn test_ddragon() -> DataDragonCache {
         champions: HashMap::from([
             (4, champ_meta(4, "TwistedFate", "Twisted Fate")),
             (50, champ_meta(50, "Swain", "Swain")),
+            (62, champ_meta(62, "MonkeyKing", "Wukong")),
             (103, champ_meta(103, "Ahri", "Ahri")),
         ]),
         arena_augments: HashMap::from([
@@ -48,10 +49,13 @@ fn test_ddragon() -> DataDragonCache {
                 ),
             ),
             (1032, aug_meta(1032, "Carrasco", "Dano bônus.", "executioner_small.png", 4)),
+            (1050, aug_meta(1050, "Carta Fantasma A", "", "ghost_a.png", 1)),
             (
                 1074,
                 aug_meta(1074, "Raio Encolhedor", "", "shrinkray_small.png", 4),
             ),
+            (1341, aug_meta(1341, "Carta Fantasma B", "", "ghost_b.png", 1)),
+            (1374, aug_meta(1374, "Carta Fantasma C", "", "ghost_c.png", 4)),
             (
                 2062,
                 aug_meta(
@@ -81,7 +85,7 @@ fn html_single_augment_response(id: i32, tier: i32, desc: &str) -> String {
 }
 
 #[test]
-fn test_aram_mayhem_augments_web_base_varies_by_locale() {
+fn test_aram_mayhem_augments_web_base_and_canonical_slug_resolution() {
     assert_eq!(
         aram_mayhem_augments_web_base(AppLocale::PtBr),
         "https://op.gg/pt/lol/modes/aram-mayhem"
@@ -90,6 +94,11 @@ fn test_aram_mayhem_augments_web_base_varies_by_locale() {
         aram_mayhem_augments_web_base(AppLocale::EnUs),
         "https://op.gg/lol/modes/aram-mayhem"
     );
+    let dd = test_ddragon();
+    assert_eq!(resolve_canonical_champion_slug("Wukong", &dd), "monkeyking");
+    assert_eq!(resolve_canonical_champion_slug("62", &dd), "monkeyking");
+    assert_eq!(resolve_canonical_champion_slug("Twisted Fate", &dd), "twistedfate");
+    assert_eq!(resolve_canonical_champion_slug("Mel", &dd), "mel");
 }
 
 #[test]
@@ -179,19 +188,32 @@ fn test_rehydrate_aram_names_and_augments_preserve_desc_and_clean_icons() {
             icon_url: "https://legacy-cdn.example/pentakill.png".to_string(),
             desc: "Fortalecido".to_string(),
         },
+        AramAugmentEntry {
+            id: 3176, name: "Empower!".to_string(), tier: 0, rarity: None,
+            performance: 86.7, popular: 1.89,
+            icon_url: "https://legacy-cdn.example/pentakill.png".to_string(),
+            desc: "Empowered".to_string(),
+        },
+        AramAugmentEntry {
+            id: 3176, name: "   ".to_string(), tier: 0, rarity: None,
+            performance: 86.7, popular: 1.89,
+            icon_url: "https://legacy-cdn.example/pentakill.png".to_string(),
+            desc: "Blank name dropped".to_string(),
+        },
     ];
     rehydrate_aram_augments(&mut augs, &dd);
-    assert_eq!(augs.len(), 2);
+    assert_eq!(augs.len(), 3);
     assert_eq!((augs[0].name.as_str(), augs[0].rarity), ("Coice", Some(4)));
     assert!(augs[0].icon_url.starts_with("https://raw.communitydragon.org/"));
     assert_eq!(augs[0].desc, "Descrição preservada.");
     assert_eq!((augs[1].name.as_str(), augs[1].rarity), ("Fortalece!", Some(4)));
     assert!(augs[1].icon_url.ends_with("/pentakill_small.png"));
+    assert_eq!((augs[2].name.as_str(), augs[2].rarity), ("Empower!", Some(4)));
 }
 
 #[test]
 fn test_parse_aram_mayhem_augments_hydrates_assets_from_cdragon_and_falls_back_desc() {
-    let inner = r#"6c:["$","$L6d",null,{"data":[{"id":1032,"tier":5,"performance":97.14,"popular":0},{"id":1033,"name":"Uncatalogued","tier":5,"performance":50.0,"popular":0,"smallIcon":"https://legacy-cdn.example/x.png","desc":"ignored"},{"id":1074,"tier":3,"performance":76.82,"popular":0.23,"name":"OPGG Wrong","smallIcon":"https://legacy-cdn.example/shrink.png","rarity":1,"desc":"<OnHit>Ao contato</OnHit><br />Reduz dano."},{"id":3075,"tier":0,"performance":99.62,"popular":3.8,"name":"OPGG Recoil","smallIcon":"https://legacy-cdn.example/recoil.png","rarity":1,"desc":"<font color='#F0C200'>?</font> causa dano."},{"id":3176,"tier":0,"performance":86.7,"popular":1.89,"name":"Fortalece!","desc":"","tooltip":"<evolve>Fortalecido </evolve>"},{"id":1030,"tier":0,"performance":94.69,"popular":3.24,"name":"OPGG Eureka","smallIcon":"https://legacy-cdn.example/eureka.png","rarity":1,"desc":"Recebe 30% do Poder de Habilidade."},{"id":2062,"tier":0,"performance":114.24,"popular":3.2,"name":"OPGG Echo","smallIcon":"https://legacy-cdn.example/echo.png","rarity":1,"desc":""}]}]"#;
+    let inner = r#"6c:["$","$L6d",null,{"data":[{"id":1032,"tier":5,"performance":97.14,"popular":0},{"id":1050,"tier":5,"performance":40.0,"popular":0},{"id":1341,"name":null,"tier":5,"performance":41.0,"popular":0},{"id":1374,"name":"   ","tier":5,"performance":42.0,"popular":0},{"id":1033,"name":"Uncatalogued","tier":5,"performance":50.0,"popular":0,"smallIcon":"https://legacy-cdn.example/x.png","desc":"ignored"},{"id":1074,"tier":3,"performance":76.82,"popular":0.23,"name":"OPGG Wrong","smallIcon":"https://legacy-cdn.example/shrink.png","rarity":1,"desc":"<OnHit>Ao contato</OnHit><br />Reduz dano."},{"id":3075,"tier":0,"performance":99.62,"popular":3.8,"name":"OPGG Recoil","smallIcon":"https://legacy-cdn.example/recoil.png","rarity":1,"desc":"<font color='#F0C200'>?</font> causa dano."},{"id":3176,"tier":0,"performance":86.7,"popular":1.89,"name":"Fortalece!","desc":"","tooltip":"<evolve>Fortalecido </evolve>"},{"id":1030,"tier":0,"performance":94.69,"popular":3.24,"name":"OPGG Eureka","smallIcon":"https://legacy-cdn.example/eureka.png","rarity":1,"desc":"Recebe 30% do Poder de Habilidade."},{"id":2062,"tier":0,"performance":114.24,"popular":3.2,"name":"OPGG Echo","smallIcon":"https://legacy-cdn.example/echo.png","rarity":1,"desc":""}]}]"#;
     let html = format!(
         r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
         serde_json::to_string(inner).unwrap()
@@ -200,9 +222,9 @@ fn test_parse_aram_mayhem_augments_hydrates_assets_from_cdragon_and_falls_back_d
     let augments =
         parse_aram_mayhem_augments_html_for_locale(&html, &test_ddragon(), AppLocale::PtBr)
             .unwrap();
-    // Inactive 1032 (no `name` in payload despite being in CDragon) is filtered out; 3176 is kept.
+    // Inactive Tier E ghost cards without `name` (1032/1050/1341/1374) are filtered out; 3176 is kept.
     assert_eq!(augments.len(), 5);
-    assert!(!augments.iter().any(|a| a.id == 1032));
+    assert!(!augments.iter().any(|a| matches!(a.id, 1032 | 1050 | 1341 | 1374)));
     assert_eq!((augments[0].id, augments[0].rarity), (3075, Some(4)));
     assert_eq!(augments[0].name, "Coice");
     assert_eq!(augments[0].desc, "Uma habilidade causa dano.");

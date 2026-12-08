@@ -107,35 +107,31 @@ fn test_parse_cherry_augments_and_supplement_descriptions() {
             "summaryDescription": ""
         },
         {
-            "id": 3176,
-            "nameTRA": " ",
-            "augmentNameId": "GoH_PentakillAug_Generic",
-            "rarity": "kGold",
+            "id": 3176, "nameTRA": "   ", "augmentNameId": "GoH_PentakillAug_Generic", "rarity": "kGold",
             "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/UX/Cherry/Augments/Icons/Generic_small.png",
             "summaryDescription": ""
         },
         {
-            "id": 1424,
-            "nameTRA": "???",
-            "augmentNameId": "ARAM_MissingPing",
-            "rarity": "kPrismatic",
+            "id": 9998, "nameTRA": "   ", "augmentNameId": "GoH_Broken_Blank", "rarity": "kGold",
+            "augmentSmallIconPath": "", "summaryDescription": ""
+        },
+        {
+            "id": 1424, "nameTRA": "???", "augmentNameId": "ARAM_MissingPing", "rarity": "kPrismatic",
             "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/UX/Cherry/Augments/Icons/MissingPing_small.png",
             "summaryDescription": ""
         },
         {
-            "id": 1154,
-            "nameTRA": "Urf's Champion",
-            "augmentNameId": "ARAM_Quest_UrfsChampion",
-            "rarity": "kPrismatic",
+            "id": 1154, "nameTRA": "Urf's Champion", "augmentNameId": "ARAM_Quest_UrfsChampion", "rarity": "kPrismatic",
             "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/UX/Kiwi/Augments/Icons/Quest_UrfsChampion_small.png",
             "summaryDescription": ""
         }
     ]);
 
     let (mut map, api_names) = parse_cdragon_cherry_augments_with_api_names(&cherry_json);
-    // 3176 (blank nameTRA with valid icon/rarity) is preserved with empty name; "???" is kept
+    // 3176 (whitespace nameTRA with valid icon/rarity) is preserved with empty name; broken 9998 without icon is skipped.
     assert_eq!((map[&3176].name.as_str(), map[&3176].rarity), ("", 4));
     assert!(map[&3176].icon_url.ends_with("/generic_small.png"));
+    assert!(!map.contains_key(&9998));
     assert_eq!(map[&1424].name, "???");
     assert_eq!(map[&3172].ability_slot.as_deref(), Some("E"));
     assert_eq!(map[&48].rarity, 1);
@@ -175,6 +171,7 @@ fn test_parse_cherry_augments_and_supplement_descriptions() {
     });
 
     supplement_arena_augment_descriptions_with_api_names(&mut map, &api_names, &desc_json, AppLocale::EnUs);
+    assert_eq!((map[&3176].name.as_str(), map[&3176].rarity), ("", 4));
     assert_eq!(map[&48].desc, "Recebe 25% de Cura e Escudo.");
     assert_eq!(map[&1037].desc, "Recebe 25% de Cura e Escudo.");
     // @spell3KeyBind@ -> E with MaxLevel=2 progression, propagated to ARAM Mayhem counterpart 1151
