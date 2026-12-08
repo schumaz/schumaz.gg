@@ -291,7 +291,7 @@ pub fn handle_window_event(
         return;
     }
 
-    if should_sync_minimized_state_for_event(event, state.was_minimized.load(Ordering::Relaxed)) {
+    if should_sync_minimized_state_for_event(event, state.was_minimized.load(Ordering::SeqCst)) {
         let is_minimized = window.is_minimized().unwrap_or(false);
         let is_visible = window.is_visible().unwrap_or(true);
         let is_focused = !matches!(event, tauri::WindowEvent::Focused(false));

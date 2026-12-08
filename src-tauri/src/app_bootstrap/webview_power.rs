@@ -42,6 +42,59 @@ pub(crate) fn is_power_policy_current(policy_slot: &AtomicU8, target_encoded: u8
     policy_slot.load(Ordering::SeqCst) == target_encoded
 }
 
+/// Resets the atomic policy slot to `UNSET_POWER_POLICY` only if it still holds `target_encoded`.
+pub(crate) fn reset_power_policy_if_current(policy_slot: &AtomicU8, target_encoded: u8) {
+    let _ = policy_slot.compare_exchange(
+        target_encoded,
+        UNSET_POWER_POLICY,
+        Ordering::SeqCst,
+        Ordering::SeqCst,
+    );
+}
+
+/// Atomically claims a policy transition if it differs from the previous slot value.
+pub(crate) fn claim_power_policy_transition(
+    last_policy_slot: &AtomicU8,
+    policy: WebviewPowerPolicy,
+) -> Option<u8> {
+    let target_encoded = policy.encode();
+    let prev = last_policy_slot.swap(target_encoded, Ordering::SeqCst);
+    (prev != target_encoded).then_some(target_encoded)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SuspendCompletionOutcome {
+    Suspended,
+    ResumeAndRestore { visible: bool, low_mem: bool },
+    RejectedReset,
+    RejectedRestore { visible: bool, low_mem: bool },
+}
+
+/// Resolves the post-`TrySuspend` action against the live atomic slot so any policy change
+/// that occurred while COM suspension was in flight rolls back visibility, suspend, and memory state.
+pub(crate) fn resolve_try_suspend_completion(
+    policy_slot: &AtomicU8,
+    target_encoded: u8,
+    succeeded: bool,
+) -> SuspendCompletionOutcome {
+    let current = policy_slot.load(Ordering::SeqCst);
+    if !succeeded {
+        if current != target_encoded {
+            let (visible, low_mem) = WebviewPowerPolicy::decode_restore_targets(current);
+            return SuspendCompletionOutcome::RejectedRestore { visible, low_mem };
+        }
+        reset_power_policy_if_current(policy_slot, target_encoded);
+        return SuspendCompletionOutcome::RejectedReset;
+    }
+
+    if current != target_encoded {
+        let (visible, low_mem) = WebviewPowerPolicy::decode_restore_targets(current);
+        return SuspendCompletionOutcome::ResumeAndRestore { visible, low_mem };
+    }
+
+    SuspendCompletionOutcome::Suspended
+}
+
 /// Returns `true` when the main window is minimized to the taskbar or hidden from view.
 pub const fn is_window_minimized_or_hidden(is_minimized: bool, is_visible: bool) -> bool {
     is_minimized || !is_visible
@@ -90,30 +143,32 @@ pub fn apply_webview_power_policy_if_changed(
     last_policy_slot: &Arc<AtomicU8>,
     policy: WebviewPowerPolicy,
 ) {
-    let target_encoded = policy.encode();
-    let prev = last_policy_slot.swap(target_encoded, Ordering::SeqCst);
-    if prev == target_encoded {
+    let Some(target_encoded) = claim_power_policy_transition(last_policy_slot, policy) else {
         return;
-    }
+    };
     apply_platform_webview_power(window, last_policy_slot, target_encoded, policy);
 }
 
-/// Synchronizes native WebView2 visibility/suspend/memory policy for `"main"` using live window & gameflow state.
+/// Synchronizes native WebView2 visibility/suspend/memory policy for `"main"` on the main UI thread
+/// so background gameflow transitions serialize with `window_events` and never commit stale state.
 pub fn sync_main_webview_power_state(app_handle: &tauri::AppHandle) {
-    let Some(window) = app_handle.get_webview_window("main") else {
-        return;
-    };
-    let Some(runtime_state) = app_handle.try_state::<WindowRuntimeState>() else {
-        return;
-    };
+    let handle = app_handle.clone();
+    let _ = app_handle.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window("main") else {
+            return;
+        };
+        let Some(runtime_state) = handle.try_state::<WindowRuntimeState>() else {
+            return;
+        };
 
-    let is_minimized = window.is_minimized().unwrap_or(false);
-    let is_visible = window.is_visible().unwrap_or(true);
-    let is_focused = window.is_focused().unwrap_or(true);
-    let is_in_game = crate::ws_listener::is_in_game_phase_active();
+        let is_minimized = window.is_minimized().unwrap_or(false);
+        let is_visible = window.is_visible().unwrap_or(true);
+        let is_focused = window.is_focused().unwrap_or(true);
+        let is_in_game = crate::ws_listener::is_in_game_phase_active();
 
-    let policy = evaluate_webview_power_policy(is_minimized, is_visible, is_focused, is_in_game);
-    apply_webview_power_policy_if_changed(&window, &runtime_state.last_power_policy, policy);
+        let policy = evaluate_webview_power_policy(is_minimized, is_visible, is_focused, is_in_game);
+        apply_webview_power_policy_if_changed(&window, &runtime_state.last_power_policy, policy);
+    });
 }
 
 #[cfg(not(windows))]
@@ -167,12 +222,7 @@ fn apply_platform_webview_power(
 
         let controller = platform_webview.controller();
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
-            let _ = policy_slot.compare_exchange(
-                target_encoded,
-                UNSET_POWER_POLICY,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            );
+            reset_power_policy_if_current(&policy_slot, target_encoded);
             return;
         };
 
@@ -188,12 +238,7 @@ fn apply_platform_webview_power(
                     "app.webview_power",
                     format!("event=set_invisible_failed err={err}"),
                 );
-                let _ = policy_slot.compare_exchange(
-                    target_encoded,
-                    UNSET_POWER_POLICY,
-                    Ordering::SeqCst,
-                    Ordering::SeqCst,
-                );
+                reset_power_policy_if_current(&policy_slot, target_encoded);
                 return;
             }
             if let Ok(webview3) = core.cast::<ICoreWebView2_3>() {
@@ -207,47 +252,53 @@ fn apply_platform_webview_power(
                     let webview19_cb = webview19.clone();
                     let handler = TrySuspendCompletedHandler::create(Box::new(
                         move |result, is_successful| {
-                            let current = retry_slot.load(Ordering::SeqCst);
-                            if result.is_err() || !is_successful {
-                                crate::logging::log_debug(
-                                    "app.webview_power",
-                                    format!(
-                                        "event=try_suspend_rejected ok={} err={:?}",
-                                        is_successful,
-                                        result.err()
-                                    ),
-                                );
-                                if current != target_encoded {
-                                    let (visible, low_mem) =
-                                        WebviewPowerPolicy::decode_restore_targets(current);
-                                    apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
-                                    let _ = unsafe { controller_cb.SetIsVisible(visible) };
-                                } else {
-                                    let _ = retry_slot.compare_exchange(
-                                        target_encoded,
-                                        UNSET_POWER_POLICY,
-                                        Ordering::SeqCst,
-                                        Ordering::SeqCst,
+                            let succeeded = result.is_ok() && is_successful;
+                            match resolve_try_suspend_completion(
+                                &retry_slot,
+                                target_encoded,
+                                succeeded,
+                            ) {
+                                SuspendCompletionOutcome::Suspended => {
+                                    crate::logging::log_debug(
+                                        "app.webview_power",
+                                        "event=webview_suspended",
                                     );
                                 }
-                            } else if current != target_encoded {
-                                let (visible, low_mem) =
-                                    WebviewPowerPolicy::decode_restore_targets(current);
-                                let _ = unsafe { webview3_cb.Resume() };
-                                apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
-                                let _ = unsafe { controller_cb.SetIsVisible(visible) };
-                                crate::logging::log_debug(
-                                    "app.webview_power",
-                                    format!(
-                                        "event=webview_resumed_after_stale_suspend visible={} low_mem={}",
-                                        visible, low_mem
-                                    ),
-                                );
-                            } else {
-                                crate::logging::log_debug(
-                                    "app.webview_power",
-                                    "event=webview_suspended",
-                                );
+                                SuspendCompletionOutcome::ResumeAndRestore { visible, low_mem } => {
+                                    let _ = unsafe { webview3_cb.Resume() };
+                                    apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
+                                    let _ = unsafe { controller_cb.SetIsVisible(visible) };
+                                    crate::logging::log_debug(
+                                        "app.webview_power",
+                                        format!(
+                                            "event=webview_resumed_after_stale_suspend visible={visible} low_mem={low_mem}"
+                                        ),
+                                    );
+                                }
+                                SuspendCompletionOutcome::RejectedReset => {
+                                    crate::logging::log_debug(
+                                        "app.webview_power",
+                                        format!(
+                                            "event=try_suspend_rejected ok={} err={:?}",
+                                            is_successful,
+                                            result.err()
+                                        ),
+                                    );
+                                }
+                                SuspendCompletionOutcome::RejectedRestore { visible, low_mem } => {
+                                    crate::logging::log_debug(
+                                        "app.webview_power",
+                                        format!(
+                                            "event=try_suspend_rejected_stale ok={} err={:?} visible={} low_mem={}",
+                                            is_successful,
+                                            result.err(),
+                                            visible,
+                                            low_mem
+                                        ),
+                                    );
+                                    apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
+                                    let _ = unsafe { controller_cb.SetIsVisible(visible) };
+                                }
                             }
                             Ok(())
                         },
@@ -257,12 +308,7 @@ fn apply_platform_webview_power(
                             "app.webview_power",
                             format!("event=try_suspend_invoke_failed err={err}"),
                         );
-                        let _ = policy_slot.compare_exchange(
-                            target_encoded,
-                            UNSET_POWER_POLICY,
-                            Ordering::SeqCst,
-                            Ordering::SeqCst,
-                        );
+                        reset_power_policy_if_current(&policy_slot, target_encoded);
                     }
                 }
             }
@@ -287,12 +333,7 @@ fn apply_platform_webview_power(
             "app.webview_power",
             format!("event=with_webview_failed err={err}"),
         );
-        let _ = last_policy_slot.compare_exchange(
-            target_encoded,
-            UNSET_POWER_POLICY,
-            Ordering::SeqCst,
-            Ordering::SeqCst,
-        );
+        reset_power_policy_if_current(last_policy_slot, target_encoded);
     }
 }
 
