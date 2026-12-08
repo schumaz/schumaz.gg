@@ -165,6 +165,32 @@ describe("useAram persistence and click behavior", () => {
     expect(result.current.augmentsError).toBeNull();
     expect(result.current.augmentsByChampion.ahri).toHaveLength(3);
   });
+
+  it("does not freeze payloads without S/A/B tiers (tier < 3) in augmentsCacheRef", async () => {
+    vi.spyOn(aramIpc, "getAramTierList").mockResolvedValue(mockMayhemChampions);
+    const degradedPayload: AramAugmentEntry[] = [{ ...mockAhriAugments[0], tier: 3 }];
+    const augSpy = vi
+      .spyOn(aramIpc, "getAramMayhemAugments")
+      .mockResolvedValueOnce(degradedPayload)
+      .mockResolvedValueOnce(mockAhriAugments);
+
+    const { result } = renderHook(() =>
+      useAram(true, null, "pt_BR", { savedAramMode: "aram_mayhem" })
+    );
+    await waitFor(() => expect(result.current.tierLists.aram_mayhem).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.selectChampion("ahri");
+    });
+    expect(result.current.augmentsByChampion.ahri).toEqual(degradedPayload);
+    expect(augSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.selectChampion("ahri");
+    });
+    expect(result.current.augmentsByChampion.ahri).toEqual(mockAhriAugments);
+    expect(augSpy).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("AramTab ephemeral ARAM Mayhem rarity filter", () => {

@@ -3,7 +3,12 @@ import { AppLocale, AramAugmentEntry, AramMode, FlashKeyPreference } from "../..
 import type { ChampionShortcutTarget } from "../../utils/championRouting";
 import { aramIpc } from "../../services/ipc";
 import { translate } from "../../i18n";
-import { buildAramChampionCacheKey, resolveAramShortcutEntry, UseAramPersistenceOptions } from "./aramStorage";
+import {
+  buildAramChampionCacheKey,
+  hasTopTierAugments,
+  resolveAramShortcutEntry,
+  UseAramPersistenceOptions,
+} from "./aramStorage";
 import { useAramBuilds } from "./useAramBuilds";
 import { useAramTierLists } from "./useAramTierLists";
 
@@ -50,7 +55,9 @@ export function useAram(
       if (persistSelection) onNavigationPatch?.({ aramMayhemLastChampion: normalizedKey });
 
       const cacheKey = buildAramChampionCacheKey(normalizedKey, locale);
-      const cached = !force ? augmentsCacheRef.current[cacheKey] : undefined;
+      const cachedEntry = !force ? augmentsCacheRef.current[cacheKey] : undefined;
+      const cached = cachedEntry && hasTopTierAugments(cachedEntry) ? cachedEntry : undefined;
+      if (cachedEntry && !cached) delete augmentsCacheRef.current[cacheKey];
       if (cached) {
         augmentsSeqRef.current += 1;
         staleAugmentsRef.current = false;
@@ -68,7 +75,8 @@ export function useAram(
       try {
         const data = await aramIpc.getAramMayhemAugments(normalizedKey);
         if (augmentsSeqRef.current === seq) {
-          augmentsCacheRef.current[cacheKey] = data;
+          if (hasTopTierAugments(data)) augmentsCacheRef.current[cacheKey] = data;
+          else delete augmentsCacheRef.current[cacheKey];
           setAugmentsByChampion((prev) => ({ ...prev, [normalizedKey]: data }));
         }
       } catch (err: unknown) {

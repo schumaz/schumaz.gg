@@ -3,6 +3,7 @@ use super::html_extract::{
     clean_augment_description, has_unresolved_augment_placeholder, is_internal_augment_key,
     sanitize_augment_placeholders,
 };
+use super::augments::AramAugmentsQuery;
 use super::{OPGG_ARAM_MAYHEM_WEB_URL, OPGG_ARAM_REST_URL};
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inline_markup};
@@ -69,22 +70,27 @@ pub(crate) fn aram_augments_cache_key(
 
 pub(crate) fn persist_aram_augments(
     augments: &[AramAugmentEntry],
-    locale: AppLocale,
+    query: &AramAugmentsQuery<'_>,
     normalized: &str,
-    aram_dir: Option<&Path>,
-    known_latest: Option<&str>,
     cache_key: String,
+    allow_disk_persist: bool,
 ) {
     if augments.is_empty() {
         return;
     }
-    let patch = known_latest.unwrap_or("");
+    let has_top_tiers = has_top_tier_augments(augments);
+    let patch = query.known_latest.unwrap_or("");
     let cache = &build_provider_caches().aram_augments;
-    if let Some(dir) = aram_dir {
-        let path = aram_augments_file_path(dir, locale, normalized);
+    if allow_disk_persist
+        && has_top_tiers
+        && let Some(dir) = query.aram_dir
+    {
+        let path = aram_augments_file_path(dir, query.locale, normalized);
         let _ = cache.write_disk(&path, patch, &augments.to_vec());
     }
-    cache.insert_ram(cache_key, patch, augments.to_vec());
+    if allow_disk_persist && (!query.html_fallback_enabled || has_top_tiers) {
+        cache.insert_ram(cache_key, patch, augments.to_vec());
+    }
 }
 
 pub(crate) fn aram_ram_ttl(mode: AramMode) -> Duration {
@@ -139,6 +145,11 @@ pub(crate) fn has_any_augment_description(list: &[AramAugmentEntry]) -> bool {
     list.iter().any(|entry| !entry.desc.trim().is_empty())
 }
 
+/// Returns `true` when ARAM Mayhem augments include at least one S/A/B tier entry (`tier < 3`).
+pub(crate) fn has_top_tier_augments(list: &[AramAugmentEntry]) -> bool {
+    list.iter().any(|entry| entry.tier < 3)
+}
+
 /// Returns `true` when cached ARAM augments have populated, clean descriptions.
 pub(crate) fn has_valid_augment_descriptions(list: &[AramAugmentEntry]) -> bool {
     has_any_augment_description(list)
@@ -147,6 +158,17 @@ pub(crate) fn has_valid_augment_descriptions(list: &[AramAugmentEntry]) -> bool 
                 || has_raw_riot_augment_markup(&entry.desc)
                 || is_internal_augment_key(&entry.name)
         })
+}
+
+/// Returns `true` when cached ARAM augments are non-empty, clean, and include S/A/B tiers
+/// whenever HTML RSC primary is enabled (`html_fallback_enabled == true`).
+pub(crate) fn is_valid_cached_augments(
+    list: &[AramAugmentEntry],
+    html_fallback_enabled: bool,
+) -> bool {
+    !list.is_empty()
+        && has_valid_augment_descriptions(list)
+        && (!html_fallback_enabled || has_top_tier_augments(list))
 }
 
 /// Best-effort sanitization for offline `stale_fallback` entries.

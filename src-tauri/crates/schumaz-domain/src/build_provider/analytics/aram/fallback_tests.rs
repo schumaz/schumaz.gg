@@ -159,6 +159,7 @@ async fn test_augments_html_primary_fetches_all_tiers_with_canonical_slug_and_fa
     .await
     .unwrap();
     assert_eq!((fallback.len(), fallback[0].id, fallback[0].tier), (1, 1074, 3));
+    assert!(!aram_augments_file_path(&dir_fb, AppLocale::PtBr, "twistedfate").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

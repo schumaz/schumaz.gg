@@ -1,4 +1,10 @@
-import { AppLocale, AramChampionRank, AramMode, NavigationStatePatch } from "../../types";
+import {
+  AppLocale,
+  AramAugmentEntry,
+  AramChampionRank,
+  AramMode,
+  NavigationStatePatch,
+} from "../../types";
 import type { ChampionShortcutTarget } from "../../utils/championRouting";
 
 export interface UseAramPersistenceOptions {
@@ -20,6 +26,13 @@ export function buildAramTierCacheKey(mode: AramMode, locale: AppLocale): string
  */
 export function buildAramChampionCacheKey(championKey: string, locale: AppLocale): string {
   return `${championKey.trim().toLowerCase()}:${locale}`;
+}
+
+/**
+ * Returns `true` when ARAM Mayhem augments include at least one S/A/B tier entry (`tier < 3`).
+ */
+export function hasTopTierAugments(list: AramAugmentEntry[]): boolean {
+  return list.some((entry) => entry.tier < 3);
 }
 
 /**

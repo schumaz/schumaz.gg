@@ -3,7 +3,8 @@ use super::super::cooldown::send_analytics_request;
 use super::cache::{
     ARAM_MAYHEM_CACHE_TTL, aram_augments_cache_key, aram_augments_file_path,
     aram_mayhem_augments_web_base, has_valid_augment_descriptions, is_aram_patch_compatible,
-    persist_aram_augments, rehydrate_aram_augments, sanitize_stale_augment_entries,
+    is_valid_cached_augments, persist_aram_augments, rehydrate_aram_augments,
+    sanitize_stale_augment_entries,
 };
 use super::html_extract::normalize_opgg_champion_key;
 use super::mcp_augments::{
@@ -119,7 +120,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
     {
         let mut list = entry.payload;
         rehydrate_aram_augments(&mut list, ddragon);
-        if !list.is_empty() && has_valid_augment_descriptions(&list) {
+        if is_valid_cached_augments(&list, query.html_fallback_enabled) {
             crate::logging::record_data_resolution("aram_augments", "ram_hit", started.elapsed().as_millis(), "");
             return Ok(list);
         }
@@ -132,7 +133,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
             {
                 let mut list = entry.payload;
                 rehydrate_aram_augments(&mut list, ddragon);
-                if !list.is_empty() && has_valid_augment_descriptions(&list) {
+                if is_valid_cached_augments(&list, query.html_fallback_enabled) {
                     return Ok(list);
                 }
             }
@@ -153,7 +154,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
             {
                 let mut list = env.payload.clone();
                 rehydrate_aram_augments(&mut list, ddragon);
-                if !list.is_empty() && has_valid_augment_descriptions(&list) {
+                if is_valid_cached_augments(&list, query.html_fallback_enabled) {
                     cache.insert_ram(cache_key.clone(), env.patch.clone(), list.clone());
                     crate::logging::record_data_resolution("aram_augments", "disk_hit", started.elapsed().as_millis(), "");
                     return Ok(list);
@@ -163,14 +164,14 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
             let primary_res = if query.html_fallback_enabled {
                 fetch_mayhem_augments_html(client, query.web_base, &normalized, query.locale, ddragon)
                     .await
-                    .map(|list| (list, "source=html"))
+                    .map(|list| (list, "source=html", true))
             } else {
                 fetch_mayhem_augments_mcp(client, query, &normalized, ddragon)
                     .await
-                    .map(|list| (list, "source=mcp"))
+                    .map(|list| (list, "source=mcp", true))
             };
 
-            let (augments, source_detail) = match primary_res {
+            let (augments, source_detail, allow_disk_persist) = match primary_res {
                 Ok(ok) => ok,
                 Err(primary_err) => {
                     let stale_candidate = disk_env.and_then(|env| {
@@ -193,7 +194,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                         && let Ok(mcp_list) = fetch_mayhem_augments_mcp(client, query, &normalized, ddragon).await
                         && !mcp_list.is_empty()
                     {
-                        (mcp_list, "source=mcp_fallback")
+                        (mcp_list, "source=mcp_fallback", false)
                     } else if let Some(mut dirty_stale) = stale_candidate {
                         sanitize_stale_augment_entries(&mut dirty_stale, query.locale);
                         if !dirty_stale.is_empty() {
@@ -207,7 +208,13 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 }
             };
 
-            persist_aram_augments(&augments, query.locale, &normalized, query.aram_dir, query.known_latest, cache_key.clone());
+            persist_aram_augments(
+                &augments,
+                query,
+                &normalized,
+                cache_key.clone(),
+                allow_disk_persist,
+            );
             crate::logging::record_data_resolution("aram_augments", "network", started.elapsed().as_millis(), source_detail);
             Ok(augments)
         })
