@@ -1,5 +1,4 @@
-use super::super::augments::fetch_aram_mayhem_augments_with_endpoints_locale_and_dir;
-use super::super::parsers::merge_mcp_with_top_tier_supplement;
+use super::super::augments::{AramAugmentsQuery, fetch_aram_mayhem_augments_internal};
 use super::*;
 use crate::models::{ArenaAugmentMetadata, ChampionMetadata};
 use std::collections::HashMap;
@@ -128,6 +127,11 @@ LolListAramAugments(Data([Augment(1074,"OPGG Ignored Name","Ataques reduzem dano
         res[0].desc,
         "Recebe Aceleração de Habilidade equivalente a 30% do Poder de Habilidade."
     );
+
+    // Raw DSL parser preserves non-empty `name` field for active-catalog & fallback handling
+    let raw = parse_mcp_augments_dsl(dsl);
+    assert_eq!(raw[0].name.as_deref(), Some("OPGG Ignored Name"));
+    assert_eq!(raw[1].name.as_deref(), Some("Eureca"));
 }
 
 #[test]
@@ -168,68 +172,18 @@ fn test_parse_mcp_augments_supports_json_payload_compact_dsl_and_rejects_errors(
     );
 }
 
-#[test]
-fn test_merge_mcp_with_top_tier_supplement_keeps_only_tier_under_3_and_preserves_mcp() {
-    let mcp = vec![AramAugmentEntry {
-        id: 1074,
-        name: "Raio Encolhedor".to_string(),
-        tier: 3,
-        rarity: Some(4),
-        performance: 79.75,
-        popular: 0.22,
-        icon_url: String::new(),
-        desc: "MCP".to_string(),
-    }];
-    let html = vec![
-        AramAugmentEntry {
-            id: 3075,
-            name: "Coice".to_string(),
-            tier: 0,
-            rarity: Some(4),
-            performance: 99.6,
-            popular: 3.8,
-            icon_url: String::new(),
-            desc: "Top".to_string(),
-        },
-        AramAugmentEntry {
-            id: 1074,
-            name: "Raio Encolhedor".to_string(),
-            tier: 3,
-            rarity: Some(4),
-            performance: 10.0,
-            popular: 0.01,
-            icon_url: String::new(),
-            desc: "HTML".to_string(),
-        },
-        AramAugmentEntry {
-            id: 2062,
-            name: "Conjuração Ecoante".to_string(),
-            tier: 4,
-            rarity: Some(8),
-            performance: 80.0,
-            popular: 0.1,
-            icon_url: String::new(),
-            desc: "Low".to_string(),
-        },
-    ];
-    let merged = merge_mcp_with_top_tier_supplement(mcp, html);
-    assert_eq!(merged.len(), 2);
-    assert_eq!((merged[0].id, merged[0].tier), (3075, 0));
-    assert_eq!(
-        (merged[1].id, merged[1].tier, merged[1].performance),
-        (1074, 3, 79.75)
-    );
-}
-
 #[tokio::test]
 async fn test_fetch_aram_mayhem_augments_mcp_locale_cache_isolation() {
     let mock_server = MockServer::start().await;
-    let pt_dsl = "class Augment: id,desc,tier,performance,popular\nLolListAramAugments(Data([Augment(3075,\"Dano extra.\",0,99.6,3.8)]))";
-    let en_dsl = "class Augment: id,desc,tier,performance,popular\nLolListAramAugments(Data([Augment(3075,\"Extra damage.\",0,99.6,3.8)]))";
+    let pt_dsl = "class Augment: id,name,desc,tier,performance,popular\nLolListAramAugments(Data([Augment(3075,\"Coice\",\"Dano extra.\",0,99.6,3.8)]))";
+    let en_dsl = "class Augment: id,name,desc,tier,performance,popular\nLolListAramAugments(Data([Augment(3075,\"Recoil\",\"Extra damage.\",0,99.6,3.8)]))";
 
     Mock::given(method("POST"))
         .and(path("/mcp_iso"))
         .and(body_string_contains("\"lang\":\"pt_BR\""))
+        .and(body_string_contains(
+            "data.augments[].{id,name,desc,tier,performance,popular}",
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(mcp_text_response(pt_dsl)))
         .expect(1)
         .mount(&mock_server)
@@ -237,6 +191,9 @@ async fn test_fetch_aram_mayhem_augments_mcp_locale_cache_isolation() {
     Mock::given(method("POST"))
         .and(path("/mcp_iso"))
         .and(body_string_contains("\"lang\":\"en_US\""))
+        .and(body_string_contains(
+            "data.augments[].{id,name,desc,tier,performance,popular}",
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(mcp_text_response(en_dsl)))
         .expect(1)
         .mount(&mock_server)
@@ -244,30 +201,40 @@ async fn test_fetch_aram_mayhem_augments_mcp_locale_cache_isolation() {
 
     let client = reqwest::Client::new();
     let mcp_url = format!("{}/mcp_iso", mock_server.uri());
+    let pt_web = format!("{}/pt", mock_server.uri());
+    let en_web = format!("{}/en", mock_server.uri());
     let mut dd_en = make_dd();
     dd_en
         .arena_augments
         .insert(3075, aug_meta(3075, "Recoil", "", "recoil_small.png", 4));
 
-    let pt = fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
+    let pt = fetch_aram_mayhem_augments_internal(
         &client,
-        "Twisted Fate",
-        &mcp_url,
-        &format!("{}/pt", mock_server.uri()),
-        AppLocale::PtBr,
+        &AramAugmentsQuery {
+            champion_key: "Twisted Fate",
+            mcp_endpoint: &mcp_url,
+            web_base: &pt_web,
+            locale: AppLocale::PtBr,
+            aram_dir: None,
+            known_latest: None,
+            html_fallback_enabled: false,
+        },
         &make_dd(),
-        None,
     )
     .await
     .unwrap();
-    let en = fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
+    let en = fetch_aram_mayhem_augments_internal(
         &client,
-        "Twisted Fate",
-        &mcp_url,
-        &format!("{}/en", mock_server.uri()),
-        AppLocale::EnUs,
+        &AramAugmentsQuery {
+            champion_key: "Twisted Fate",
+            mcp_endpoint: &mcp_url,
+            web_base: &en_web,
+            locale: AppLocale::EnUs,
+            aram_dir: None,
+            known_latest: None,
+            html_fallback_enabled: false,
+        },
         &dd_en,
-        None,
     )
     .await
     .unwrap();

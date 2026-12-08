@@ -7,7 +7,6 @@ use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inl
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry, AramChampionRank};
 use serde::Deserialize;
-use std::collections::HashSet;
 
 #[derive(Debug, Deserialize)]
 pub(super) struct RestAramChampionResponse {
@@ -59,6 +58,9 @@ struct WebMayhemChampionItem {
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct RawMayhemAugmentStat {
     pub id: i32,
+    #[serde(default)]
+    #[allow(dead_code)] // Populated by MCP/HTML parsers for name fallback & active-catalog filtering
+    pub name: Option<String>,
     #[serde(default)]
     pub tier: i32,
     #[serde(default)]
@@ -136,26 +138,6 @@ pub(crate) fn hydrate_mayhem_augments(
 
     sort_mayhem_augments(&mut augments);
     augments
-}
-
-/// Merges official MCP augments (`tier >= 3`) with top-tier (`tier < 3`, i.e. S/A/B) entries
-/// supplemented from the isolated HTML extractor, preserving MCP entries as authoritative for
-/// all overlapping IDs and sorting canonically.
-pub(crate) fn merge_mcp_with_top_tier_supplement(
-    mcp_entries: Vec<AramAugmentEntry>,
-    html_entries: Vec<AramAugmentEntry>,
-) -> Vec<AramAugmentEntry> {
-    let mut seen_ids: HashSet<i32> = mcp_entries.iter().map(|entry| entry.id).collect();
-    let mut merged = mcp_entries;
-
-    for entry in html_entries {
-        if entry.tier < 3 && seen_ids.insert(entry.id) {
-            merged.push(entry);
-        }
-    }
-
-    sort_mayhem_augments(&mut merged);
-    merged
 }
 
 pub(super) fn parse_classic_aram_champions_from_resp(

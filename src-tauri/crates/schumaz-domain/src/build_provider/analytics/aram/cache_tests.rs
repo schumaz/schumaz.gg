@@ -191,7 +191,7 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     assert_eq!(refreshed[0].id, 4);
 
     // 2. Mayhem augments aged 60h on disk (same patch 16.25) -> disk hit (0 network calls);
-    //    patch bump to 16.26 invalidates RAM + disk and fetches from MCP (.expect(1)).
+    //    patch bump to 16.26 invalidates RAM + disk and fetches from primary HTML RSC (.expect(1)).
     let aug_path = aram_augments_file_path(&dir, AppLocale::PtBr, "twistedfate");
     let cached_augs = vec![AramAugmentEntry {
         id: 3075,
@@ -205,20 +205,23 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     }];
     crate::storage::write_lz4_envelope_at(&aug_path, "16.25", &cached_augs, age_60h).unwrap();
 
-    let mcp_aug = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": {
-            "content": [{
-                "type": "text",
-                "text": "class Augment: id,desc,tier,performance,popular\nLolListAramAugments(Data([Augment(3075,\"Dano extra.\",0,99.6,3.8)]))"
-            }]
-        }
-    });
+    let html_aug = format!(
+        r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
+        serde_json::to_string(
+            r#"6c:["$","$L6d",null,{"data":[{"id":3075,"name":"Coice","tier":0,"performance":99.6,"popular":3.8,"desc":"Dano extra."}]}]"#
+        )
+        .unwrap()
+    );
+    Mock::given(method("GET"))
+        .and(path("/mayhem_ttl_aug/twistedfate/augments"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(html_aug))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
     Mock::given(method("POST"))
         .and(path("/mayhem_ttl_mcp"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(mcp_aug))
-        .expect(1)
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
         .mount(&mock_server)
         .await;
 

@@ -3,7 +3,7 @@ use super::*;
 use crate::build_provider::cache::build_provider_caches;
 use crate::models::{AramAugmentEntry, ArenaAugmentMetadata, ChampionMetadata};
 use std::collections::HashMap;
-use wiremock::matchers::{body_string_contains, method, path};
+use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const CDRAGON_AUG_PREFIX: &str = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/cherry/augments/icons/";
@@ -67,16 +67,15 @@ fn test_ddragon() -> DataDragonCache {
     }
 }
 
-fn mcp_single_augment_response(id: i32, tier: i32, desc: &str) -> serde_json::Value {
-    let text = format!(
-        "class Augment: id,desc,tier,performance,popular\nLolListAramAugments(Data([Augment({id},{}, {tier},99.62,3.8)])))",
+fn html_single_augment_response(id: i32, tier: i32, desc: &str) -> String {
+    let inner = format!(
+        r#"6c:["$","$L6d",null,{{"data":[{{"id":{id},"name":"Coice","tier":{tier},"performance":99.62,"popular":3.8,"desc":{}}}]}}]"#,
         serde_json::to_string(desc).unwrap()
     );
-    serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": { "content": [{ "type": "text", "text": text }] }
-    })
+    format!(
+        r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
+        serde_json::to_string(&inner).unwrap()
+    )
 }
 
 #[test]
@@ -225,17 +224,19 @@ async fn test_aram_augments_disk_cache_backfills_blank_desc_and_stale_while_erro
     std::fs::create_dir_all(&dir).unwrap();
 
     let mock_server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/mcp"))
-        .and(body_string_contains("\"champion_id\":103"))
+    Mock::given(method("GET"))
+        .and(path("/pt/ahri/augments"))
         .respond_with(
-            ResponseTemplate::new(200).set_body_json(mcp_single_augment_response(
-                3075,
-                0,
-                "Dano extra.",
-            )),
+            ResponseTemplate::new(200)
+                .set_body_string(html_single_augment_response(3075, 0, "Dano extra.")),
         )
         .expect(1)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
         .mount(&mock_server)
         .await;
 
@@ -274,10 +275,16 @@ async fn test_aram_augments_disk_cache_backfills_blank_desc_and_stale_while_erro
     crate::storage::write_lz4_envelope_at(&file_path, "16.25", &legacy, 1).unwrap();
 
     let offline = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/pt/ahri/augments"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&offline)
+        .await;
     Mock::given(method("POST"))
         .and(path("/mcp"))
         .respond_with(ResponseTemplate::new(503))
-        .expect(1)
+        .expect(0)
         .mount(&offline)
         .await;
 

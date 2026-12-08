@@ -96,12 +96,18 @@ async fn test_analytics_cooldown_prevents_burst_retries_on_429_and_allows_stale_
         "second immediate call should short-circuit via cooldown"
     );
 
-    // 2. ARAM Mayhem MCP returning 503 with stale `.lz4`: two rapid calls hit MCP ONCE
-    //    and both gracefully serve Stale-While-Error from disk (0 HTML calls).
+    // 2. ARAM Mayhem primary HTML returning 503 with stale `.lz4`: two rapid calls hit HTML ONCE
+    //    and both gracefully serve Stale-While-Error from disk (0 MCP calls).
+    Mock::given(method("GET"))
+        .and(path("/cooldown_mayhem/pt/ahri/augments"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
     Mock::given(method("POST"))
         .and(path("/cooldown_mcp"))
         .respond_with(ResponseTemplate::new(503))
-        .expect(1)
+        .expect(0)
         .mount(&mock_server)
         .await;
 

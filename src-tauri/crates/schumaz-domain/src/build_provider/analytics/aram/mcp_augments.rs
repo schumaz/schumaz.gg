@@ -49,7 +49,7 @@ pub async fn fetch_opgg_mcp_aram_augments(
                 "champion_id": champion_id,
                 "lang": locale.as_str(),
                 "desired_output_fields": [
-                    "data.augments[].{id,desc,tier,performance,popular}"
+                    "data.augments[].{id,name,desc,tier,performance,popular}"
                 ]
             }
         }
@@ -108,7 +108,8 @@ fn parse_dsl_augment_tuple(
         _ => &[],
     };
     let named = doc.named_args(tuple);
-    let (mut id, mut tier, mut performance, mut popular, mut desc) = (None, 5, 0.0, 0.0, None);
+    let (mut id, mut name, mut tier, mut performance, mut popular, mut desc) =
+        (None, None, 5, 0.0, 0.0, None);
 
     for (idx, val) in tuple.args.iter().enumerate() {
         let field = if let Some(ref pairs) = named {
@@ -118,6 +119,14 @@ fn parse_dsl_augment_tuple(
         };
         if field.eq_ignore_ascii_case("id") {
             id = val.as_i32();
+        } else if field.eq_ignore_ascii_case("name") {
+            name = match val {
+                McpValue::Null => None,
+                _ => val
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_string),
+            };
         } else if field.eq_ignore_ascii_case("tier") {
             tier = val.as_i32().unwrap_or(tier);
         } else if field.eq_ignore_ascii_case("performance") {
@@ -137,6 +146,7 @@ fn parse_dsl_augment_tuple(
 
     Some(RawMayhemAugmentStat {
         id: id?,
+        name,
         tier,
         performance,
         popular,

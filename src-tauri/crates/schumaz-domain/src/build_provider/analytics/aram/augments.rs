@@ -10,9 +10,7 @@ use super::mcp_augments::{
     fetch_opgg_mcp_aram_augments, parse_aram_mayhem_augments_mcp_for_locale,
     resolve_champion_id_for_aram,
 };
-use super::parsers::{
-    merge_mcp_with_top_tier_supplement, parse_aram_mayhem_augments_html_for_locale,
-};
+use super::parsers::parse_aram_mayhem_augments_html_for_locale;
 use super::{ARAM_MAYHEM_HTML_FALLBACK_ENABLED, BROWSER_USER_AGENT};
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
@@ -31,79 +29,28 @@ pub(crate) struct AramAugmentsQuery<'a> {
     pub html_fallback_enabled: bool,
 }
 
-struct AugmentSupplementGuard {
-    cache_key: String,
-}
-
-impl AugmentSupplementGuard {
-    fn try_acquire(cache_key: &str) -> Option<Self> {
-        build_provider_caches()
-            .try_claim_aram_augment_supplement(cache_key)
-            .then(|| Self { cache_key: cache_key.to_string() })
-    }
-}
-
-impl Drop for AugmentSupplementGuard {
-    fn drop(&mut self) {
-        build_provider_caches().release_aram_augment_supplement(&self.cache_key);
-    }
-}
-
-fn spawn_mayhem_top_tier_html_supplement(
-    client: &reqwest::Client,
-    query: &AramAugmentsQuery<'_>,
-    normalized: &str,
-    cache_key: &str,
-    mcp_list: Vec<AramAugmentEntry>,
+/// Resolves the canonical OP.GG champion URL slug via DataDragon `key_name`
+/// (e.g. `"Wukong"` or `"62"` -> `"monkeyking"`), falling back to the normalized input key.
+pub(crate) fn resolve_canonical_champion_slug(
+    champion_key: &str,
     ddragon: &DataDragonCache,
-) {
-    let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
-    let Some(guard) = AugmentSupplementGuard::try_acquire(cache_key) else { return };
-    let (client, web_base, normalized, locale) = (
-        client.clone(),
-        query.web_base.to_string(),
-        normalized.to_string(),
-        query.locale,
-    );
-    let aram_dir = query.aram_dir.map(Path::to_path_buf);
-    let known_latest = query.known_latest.map(str::to_string);
-    let expected_patch = known_latest.clone().unwrap_or_default();
-    let clear_gen = build_provider_caches().clear_generation();
-    let cache_key = cache_key.to_string();
-    let augment_dd = DataDragonCache { arena_augments: ddragon.arena_augments.clone(), ..Default::default() };
-
-    handle.spawn(async move {
-        let _guard = guard;
-        let bg_started = Instant::now();
-        let Ok(html_list) = fetch_mayhem_augments_html_fallback(&client, &web_base, &normalized, locale, &augment_dd).await else {
-            return;
-        };
-        let original_len = mcp_list.len();
-        let merged = merge_mcp_with_top_tier_supplement(mcp_list, html_list);
-        if merged.len() <= original_len {
-            return;
+) -> String {
+    let fallback = normalize_opgg_champion_key(champion_key);
+    if fallback.is_empty() {
+        return fallback;
+    }
+    if let Some(champ_id) = resolve_champion_id_for_aram(champion_key, ddragon)
+        && let Some(meta) = ddragon.champions.get(&champ_id)
+    {
+        let canonical = normalize_opgg_champion_key(&meta.key_name);
+        if !canonical.is_empty() {
+            return canonical;
         }
-        let caches = build_provider_caches();
-        let cleared_while_in_flight = match aram_dir.as_deref() {
-            Some(dir) => !aram_augments_file_path(dir, locale, &normalized).exists(),
-            None => caches.clear_generation() != clear_gen,
-        };
-        if cleared_while_in_flight {
-            return;
-        }
-        let newer_patch_present = caches
-            .aram_augments
-            .get_ram_with(&cache_key, Some(ARAM_MAYHEM_CACHE_TTL), |entry| Some(entry.patch != expected_patch))
-            .unwrap_or(false);
-        if newer_patch_present {
-            return;
-        }
-        persist_aram_augments(&merged, locale, &normalized, aram_dir.as_deref(), known_latest.as_deref(), cache_key);
-        crate::logging::record_data_resolution("aram_augments", "network", bg_started.elapsed().as_millis(), "source=html_top_tiers_bg");
-    });
+    }
+    fallback
 }
 
-async fn fetch_mayhem_augments_html_fallback(
+async fn fetch_mayhem_augments_html(
     client: &reqwest::Client,
     web_base: &str,
     normalized_champ: &str,
@@ -120,14 +67,37 @@ async fn fetch_mayhem_augments_html_fallback(
         client
             .get(&url)
             .header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT),
-        "ARAM Mayhem augments (HTML fallback)",
+        "ARAM Mayhem augments (HTML)",
     )
     .await?;
     let html = res
         .text()
         .await
         .map_err(|e| format!("Failed to read ARAM Mayhem augments HTML: {e}"))?;
-    parse_aram_mayhem_augments_html_for_locale(&html, ddragon, locale)
+    let augments = parse_aram_mayhem_augments_html_for_locale(&html, ddragon, locale)?;
+    if augments.is_empty() {
+        return Err("ARAM Mayhem augments HTML had no catalogued entries in DataDragon".to_string());
+    }
+    Ok(augments)
+}
+
+async fn fetch_mayhem_augments_mcp(
+    client: &reqwest::Client,
+    query: &AramAugmentsQuery<'_>,
+    normalized: &str,
+    ddragon: &DataDragonCache,
+) -> Result<Vec<AramAugmentEntry>, String> {
+    let champion_id = resolve_champion_id_for_aram(query.champion_key, ddragon)
+        .or_else(|| resolve_champion_id_for_aram(normalized, ddragon))
+        .ok_or_else(|| {
+            format!(
+                "Champion ID not found in DataDragon cache for key: {}",
+                query.champion_key
+            )
+        })?;
+    let json_body =
+        fetch_opgg_mcp_aram_augments(client, query.mcp_endpoint, champion_id, query.locale).await?;
+    parse_aram_mayhem_augments_mcp_for_locale(&json_body, ddragon, query.locale)
 }
 
 pub(crate) async fn fetch_aram_mayhem_augments_internal(
@@ -136,7 +106,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
     ddragon: &DataDragonCache,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let started = Instant::now();
-    let normalized = normalize_opgg_champion_key(query.champion_key);
+    let normalized = resolve_canonical_champion_slug(query.champion_key, ddragon);
     if normalized.is_empty() {
         return Err("Champion key cannot be empty".to_string());
     }
@@ -190,23 +160,18 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 }
             }
 
-            let champion_id = resolve_champion_id_for_aram(query.champion_key, ddragon)
-                .or_else(|| resolve_champion_id_for_aram(&normalized, ddragon));
-            let mcp_res = match champion_id {
-                Some(champ_id) => {
-                    match fetch_opgg_mcp_aram_augments(client, query.mcp_endpoint, champ_id, query.locale).await {
-                        Ok(json_body) => parse_aram_mayhem_augments_mcp_for_locale(&json_body, ddragon, query.locale),
-                        Err(err) => Err(err),
-                    }
-                }
-                None => Err(format!("Champion ID not found in DataDragon cache for key: {}", query.champion_key)),
+            let primary_res = if query.html_fallback_enabled {
+                fetch_mayhem_augments_html(client, query.web_base, &normalized, query.locale, ddragon)
+                    .await
+                    .map(|list| (list, "source=html"))
+            } else {
+                fetch_mayhem_augments_mcp(client, query, &normalized, ddragon)
+                    .await
+                    .map(|list| (list, "source=mcp"))
             };
 
-            let (augments, source_detail, schedule_html_supplement) = match mcp_res {
-                Ok(mcp_list) => {
-                    let missing_top_tiers = !mcp_list.iter().any(|entry| entry.tier < 3);
-                    (mcp_list, "source=mcp", missing_top_tiers && query.html_fallback_enabled)
-                }
+            let (augments, source_detail) = match primary_res {
+                Ok(ok) => ok,
                 Err(primary_err) => {
                     let stale_candidate = disk_env.and_then(|env| {
                         if env.payload.is_empty() {
@@ -225,10 +190,10 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                     }
 
                     if query.html_fallback_enabled
-                        && let Ok(html_list) = fetch_mayhem_augments_html_fallback(client, query.web_base, &normalized, query.locale, ddragon).await
-                        && !html_list.is_empty()
+                        && let Ok(mcp_list) = fetch_mayhem_augments_mcp(client, query, &normalized, ddragon).await
+                        && !mcp_list.is_empty()
                     {
-                        (html_list, "source=html_fallback", false)
+                        (mcp_list, "source=mcp_fallback")
                     } else if let Some(mut dirty_stale) = stale_candidate {
                         sanitize_stale_augment_entries(&mut dirty_stale, query.locale);
                         if !dirty_stale.is_empty() {
@@ -243,9 +208,6 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
             };
 
             persist_aram_augments(&augments, query.locale, &normalized, query.aram_dir, query.known_latest, cache_key.clone());
-            if schedule_html_supplement {
-                spawn_mayhem_top_tier_html_supplement(client, query, &normalized, &cache_key, augments.clone(), ddragon);
-            }
             crate::logging::record_data_resolution("aram_augments", "network", started.elapsed().as_millis(), source_detail);
             Ok(augments)
         })
