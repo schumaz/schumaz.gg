@@ -152,7 +152,7 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
 
     let (mcp_url, aug_base) = (format!("{}/mayhem_ttl_mcp", mock_server.uri()), format!("{}/mayhem_ttl_aug", mock_server.uri()));
     let q_aug_16_25 = AramAugmentsQuery {
-        champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &aug_base,
+        champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &aug_base, meta_base: None,
         locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"), html_fallback_enabled: true,
     };
     let q_aug_16_26 = AramAugmentsQuery { known_latest: Some("16.26"), ..q_aug_16_25 };
@@ -207,7 +207,7 @@ async fn test_revalidates_legacy_lz4_containing_only_tier_ge_3() {
     build_provider_caches().aram_augments.insert_ram(ram_key, "16.25", legacy_augs);
 
     let query = AramAugmentsQuery {
-        champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &web_base,
+        champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &web_base, meta_base: None,
         locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
         html_fallback_enabled: true,
     };

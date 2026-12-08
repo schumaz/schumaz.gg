@@ -39,7 +39,7 @@ pub fn has_unresolved_augment_placeholder(desc: &str) -> bool {
                 bytes[i + 1],
                 b',' | b'.' | b'!' | b':' | b';' | b')' | b'%' | b'<'
             )
-            || (bytes[i + 1] == b's'
+            || (matches!(bytes[i + 1], b's' | b'x')
                 && (i + 2 == bytes.len() || !bytes[i + 2].is_ascii_alphabetic()));
         if prev_boundary && next_boundary {
             return true;
@@ -129,11 +129,16 @@ pub fn sanitize_augment_placeholders(text: &str, locale: AppLocale) -> String {
         AppLocale::EnUs => text
             .replace("every ?s", "periodically")
             .replace("for ?s", "briefly")
+            .replace(" ? times", " multiple times")
+            .replace(" ? Times", " multiple times")
+            .replace("Gain ?% ", "Gain bonus ")
+            .replace("gain ?% ", "gain bonus ")
             .replace("Gain ? ", "Gain bonus ")
             .replace("gain ? ", "gain bonus ")
             .replace("and ? ", "and bonus ")
             .replace("Deal an extra ? ", "Deal bonus ")
             .replace("an extra ? ", "bonus ")
+            .replace("increased to ? of ", "increased for ")
             .replace("dealing ? ", "dealing ")
             .replace("Score ? ", "Score ")
             .replace(" by ?%", "")
@@ -141,15 +146,29 @@ pub fn sanitize_augment_placeholders(text: &str, locale: AppLocale) -> String {
         AppLocale::PtBr => text
             .replace("a cada ?s", "periodicamente")
             .replace("por ?s", "brevemente")
+            .replace(" ?x.", " várias vezes.")
+            .replace(" ?x,", " várias vezes,")
+            .replace(" ?x ", " várias vezes ")
+            .replace("1 + ? projéteis", "projéteis adicionais")
+            .replace("aumenta para ? do ", "aumenta para uma parcela maior do ")
+            .replace("Recebe ?% de ", "Recebe bônus de ")
+            .replace("recebe ?% de ", "recebe bônus de ")
             .replace("Recebe ? de ", "Recebe bônus de ")
             .replace("recebe ? de ", "recebe bônus de ")
-            .replace("e ? de ", "e bônus de ")
+            .replace(" e ? de ", " e bônus de ")
+            .replace("concede ? de ", "concede ")
+            .replace("Concede ? de ", "Concede ")
+            .replace("causará ? de ", "causará ")
             .replace("Causa ? de dano adicional", "Causa dano adicional")
             .replace("causando ? de ", "causando ")
             .replace("consiga ? ", "consiga ")
             .replace(" em ?%", "")
             .replace(" ? de ", " "),
     };
+
+    if s.ends_with(" ?x") {
+        s = format!("{} várias vezes", &s[..s.len() - 3]);
+    }
 
     // Generic cleanup for any remaining mid-sentence standalone `?` placeholder.
     s = s

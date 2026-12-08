@@ -1,7 +1,8 @@
 use super::super::cooldown::send_analytics_request;
 use super::super::mcp_dsl::{McpDocument, McpTuple, McpValue};
 use super::html_extract::normalize_opgg_champion_key;
-use super::parsers::{RawMayhemAugmentStat, hydrate_mayhem_augments};
+use super::meta_catalog::MayhemAugmentMetaMap;
+use super::parsers::{RawMayhemAugmentStat, hydrate_mayhem_augments_with_meta};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry};
 
@@ -180,6 +181,15 @@ pub fn parse_aram_mayhem_augments_mcp_for_locale(
     ddragon: &DataDragonCache,
     locale: AppLocale,
 ) -> Result<Vec<AramAugmentEntry>, String> {
+    parse_aram_mayhem_augments_mcp_with_meta(json_body, ddragon, locale, None)
+}
+
+pub(crate) fn parse_aram_mayhem_augments_mcp_with_meta(
+    json_body: &serde_json::Value,
+    ddragon: &DataDragonCache,
+    locale: AppLocale,
+    meta_catalog: Option<&MayhemAugmentMetaMap>,
+) -> Result<Vec<AramAugmentEntry>, String> {
     check_mcp_error_envelope(json_body)?;
 
     let raw_items = if let Some(items) = extract_raw_augments_from_json_value(json_body) {
@@ -205,7 +215,7 @@ pub fn parse_aram_mayhem_augments_mcp_for_locale(
     if raw_items.is_empty() {
         return Err("OP.GG MCP ARAM augments payload contained no augments".to_string());
     }
-    let hydrated = hydrate_mayhem_augments(raw_items, ddragon, locale);
+    let hydrated = hydrate_mayhem_augments_with_meta(raw_items, ddragon, locale, meta_catalog);
     if hydrated.is_empty() {
         return Err("OP.GG MCP ARAM augments had no catalogued entries in DataDragon".to_string());
     }

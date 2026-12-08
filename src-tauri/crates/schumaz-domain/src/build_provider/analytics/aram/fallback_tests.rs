@@ -91,7 +91,7 @@ async fn test_augments_html_primary_fetches_all_tiers_with_canonical_slug_and_fa
         format!("{}/html_primary", server.uri()),
     );
     let primary_query = AramAugmentsQuery {
-        champion_key: "Wukong", mcp_endpoint: &mcp_unused_url, web_base: &html_primary_url,
+        champion_key: "Wukong", mcp_endpoint: &mcp_unused_url, web_base: &html_primary_url, meta_base: None,
         locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
         html_fallback_enabled: true,
     };
@@ -125,7 +125,7 @@ async fn test_augments_html_primary_fetches_all_tiers_with_canonical_slug_and_fa
         format!("{}/html_down", server.uri()),
     );
     let fb_query = AramAugmentsQuery {
-        champion_key: "Twisted Fate", mcp_endpoint: &mcp_fb_url, web_base: &html_down_url,
+        champion_key: "Twisted Fate", mcp_endpoint: &mcp_fb_url, web_base: &html_down_url, meta_base: None,
         locale: AppLocale::PtBr, aram_dir: Some(&dir_fb), known_latest: Some("16.25"),
         html_fallback_enabled: true,
     };
@@ -163,7 +163,7 @@ async fn test_augments_mcp_only_switch_and_stale_before_mcp_fallback() {
     let pure_mcp = fetch_aram_mayhem_augments_internal(
         &client,
         &AramAugmentsQuery {
-            champion_key: "Twisted Fate", mcp_endpoint: &mcp_no_html, web_base: &html_forbidden,
+            champion_key: "Twisted Fate", mcp_endpoint: &mcp_no_html, web_base: &html_forbidden, meta_base: None,
             locale: AppLocale::PtBr, aram_dir: None, known_latest: Some("16.25"),
             html_fallback_enabled: false,
         },
@@ -212,7 +212,7 @@ async fn test_augments_mcp_only_switch_and_stale_before_mcp_fallback() {
     let rescued = fetch_aram_mayhem_augments_internal(
         &client,
         &AramAugmentsQuery {
-            champion_key: "Twisted Fate", mcp_endpoint: &mcp_forbidden, web_base: &html_down_stale,
+            champion_key: "Twisted Fate", mcp_endpoint: &mcp_forbidden, web_base: &html_down_stale, meta_base: None,
             locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"),
             html_fallback_enabled: true,
         },

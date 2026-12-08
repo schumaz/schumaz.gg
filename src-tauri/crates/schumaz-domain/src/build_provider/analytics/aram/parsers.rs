@@ -1,9 +1,8 @@
 use super::html_extract::{
-    clean_augment_description, clean_augment_description_with_context, decode_next_f_stream,
-    extract_balanced_json_array, is_internal_augment_key, normalize_opgg_champion_key, round_pct,
+    decode_next_f_stream, extract_balanced_json_array, is_internal_augment_key,
+    normalize_opgg_champion_key, round_pct,
 };
-use super::tooltip_clean::clean_augment_tooltip_with_context;
-use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inline_markup};
+use super::meta_catalog::{MayhemAugmentMetaMap, resolve_mayhem_augment_desc};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry, AramChampionRank};
 use serde::Deserialize;
@@ -83,15 +82,13 @@ pub(crate) fn sort_mayhem_augments(augments: &mut [AramAugmentEntry]) {
 }
 
 /// Hydrates raw OP.GG augment statistical indicators (`id`, `name`, `tier`, `performance`, `popular`)
-/// against the local CommunityDragon catalog (`DataDragonCache.arena_augments`) for `name`,
-/// `rarity`, and `icon_url`, filtering out inactive/removed entries lacking `name` when the payload
-/// provides localized names, falling back to `item.name` when CDragon `meta.name` is blank
-/// (e.g. `id: 3176`), and prioritizing ARAM Mayhem's mode-specific `desc` / `tooltip` before
-/// falling back to Arena catalog descriptions (`meta.desc`).
-pub(crate) fn hydrate_mayhem_augments(
+/// against the local CommunityDragon catalog (`DataDragonCache.arena_augments`) and optional OP.GG
+/// active Mayhem metadata catalog (`meta_catalog`), filtering out inactive/removed entries lacking `name`.
+pub(crate) fn hydrate_mayhem_augments_with_meta(
     raw_items: Vec<RawMayhemAugmentStat>,
     ddragon: &DataDragonCache,
     locale: AppLocale,
+    meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Vec<AramAugmentEntry> {
     let payload_has_names = raw_items
         .iter()
@@ -111,33 +108,26 @@ pub(crate) fn hydrate_mayhem_augments(
 
             let meta = ddragon.arena_augments.get(&item.id)?;
             let meta_name = meta.name.trim();
+            let catalog_name = meta_catalog
+                .and_then(|mc| mc.get(&item.id))
+                .map(|m| m.name.as_str())
+                .filter(|n| !n.is_empty() && !is_internal_augment_key(n));
             let name = if !meta_name.is_empty() && !is_internal_augment_key(meta_name) {
                 meta_name
             } else {
-                raw_payload_name.filter(|n| !is_internal_augment_key(n))?
+                raw_payload_name
+                    .filter(|n| !is_internal_augment_key(n))
+                    .or(catalog_name)?
             };
-            let from_desc = clean_augment_description_with_context(
-                item.desc.as_deref().unwrap_or(""),
-                locale,
+            let desc = resolve_mayhem_augment_desc(
+                item.id,
+                item.desc.as_deref(),
+                item.tooltip.as_deref(),
+                &meta.desc,
                 meta.ability_slot.as_deref(),
+                meta_catalog,
+                locale,
             );
-            let desc = if !from_desc.is_empty() {
-                from_desc
-            } else {
-                let from_tooltip = clean_augment_tooltip_with_context(
-                    item.tooltip.as_deref().unwrap_or(""),
-                    locale,
-                    meta.ability_slot.as_deref(),
-                );
-                if !from_tooltip.is_empty() {
-                    from_tooltip
-                } else if has_raw_riot_augment_markup(&meta.desc) {
-                    let localized = strip_riot_inline_markup(&meta.desc, Some(locale));
-                    clean_augment_description(&localized)
-                } else {
-                    meta.desc.trim().to_string()
-                }
-            };
 
             Some(AramAugmentEntry {
                 id: item.id,
@@ -289,10 +279,11 @@ pub fn parse_aram_mayhem_champions_html(
     Ok(champions)
 }
 
-pub fn parse_aram_mayhem_augments_html_for_locale(
+pub(crate) fn parse_aram_mayhem_augments_html_with_meta(
     html: &str,
     ddragon: &DataDragonCache,
     locale: AppLocale,
+    meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let rsc = decode_next_f_stream(html);
     let source = if rsc.is_empty() { html } else { &rsc };
@@ -319,7 +310,15 @@ pub fn parse_aram_mayhem_augments_html_for_locale(
     let raw_items: Vec<RawMayhemAugmentStat> = serde_json::from_str(array_json)
         .map_err(|e| format!("Failed to deserialize ARAM Mayhem augments: {}", e))?;
 
-    Ok(hydrate_mayhem_augments(raw_items, ddragon, locale))
+    Ok(hydrate_mayhem_augments_with_meta(raw_items, ddragon, locale, meta_catalog))
+}
+
+pub fn parse_aram_mayhem_augments_html_for_locale(
+    html: &str,
+    ddragon: &DataDragonCache,
+    locale: AppLocale,
+) -> Result<Vec<AramAugmentEntry>, String> {
+    parse_aram_mayhem_augments_html_with_meta(html, ddragon, locale, None)
 }
 
 pub fn parse_aram_mayhem_augments_html(

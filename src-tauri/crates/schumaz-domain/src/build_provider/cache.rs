@@ -1,4 +1,5 @@
 use super::analytics::ChampionPositionsMap;
+use super::analytics::aram::meta_catalog::MayhemAugmentMetaMap;
 use super::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use super::models::{ChampionBuild, DataDragonCache};
 use super::peek_latest_cached_opgg_version;
@@ -23,6 +24,7 @@ pub struct BuildProviderCaches {
     pub arena_builds: TieredCache<String, ChampionBuild>,
     pub aram_tiers: TieredCache<String, Vec<AramChampionRank>>,
     pub aram_augments: TieredCache<String, Vec<AramAugmentEntry>>,
+    pub aram_augment_meta: TieredCache<String, MayhemAugmentMetaMap>,
     pub positions: TieredCache<String, ChampionPositionsMap>,
     pub opgg_versions: TieredCache<String, Vec<String>>,
 }
@@ -37,6 +39,7 @@ impl BuildProviderCaches {
         self.arena_builds.clear_ram();
         self.aram_tiers.clear_ram();
         self.aram_augments.clear_ram();
+        self.aram_augment_meta.clear_ram();
         self.positions.clear_ram();
         self.opgg_versions.clear_ram();
     }

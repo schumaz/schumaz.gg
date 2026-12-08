@@ -2,16 +2,20 @@ use super::super::client::{OPGG_MCP_ENDPOINT, peek_latest_cached_opgg_version};
 use super::super::cooldown::send_analytics_request;
 use super::cache::{
     ARAM_MAYHEM_CACHE_TTL, aram_augments_cache_key, aram_augments_file_path,
-    aram_mayhem_augments_web_base, has_valid_augment_descriptions, is_aram_patch_compatible,
-    is_valid_cached_augments, persist_aram_augments, rehydrate_aram_augments,
-    sanitize_stale_augment_entries,
+    aram_mayhem_augments_web_base, has_top_tier_augments, has_valid_augment_descriptions,
+    is_aram_patch_compatible, is_valid_cached_augments, persist_aram_augments,
+    rehydrate_aram_augments, sanitize_stale_augment_entries,
 };
 use super::html_extract::normalize_opgg_champion_key;
 use super::mcp_augments::{
-    fetch_opgg_mcp_aram_augments, parse_aram_mayhem_augments_mcp_for_locale,
+    fetch_opgg_mcp_aram_augments, parse_aram_mayhem_augments_mcp_with_meta,
     resolve_champion_id_for_aram,
 };
-use super::parsers::parse_aram_mayhem_augments_html_for_locale;
+use super::meta_catalog::{
+    MayhemAugmentMetaMap, OPGG_ARAM_AUGMENTS_META_BASE, apply_meta_catalog_to_cached_augments,
+    fetch_mayhem_augment_meta_best_effort,
+};
+use super::parsers::parse_aram_mayhem_augments_html_with_meta;
 use super::{ARAM_MAYHEM_HTML_FALLBACK_ENABLED, BROWSER_USER_AGENT};
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
@@ -24,6 +28,7 @@ pub(crate) struct AramAugmentsQuery<'a> {
     pub champion_key: &'a str,
     pub mcp_endpoint: &'a str,
     pub web_base: &'a str,
+    pub meta_base: Option<&'a str>,
     pub locale: AppLocale,
     pub aram_dir: Option<&'a Path>,
     pub known_latest: Option<&'a str>,
@@ -57,6 +62,7 @@ async fn fetch_mayhem_augments_html(
     normalized_champ: &str,
     locale: AppLocale,
     ddragon: &DataDragonCache,
+    meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let url = format!(
         "{}/{}/augments",
@@ -75,7 +81,8 @@ async fn fetch_mayhem_augments_html(
         .text()
         .await
         .map_err(|e| format!("Failed to read ARAM Mayhem augments HTML: {e}"))?;
-    let augments = parse_aram_mayhem_augments_html_for_locale(&html, ddragon, locale)?;
+    let augments =
+        parse_aram_mayhem_augments_html_with_meta(&html, ddragon, locale, meta_catalog)?;
     if augments.is_empty() {
         return Err("ARAM Mayhem augments HTML had no catalogued entries in DataDragon".to_string());
     }
@@ -87,6 +94,7 @@ async fn fetch_mayhem_augments_mcp(
     query: &AramAugmentsQuery<'_>,
     normalized: &str,
     ddragon: &DataDragonCache,
+    meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let champion_id = resolve_champion_id_for_aram(query.champion_key, ddragon)
         .or_else(|| resolve_champion_id_for_aram(normalized, ddragon))
@@ -98,7 +106,18 @@ async fn fetch_mayhem_augments_mcp(
         })?;
     let json_body =
         fetch_opgg_mcp_aram_augments(client, query.mcp_endpoint, champion_id, query.locale).await?;
-    parse_aram_mayhem_augments_mcp_for_locale(&json_body, ddragon, query.locale)
+    parse_aram_mayhem_augments_mcp_with_meta(&json_body, ddragon, query.locale, meta_catalog)
+}
+
+fn rehydrate_and_heal_cached(
+    list: &mut Vec<AramAugmentEntry>,
+    ddragon: &DataDragonCache,
+    meta_catalog: Option<&MayhemAugmentMetaMap>,
+    locale: AppLocale,
+) -> bool {
+    rehydrate_aram_augments(list, ddragon);
+    meta_catalog
+        .is_some_and(|meta| apply_meta_catalog_to_cached_augments(list, ddragon, meta, locale))
 }
 
 pub(crate) async fn fetch_aram_mayhem_augments_internal(
@@ -112,6 +131,16 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
         return Err("Champion key cannot be empty".to_string());
     }
 
+    let meta_catalog = fetch_mayhem_augment_meta_best_effort(
+        client,
+        query.meta_base,
+        query.locale,
+        query.aram_dir,
+        query.known_latest,
+    )
+    .await;
+    let meta_ref = meta_catalog.as_ref();
+
     let cache_key = aram_augments_cache_key(query.locale, query.mcp_endpoint, query.web_base, &normalized);
     let cache = &build_provider_caches().aram_augments;
 
@@ -119,8 +148,16 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
         && is_aram_patch_compatible(&entry.patch, query.known_latest)
     {
         let mut list = entry.payload;
-        rehydrate_aram_augments(&mut list, ddragon);
+        let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
         if is_valid_cached_augments(&list, query.html_fallback_enabled) {
+            if healed {
+                cache.insert_ram(cache_key.clone(), entry.patch.clone(), list.clone());
+                if has_top_tier_augments(&list)
+                    && let Some(dir) = query.aram_dir
+                {
+                    let _ = cache.write_disk(&aram_augments_file_path(dir, query.locale, &normalized), &entry.patch, &list);
+                }
+            }
             crate::logging::record_data_resolution("aram_augments", "ram_hit", started.elapsed().as_millis(), "");
             return Ok(list);
         }
@@ -132,8 +169,11 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 && is_aram_patch_compatible(&entry.patch, query.known_latest)
             {
                 let mut list = entry.payload;
-                rehydrate_aram_augments(&mut list, ddragon);
+                let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
                 if is_valid_cached_augments(&list, query.html_fallback_enabled) {
+                    if healed {
+                        cache.insert_ram(cache_key.clone(), entry.patch.clone(), list.clone());
+                    }
                     return Ok(list);
                 }
             }
@@ -153,20 +193,26 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 && is_aram_patch_compatible(&env.patch, query.known_latest)
             {
                 let mut list = env.payload.clone();
-                rehydrate_aram_augments(&mut list, ddragon);
+                let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
                 if is_valid_cached_augments(&list, query.html_fallback_enabled) {
                     cache.insert_ram(cache_key.clone(), env.patch.clone(), list.clone());
+                    if healed
+                        && has_top_tier_augments(&list)
+                        && let Some(dir) = query.aram_dir
+                    {
+                        let _ = cache.write_disk(&aram_augments_file_path(dir, query.locale, &normalized), &env.patch, &list);
+                    }
                     crate::logging::record_data_resolution("aram_augments", "disk_hit", started.elapsed().as_millis(), "");
                     return Ok(list);
                 }
             }
 
             let primary_res = if query.html_fallback_enabled {
-                fetch_mayhem_augments_html(client, query.web_base, &normalized, query.locale, ddragon)
+                fetch_mayhem_augments_html(client, query.web_base, &normalized, query.locale, ddragon, meta_ref)
                     .await
                     .map(|list| (list, "source=html", true))
             } else {
-                fetch_mayhem_augments_mcp(client, query, &normalized, ddragon)
+                fetch_mayhem_augments_mcp(client, query, &normalized, ddragon, meta_ref)
                     .await
                     .map(|list| (list, "source=mcp", true))
             };
@@ -179,7 +225,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                             return None;
                         }
                         let mut rescued = env.payload;
-                        rehydrate_aram_augments(&mut rescued, ddragon);
+                        rehydrate_and_heal_cached(&mut rescued, ddragon, meta_ref, query.locale);
                         (!rescued.is_empty()).then_some(rescued)
                     });
 
@@ -191,7 +237,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                     }
 
                     if query.html_fallback_enabled
-                        && let Ok(mcp_list) = fetch_mayhem_augments_mcp(client, query, &normalized, ddragon).await
+                        && let Ok(mcp_list) = fetch_mayhem_augments_mcp(client, query, &normalized, ddragon, meta_ref).await
                         && !mcp_list.is_empty()
                     {
                         (mcp_list, "source=mcp_fallback", false)
@@ -231,8 +277,10 @@ pub async fn fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
     aram_dir: Option<&Path>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let known_latest = peek_latest_cached_opgg_version("global");
+    let meta_base = (web_base == aram_mayhem_augments_web_base(locale))
+        .then_some(OPGG_ARAM_AUGMENTS_META_BASE);
     let query = AramAugmentsQuery {
-        champion_key, mcp_endpoint, web_base, locale, aram_dir,
+        champion_key, mcp_endpoint, web_base, meta_base, locale, aram_dir,
         known_latest: known_latest.as_deref(),
         html_fallback_enabled: ARAM_MAYHEM_HTML_FALLBACK_ENABLED,
     };
