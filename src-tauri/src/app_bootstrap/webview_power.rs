@@ -27,6 +27,19 @@ impl WebviewPowerPolicy {
             | ((self.should_suspend as u8) << 1)
             | ((self.low_memory_target as u8) << 2)
     }
+
+    /// Decodes `(controller_visible, low_memory_target)` from an encoded atomic slot value.
+    /// Defaults to visible + normal memory when the slot was reset to `UNSET_POWER_POLICY`.
+    pub const fn decode_restore_targets(encoded: u8) -> (bool, bool) {
+        let controller_visible = (encoded & 1) != 0;
+        let low_memory_target = encoded != UNSET_POWER_POLICY && (encoded & 4) != 0;
+        (controller_visible, low_memory_target)
+    }
+}
+
+/// Returns `true` when the atomic policy slot still holds `target_encoded`.
+pub(crate) fn is_power_policy_current(policy_slot: &AtomicU8, target_encoded: u8) -> bool {
+    policy_slot.load(Ordering::SeqCst) == target_encoded
 }
 
 /// Returns `true` when the main window is minimized to the taskbar or hidden from view.
@@ -113,21 +126,45 @@ fn apply_platform_webview_power(
 }
 
 #[cfg(windows)]
+fn apply_memory_usage_target(
+    webview19: Option<&webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_19>,
+    low_memory_target: bool,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+
+    if let Some(webview19) = webview19 {
+        let level = if low_memory_target {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        };
+        let _ = unsafe { webview19.SetMemoryUsageTargetLevel(level) };
+    }
+}
+
+#[cfg(windows)]
 fn apply_platform_webview_power(
     window: &tauri::WebviewWindow,
     last_policy_slot: &Arc<AtomicU8>,
     target_encoded: u8,
     policy: WebviewPowerPolicy,
 ) {
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-        ICoreWebView2_3, ICoreWebView2_19,
-    };
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_3, ICoreWebView2_19};
     use webview2_com::TrySuspendCompletedHandler;
     use windows_core::{BOOL, Interface};
 
     let policy_slot = Arc::clone(last_policy_slot);
     if let Err(err) = window.with_webview(move |platform_webview| {
+        if !is_power_policy_current(&policy_slot, target_encoded) {
+            crate::logging::log_debug(
+                "app.webview_power",
+                format!("event=with_webview_skipped_stale target={target_encoded}"),
+            );
+            return;
+        }
+
         let controller = platform_webview.controller();
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             let _ = policy_slot.compare_exchange(
@@ -139,14 +176,8 @@ fn apply_platform_webview_power(
             return;
         };
 
-        if let Ok(webview19) = core.cast::<ICoreWebView2_19>() {
-            let level = if policy.low_memory_target {
-                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-            } else {
-                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-            };
-            let _ = unsafe { webview19.SetMemoryUsageTargetLevel(level) };
-        }
+        let webview19 = core.cast::<ICoreWebView2_19>().ok();
+        apply_memory_usage_target(webview19.as_ref(), policy.low_memory_target);
 
         if policy.should_suspend {
             let mut is_visible = BOOL::default();
@@ -171,7 +202,9 @@ fn apply_platform_webview_power(
                     && is_suspended.as_bool();
                 if !already_suspended {
                     let retry_slot = Arc::clone(&policy_slot);
+                    let controller_cb = controller.clone();
                     let webview3_cb = webview3.clone();
+                    let webview19_cb = webview19.clone();
                     let handler = TrySuspendCompletedHandler::create(Box::new(
                         move |result, is_successful| {
                             let current = retry_slot.load(Ordering::SeqCst);
@@ -184,17 +217,31 @@ fn apply_platform_webview_power(
                                         result.err()
                                     ),
                                 );
-                                let _ = retry_slot.compare_exchange(
-                                    target_encoded,
-                                    UNSET_POWER_POLICY,
-                                    Ordering::SeqCst,
-                                    Ordering::SeqCst,
-                                );
+                                if current != target_encoded {
+                                    let (visible, low_mem) =
+                                        WebviewPowerPolicy::decode_restore_targets(current);
+                                    apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
+                                    let _ = unsafe { controller_cb.SetIsVisible(visible) };
+                                } else {
+                                    let _ = retry_slot.compare_exchange(
+                                        target_encoded,
+                                        UNSET_POWER_POLICY,
+                                        Ordering::SeqCst,
+                                        Ordering::SeqCst,
+                                    );
+                                }
                             } else if current != target_encoded {
+                                let (visible, low_mem) =
+                                    WebviewPowerPolicy::decode_restore_targets(current);
                                 let _ = unsafe { webview3_cb.Resume() };
+                                apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
+                                let _ = unsafe { controller_cb.SetIsVisible(visible) };
                                 crate::logging::log_debug(
                                     "app.webview_power",
-                                    "event=webview_resumed_after_stale_suspend",
+                                    format!(
+                                        "event=webview_resumed_after_stale_suspend visible={} low_mem={}",
+                                        visible, low_mem
+                                    ),
                                 );
                             } else {
                                 crate::logging::log_debug(
@@ -250,86 +297,5 @@ fn apply_platform_webview_power(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_resolve_window_graphics_tier_separates_three_modes() {
-        assert_eq!(
-            resolve_window_graphics_tier(false, true, true, false),
-            WindowGraphicsTier::Focused
-        );
-        assert_eq!(
-            resolve_window_graphics_tier(false, true, false, false),
-            WindowGraphicsTier::Unfocused
-        );
-        assert_eq!(
-            resolve_window_graphics_tier(true, true, true, false),
-            WindowGraphicsTier::ZeroGpu
-        );
-        assert_eq!(
-            resolve_window_graphics_tier(false, false, true, false),
-            WindowGraphicsTier::ZeroGpu
-        );
-        assert_eq!(
-            resolve_window_graphics_tier(false, true, true, true),
-            WindowGraphicsTier::ZeroGpu
-        );
-        assert_eq!(
-            resolve_window_graphics_tier(false, true, false, true),
-            WindowGraphicsTier::ZeroGpu
-        );
-    }
-
-    #[test]
-    fn test_evaluate_webview_power_policy_suspends_only_when_minimized_in_game() {
-        assert_eq!(
-            evaluate_webview_power_policy(false, true, true, false),
-            WebviewPowerPolicy {
-                controller_visible: true,
-                should_suspend: false,
-                low_memory_target: false,
-            }
-        );
-        assert_eq!(
-            evaluate_webview_power_policy(false, true, false, false),
-            WebviewPowerPolicy {
-                controller_visible: true,
-                should_suspend: false,
-                low_memory_target: false,
-            }
-        );
-        assert_eq!(
-            evaluate_webview_power_policy(true, true, false, false),
-            WebviewPowerPolicy {
-                controller_visible: false,
-                should_suspend: false,
-                low_memory_target: true,
-            }
-        );
-        assert_eq!(
-            evaluate_webview_power_policy(false, true, true, true),
-            WebviewPowerPolicy {
-                controller_visible: true,
-                should_suspend: false,
-                low_memory_target: true,
-            }
-        );
-        assert_eq!(
-            evaluate_webview_power_policy(true, true, false, true),
-            WebviewPowerPolicy {
-                controller_visible: false,
-                should_suspend: true,
-                low_memory_target: true,
-            }
-        );
-        assert_eq!(
-            evaluate_webview_power_policy(false, false, false, true),
-            WebviewPowerPolicy {
-                controller_visible: false,
-                should_suspend: true,
-                low_memory_target: true,
-            }
-        );
-    }
-}
+#[path = "webview_power_tests.rs"]
+mod tests;
