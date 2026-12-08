@@ -59,7 +59,6 @@ struct WebMayhemChampionItem {
 pub(crate) struct RawMayhemAugmentStat {
     pub id: i32,
     #[serde(default)]
-    #[allow(dead_code)] // Populated by MCP/HTML parsers for name fallback & active-catalog filtering
     pub name: Option<String>,
     #[serde(default)]
     pub tier: i32,
@@ -83,23 +82,40 @@ pub(crate) fn sort_mayhem_augments(augments: &mut [AramAugmentEntry]) {
     });
 }
 
-/// Hydrates raw OP.GG augment statistical indicators (`id`, `tier`, `performance`, `popular`)
+/// Hydrates raw OP.GG augment statistical indicators (`id`, `name`, `tier`, `performance`, `popular`)
 /// against the local CommunityDragon catalog (`DataDragonCache.arena_augments`) for `name`,
-/// `rarity`, and `icon_url`, prioritizing ARAM Mayhem's mode-specific `desc` / `tooltip` before
+/// `rarity`, and `icon_url`, filtering out inactive/removed entries lacking `name` when the payload
+/// provides localized names, falling back to `item.name` when CDragon `meta.name` is blank
+/// (e.g. `id: 3176`), and prioritizing ARAM Mayhem's mode-specific `desc` / `tooltip` before
 /// falling back to Arena catalog descriptions (`meta.desc`).
 pub(crate) fn hydrate_mayhem_augments(
     raw_items: Vec<RawMayhemAugmentStat>,
     ddragon: &DataDragonCache,
     locale: AppLocale,
 ) -> Vec<AramAugmentEntry> {
+    let payload_has_names = raw_items
+        .iter()
+        .any(|item| item.name.as_deref().is_some_and(|n| !n.trim().is_empty()));
+
     let mut augments: Vec<AramAugmentEntry> = raw_items
         .into_iter()
         .filter_map(|item| {
-            let meta = ddragon.arena_augments.get(&item.id)?;
-            let name = meta.name.trim();
-            if name.is_empty() || is_internal_augment_key(name) {
+            let raw_payload_name = item
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty());
+            if payload_has_names && raw_payload_name.is_none() {
                 return None;
             }
+
+            let meta = ddragon.arena_augments.get(&item.id)?;
+            let meta_name = meta.name.trim();
+            let name = if !meta_name.is_empty() && !is_internal_augment_key(meta_name) {
+                meta_name
+            } else {
+                raw_payload_name.filter(|n| !is_internal_augment_key(n))?
+            };
             let from_desc = clean_augment_description_with_context(
                 item.desc.as_deref().unwrap_or(""),
                 locale,

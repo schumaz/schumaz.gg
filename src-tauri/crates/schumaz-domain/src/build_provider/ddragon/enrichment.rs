@@ -258,7 +258,9 @@ pub fn enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
 
     for aug in &mut build.arena_augments {
         if let Some(meta) = cache.arena_augments.get(&aug.id) {
-            aug.name = meta.name.clone();
+            if !meta.name.trim().is_empty() {
+                aug.name = meta.name.clone();
+            }
             if !meta.desc.is_empty() {
                 aug.desc = meta.desc.clone();
             }
@@ -268,7 +270,8 @@ pub fn enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
             if aug.rarity == 0 && meta.rarity > 0 {
                 aug.rarity = meta.rarity;
             }
-        } else if aug.name.is_empty() {
+        }
+        if aug.name.trim().is_empty() {
             aug.name = match locale {
                 AppLocale::PtBr => format!("Aprimoramento {}", aug.id),
                 AppLocale::EnUs => format!("Augment {}", aug.id),

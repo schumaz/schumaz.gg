@@ -190,11 +190,16 @@ pub(crate) fn rehydrate_aram_augments(list: &mut Vec<AramAugmentEntry>, ddragon:
         let Some(meta) = ddragon.arena_augments.get(&entry.id) else {
             return false;
         };
-        let name = meta.name.trim();
-        if name.is_empty() || is_internal_augment_key(name) {
-            return false;
+        let meta_name = meta.name.trim();
+        if !meta_name.is_empty() && !is_internal_augment_key(meta_name) {
+            entry.name = meta_name.to_string();
+        } else {
+            let existing_name = entry.name.trim();
+            if existing_name.is_empty() || is_internal_augment_key(existing_name) {
+                return false;
+            }
+            entry.name = existing_name.to_string();
         }
-        entry.name = name.to_string();
         if entry.desc.trim().is_empty() && !meta.desc.trim().is_empty() {
             entry.desc = if has_raw_riot_augment_markup(&meta.desc) {
                 clean_augment_description(&meta.desc)

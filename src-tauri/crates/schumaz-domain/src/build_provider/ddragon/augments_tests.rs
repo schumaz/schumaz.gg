@@ -133,8 +133,9 @@ fn test_parse_cherry_augments_and_supplement_descriptions() {
     ]);
 
     let (mut map, api_names) = parse_cdragon_cherry_augments_with_api_names(&cherry_json);
-    // Internal template 3176 (GoH_PentakillAug_Generic with blank nameTRA) is skipped; "???" is kept
-    assert!(!map.contains_key(&3176));
+    // 3176 (blank nameTRA with valid icon/rarity) is preserved with empty name; "???" is kept
+    assert_eq!((map[&3176].name.as_str(), map[&3176].rarity), ("", 4));
+    assert!(map[&3176].icon_url.ends_with("/generic_small.png"));
     assert_eq!(map[&1424].name, "???");
     assert_eq!(map[&3172].ability_slot.as_deref(), Some("E"));
     assert_eq!(map[&48].rarity, 1);

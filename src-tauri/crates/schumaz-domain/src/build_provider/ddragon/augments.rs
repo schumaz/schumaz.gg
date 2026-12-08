@@ -128,14 +128,16 @@ pub(super) fn parse_cdragon_cherry_augments_with_api_names(
             .or_else(|| name_id.filter(|s| !is_internal_augment_key(s)))
             .unwrap_or("")
             .to_string();
-        if name.is_empty() {
-            continue;
-        }
         let icon_raw = entry
             .get("augmentSmallIconPath").or_else(|| entry.get("iconSmall"))
             .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
             .or_else(|| entry.get("augmentLargeIconPath").or_else(|| entry.get("iconLarge")).and_then(|v| v.as_str()))
             .unwrap_or("");
+        let icon_url = resolve_arena_augment_icon_url(icon_raw);
+        let rarity = parse_cherry_rarity(entry.get("rarity"));
+        if name.is_empty() && (icon_url.is_empty() || rarity == 0) {
+            continue;
+        }
         let raw_desc = entry.get("summaryDescription").or_else(|| entry.get("desc")).and_then(|v| v.as_str()).unwrap_or("");
 
         if let Some(norm_api) = name_id.map(normalize_augment_api_name).filter(|s| !s.is_empty()) {
@@ -145,8 +147,8 @@ pub(super) fn parse_cdragon_cherry_augments_with_api_names(
             id,
             name,
             desc: clean_augment_description(raw_desc),
-            icon_url: resolve_arena_augment_icon_url(icon_raw),
-            rarity: parse_cherry_rarity(entry.get("rarity")),
+            icon_url,
+            rarity,
             ability_slot: name_id.and_then(infer_ability_slot_from_name_id),
         });
     }
@@ -207,6 +209,11 @@ pub(super) fn supplement_arena_augment_descriptions_with_api_names(
         }
 
         if let Some(existing) = augments.get_mut(&id) {
+            if existing.name.is_empty()
+                && let Some(name) = entry_name
+            {
+                existing.name = name.to_string();
+            }
             if existing.desc.is_empty() && !cleaned.is_empty() {
                 existing.desc = cleaned;
             }

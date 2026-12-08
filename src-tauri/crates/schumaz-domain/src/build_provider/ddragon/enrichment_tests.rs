@@ -1,7 +1,7 @@
 use super::*;
 use crate::build_provider::*;
 use crate::lcu_injector::FlashKeyPreference;
-use crate::models::{AppLocale, QUEUE_ARAM, QUEUE_ARAM_MAYHEM};
+use crate::models::{AppLocale, ArenaAugmentEntry, ArenaAugmentMetadata, QUEUE_ARAM, QUEUE_ARAM_MAYHEM};
 use std::collections::HashMap;
 
 #[test]
@@ -328,4 +328,22 @@ fn test_en_us_localization_for_shards_spells_and_build_labels() {
     assert!(titles.contains(&"Situational / Utility Items"));
     assert_eq!(build.build_options[0].name, "Build 1 (Most Popular)");
     assert_eq!(build.spells[1].name, "Ignite");
+
+    let mut arena_cache = DataDragonCache { version: "16.22.1".to_string(), ..Default::default() };
+    arena_cache.arena_augments.insert(3176, ArenaAugmentMetadata {
+        id: 3176, name: String::new(), desc: String::new(),
+        icon_url: "https://raw.communitydragon.org/latest/pentakill_small.png".to_string(),
+        rarity: 4, ability_slot: None,
+    });
+    let mut arena_build = ChampionBuild {
+        supports_spells: false,
+        arena_augments: vec![
+            ArenaAugmentEntry { id: 3176, name: "Empower!".to_string(), ..Default::default() },
+            ArenaAugmentEntry { id: 3176, name: String::new(), ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    enrich_build_with_ddragon_with_flash_key_and_locale(&mut arena_build, &arena_cache, FlashKeyPreference::D, AppLocale::EnUs);
+    assert_eq!((arena_build.arena_augments[0].name.as_str(), arena_build.arena_augments[0].rarity), ("Empower!", 4));
+    assert_eq!(arena_build.arena_augments[1].name, "Augment 3176");
 }
