@@ -162,3 +162,71 @@ fn test_finalization_never_reapplies_runes_when_already_applied_for_same_champio
         }
     );
 }
+
+#[test]
+fn test_rune_injection_failure_enables_retry_even_after_reconciled_round() {
+    let payload = ChampSelectedPayload {
+        champion_id: 157,
+        queue_id: QUEUE_SOLO_DUO,
+        queue_mode: QueueMode::SummonersRift,
+        locked_in: true,
+        assigned_position: Some("mid".to_string()),
+        ..Default::default()
+    };
+    let build = ChampionBuild {
+        champion_id: 157,
+        champion_name: "Yasuo".to_string(),
+        supports_runes: true,
+        supports_spells: true,
+        ..Default::default()
+    };
+    let state_after_failed_round = ChampSelectSessionState {
+        last_payload: Some(payload.clone()),
+        last_build: Some(build),
+        last_applied: Some(AppliedInjectionState {
+            champion_id: 157,
+            queue_id: QUEUE_SOLO_DUO,
+            supports_runes: true,
+            supports_spells: true,
+            runes_injected: false,
+            spells_injected: true,
+            items_injected: true,
+        }),
+        ui_displayed_champion_id: Some(157),
+        reconciled_champion_id: Some(157),
+        ..Default::default()
+    };
+
+    let prefs_all = UserPreferences::default();
+    assert_eq!(
+        evaluate_reconciliation_decision(
+            &state_after_failed_round,
+            &payload,
+            &prefs_all,
+            QUEUE_SOLO_DUO,
+        ),
+        ReconciliationDecision::SafetyReinject {
+            need_build_fetch: false,
+            skip_runes: false,
+        }
+    );
+
+    let prefs_runes_only = UserPreferences {
+        auto_inject_runes: true,
+        auto_inject_spells: false,
+        auto_inject_items: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        evaluate_reconciliation_decision(
+            &state_after_failed_round,
+            &payload,
+            &prefs_runes_only,
+            QUEUE_SOLO_DUO,
+        ),
+        ReconciliationDecision::SafetyReinject {
+            need_build_fetch: false,
+            skip_runes: false,
+        }
+    );
+}

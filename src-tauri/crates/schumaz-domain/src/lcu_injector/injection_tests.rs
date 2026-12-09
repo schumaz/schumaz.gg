@@ -7,17 +7,22 @@ use crate::lcu_injector::{
 };
 use crate::models::AppLocale;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 pub(super) struct MockInjectionSink {
     pub(super) rune_payloads: Mutex<Vec<serde_json::Value>>,
     pub(super) spell_pairs: Mutex<Vec<(i32, i32)>>,
     pub(super) item_payloads: Mutex<Vec<serde_json::Value>>,
+    pub(super) fail_runes: AtomicBool,
     pub(super) fail_spells: bool,
 }
 
 impl SafetyInjectionSink for MockInjectionSink {
     async fn inject_runes_for_build(&self, build: &ChampionBuild) -> Result<(), String> {
+        if self.fail_runes.load(Ordering::SeqCst) {
+            return Err("rune page creation failed".to_string());
+        }
         let payload = build_rune_page_payload(build)?;
         self.rune_payloads
             .lock()
