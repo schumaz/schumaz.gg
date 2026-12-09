@@ -22,7 +22,6 @@ export const ptTabs: TabTranslations = {
     copyRiotIdTitle: "Clique para copiar {riotId}",
     copyRiotIdAria: "Copiar Riot ID {riotId}",
     riotIdCopied: "Copiado!",
-    backgroundSkinTitle: "Wallpaper do perfil: {skin}",
     winLossTitle: "Desempenho Win / Loss",
     winRateAria: "Taxa de vitória {rate}% ({wins} vitórias e {losses} derrotas)",
     winRateLabel: "Win Rate",

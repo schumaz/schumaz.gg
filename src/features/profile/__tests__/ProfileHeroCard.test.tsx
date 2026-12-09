@@ -4,7 +4,7 @@ import { I18nProvider } from "../../../i18n";
 import { ProfileHeroCard } from "../ProfileHeroCard";
 import { mockProfile, mockSummoner } from "./profileFixtures";
 
-describe("MIN-03 — ProfileHeroCard Riot ID copy & background skin badge", () => {
+describe("MIN-03 — ProfileHeroCard Riot ID copy", () => {
   const originalClipboard = navigator.clipboard;
 
   beforeEach(() => {
@@ -103,8 +103,8 @@ describe("MIN-03 — ProfileHeroCard Riot ID copy & background skin badge", () =
     expect(screen.queryByTestId("profile-riot-id-copied")).not.toBeInTheDocument();
   });
 
-  it("renders profile.background_skin_name in .profile-skin-badge only when non-empty", () => {
-    const { rerender } = render(
+  it("does not render a background skin badge even when profile.background_skin_name is present", () => {
+    render(
       <I18nProvider locale="pt_BR">
         <ProfileHeroCard
           summoner={mockSummoner}
@@ -116,36 +116,7 @@ describe("MIN-03 — ProfileHeroCard Riot ID copy & background skin badge", () =
       </I18nProvider>
     );
 
-    const badge = screen.getByTestId("profile-skin-badge");
-    expect(badge).toHaveClass("profile-skin-badge");
-    expect(badge).toHaveTextContent("Ahri Florescer Espiritual");
-
-    rerender(
-      <I18nProvider locale="pt_BR">
-        <ProfileHeroCard
-          summoner={mockSummoner}
-          displaySummoner={mockSummoner}
-          profile={{ ...mockProfile, background_skin_name: "   " }}
-          loading={false}
-          onRefresh={vi.fn()}
-        />
-      </I18nProvider>
-    );
-
     expect(screen.queryByTestId("profile-skin-badge")).not.toBeInTheDocument();
-
-    rerender(
-      <I18nProvider locale="pt_BR">
-        <ProfileHeroCard
-          summoner={mockSummoner}
-          displaySummoner={mockSummoner}
-          profile={null}
-          loading={false}
-          onRefresh={vi.fn()}
-        />
-      </I18nProvider>
-    );
-
-    expect(screen.queryByTestId("profile-skin-badge")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ahri Florescer Espiritual")).not.toBeInTheDocument();
   });
 });

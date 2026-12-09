@@ -19,7 +19,6 @@ export interface TabTranslations {
     copyRiotIdTitle: string;
     copyRiotIdAria: string;
     riotIdCopied: string;
-    backgroundSkinTitle: string;
     winLossTitle: string;
     winRateAria: string;
     winRateLabel: string;

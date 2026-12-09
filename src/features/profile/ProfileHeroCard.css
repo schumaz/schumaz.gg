@@ -80,9 +80,7 @@
 
 .profile-identity-meta {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
+  align-items: center;
   flex: 1;
   min-width: 0;
 }
@@ -175,36 +173,6 @@
   font-size: 0.72rem;
   font-weight: 700;
   line-height: 1.35;
-  white-space: nowrap;
-}
-
-.profile-skin-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: min(260px, 100%);
-  padding: 2px 9px;
-  border-radius: 9999px;
-  background-color: rgba(19, 20, 26, 0.42);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  font-size: 0.72rem;
-  font-weight: 500;
-  line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-skin-badge-icon {
-  flex-shrink: 0;
-  opacity: 0.75;
-}
-
-.profile-skin-badge-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

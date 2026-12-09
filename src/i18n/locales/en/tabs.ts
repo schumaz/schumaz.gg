@@ -22,7 +22,6 @@ export const enTabs: TabTranslations = {
     copyRiotIdTitle: "Click to copy {riotId}",
     copyRiotIdAria: "Copy Riot ID {riotId}",
     riotIdCopied: "Copied!",
-    backgroundSkinTitle: "Profile wallpaper: {skin}",
     winLossTitle: "Win / Loss Performance",
     winRateAria: "Win rate {rate}% ({wins} wins and {losses} losses)",
     winRateLabel: "Win Rate",
