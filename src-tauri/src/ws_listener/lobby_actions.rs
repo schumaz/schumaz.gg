@@ -2,8 +2,8 @@ use tauri_specta::Event as SpectaEvent;
 
 use super::lobby::extract_assigned_match_champion_id;
 use super::reconcile_state::{
-    build_active_champ_select_snapshot, is_lobby_phase_editable, shared_last_gameflow_phase,
-    shared_session_state,
+    ChampSelectSessionState, build_active_champ_select_snapshot, is_lobby_phase_editable,
+    shared_last_gameflow_phase, shared_session_state,
 };
 use crate::build_provider::ChampionBuild;
 use crate::models::{self, ActiveChampSelectSnapshot};
@@ -140,6 +140,52 @@ pub(crate) async fn sync_swiftplay_assigned_champion_on_match_start(handle: taur
     }
 }
 
+/// Resolves the Swiftplay/Quickplay lobby slot currently holding `champion_id`.
+/// Prefers `active_slot_index` only when that slot still matches `champion_id`,
+/// returning `None` if the champion is no longer present in any slot.
+pub(crate) fn resolve_lobby_target_slot(
+    payload: &models::ChampSelectedPayload,
+    champion_id: i32,
+) -> Option<u32> {
+    payload
+        .active_slot_index
+        .and_then(|active_idx| {
+            payload
+                .lobby_slots
+                .iter()
+                .find(|slot| slot.slot_index == active_idx && slot.champion_id == champion_id)
+                .map(|slot| slot.slot_index)
+        })
+        .or_else(|| {
+            payload
+                .lobby_slots
+                .iter()
+                .find(|slot| slot.champion_id == champion_id)
+                .map(|slot| slot.slot_index)
+        })
+}
+
+fn apply_lobby_filter_update(
+    state: &mut ChampSelectSessionState,
+    champion_id: i32,
+    build: &ChampionBuild,
+) -> Option<(u32, Vec<(u32, ChampionBuild)>)> {
+    let payload = state.last_payload.as_ref()?;
+    if !payload.is_lobby_preselect {
+        return None;
+    }
+    let target_slot = resolve_lobby_target_slot(payload, champion_id)?;
+    state.lobby_builds.insert(target_slot, build.clone());
+    state.last_build = Some(build.clone());
+    let mut builds: Vec<(u32, ChampionBuild)> = state
+        .lobby_builds
+        .iter()
+        .map(|(k, v)| (*k, v.clone()))
+        .collect();
+    builds.sort_by_key(|(k, _)| *k);
+    Some((target_slot, builds))
+}
+
 /// Re-injects an active Swiftplay/Quickplay slot after UI filter changes (`tier`/`position`/`region`/`patch`)
 /// while keeping the companion slot's shop item set and `playerSlots` intact.
 pub(crate) async fn reinject_active_lobby_filter_update(
@@ -150,31 +196,22 @@ pub(crate) async fn reinject_active_lobby_filter_update(
     let state_ref = shared_session_state();
     let (slot_idx, slot_builds) = {
         let mut guard = state_ref.lock().await;
-        let Some(ref payload) = guard.last_payload else {
+        let is_lobby = guard
+            .last_payload
+            .as_ref()
+            .is_some_and(|payload| payload.is_lobby_preselect);
+        let Some(applied) = apply_lobby_filter_update(&mut guard, champion_id, build) else {
+            if is_lobby {
+                logging::log_info(
+                    "ws.lobby",
+                    format!(
+                        "event=lobby_filter_reinject_aborted champ_id={champion_id} reason=champion_not_in_slots"
+                    ),
+                );
+            }
             return false;
         };
-        if !payload.is_lobby_preselect {
-            return false;
-        }
-        let target_slot = payload
-            .active_slot_index
-            .or_else(|| {
-                payload
-                    .lobby_slots
-                    .iter()
-                    .find(|s| s.champion_id == champion_id)
-                    .map(|s| s.slot_index)
-            })
-            .unwrap_or(0);
-        guard.lobby_builds.insert(target_slot, build.clone());
-        guard.last_build = Some(build.clone());
-        let mut builds: Vec<(u32, ChampionBuild)> = guard
-            .lobby_builds
-            .iter()
-            .map(|(k, v)| (*k, v.clone()))
-            .collect();
-        builds.sort_by_key(|(k, _)| *k);
-        (target_slot, builds)
+        applied
     };
 
     if let Ok(conn) = LcuConnection::connect()
@@ -192,4 +229,99 @@ pub(crate) async fn reinject_active_lobby_filter_update(
         let _ = models::BuildInjected(report).emit(app_handle);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{ChampSelectedPayload, LobbyPreselectSlot, QUEUE_SWIFTPLAY, QueueMode};
+
+    fn make_slot(slot_index: u32, champion_id: i32) -> LobbyPreselectSlot {
+        LobbyPreselectSlot {
+            slot_index,
+            champion_id,
+            champion_name: format!("Champ{champion_id}"),
+            champion_icon_url: String::new(),
+            assigned_position: Some("mid".to_string()),
+        }
+    }
+
+    fn make_build(champion_id: i32, tier: &str) -> ChampionBuild {
+        ChampionBuild {
+            champion_id,
+            champion_name: format!("Champ{champion_id}"),
+            active_tier: tier.to_string(),
+            ..Default::default()
+        }
+    }
+
+    fn make_lobby_payload(
+        active_slot_index: Option<u32>,
+        lobby_slots: Vec<LobbyPreselectSlot>,
+    ) -> ChampSelectedPayload {
+        let active_champ = active_slot_index
+            .and_then(|idx| lobby_slots.iter().find(|s| s.slot_index == idx))
+            .or_else(|| lobby_slots.first())
+            .map(|s| s.champion_id)
+            .unwrap_or(0);
+        ChampSelectedPayload {
+            champion_id: active_champ,
+            queue_id: QUEUE_SWIFTPLAY,
+            queue_mode: QueueMode::SummonersRift,
+            locked_in: true,
+            assigned_position: Some("mid".to_string()),
+            is_lobby_preselect: true,
+            active_slot_index,
+            lobby_slots,
+        }
+    }
+
+    #[test]
+    fn resolve_lobby_target_slot_requires_matching_champion_id() {
+        let payload = make_lobby_payload(Some(1), vec![make_slot(0, 103), make_slot(1, 99)]);
+        assert_eq!(resolve_lobby_target_slot(&payload, 99), Some(1));
+        assert_eq!(resolve_lobby_target_slot(&payload, 103), Some(0));
+        assert_eq!(resolve_lobby_target_slot(&payload, 238), None);
+
+        let no_active = make_lobby_payload(None, vec![make_slot(0, 103), make_slot(1, 99)]);
+        assert_eq!(resolve_lobby_target_slot(&no_active, 99), Some(1));
+        assert_eq!(resolve_lobby_target_slot(&no_active, 238), None);
+    }
+
+    #[test]
+    fn apply_lobby_filter_update_updates_matching_slot_and_aborts_if_removed() {
+        let mut state = ChampSelectSessionState {
+            last_payload: Some(make_lobby_payload(
+                Some(1),
+                vec![make_slot(0, 103), make_slot(1, 99)],
+            )),
+            last_build: Some(make_build(99, "emerald_plus")),
+            ..Default::default()
+        };
+        state.lobby_builds.insert(0, make_build(103, "emerald_plus"));
+        state.lobby_builds.insert(1, make_build(99, "emerald_plus"));
+
+        // Active slot is 1 (Lux), but filter update is for Ahri (slot 0): must update slot 0, never slot 1.
+        let updated_ahri = make_build(103, "diamond_plus");
+        let (slot_idx, builds) =
+            apply_lobby_filter_update(&mut state, 103, &updated_ahri).expect("slot 0 should match");
+        assert_eq!(slot_idx, 0);
+        assert_eq!(builds.len(), 2);
+        assert_eq!(state.lobby_builds[&0].champion_id, 103);
+        assert_eq!(state.lobby_builds[&0].active_tier, "diamond_plus");
+        assert_eq!(state.lobby_builds[&1].champion_id, 99);
+        assert_eq!(state.lobby_builds[&1].active_tier, "emerald_plus");
+
+        // Champion no longer in any slot: must abort without mutating state.
+        let snapshot_last_build = state.last_build.clone();
+        let removed_zed = make_build(238, "master_plus");
+        assert!(apply_lobby_filter_update(&mut state, 238, &removed_zed).is_none());
+        assert_eq!(state.lobby_builds.len(), 2);
+        assert_eq!(state.lobby_builds[&0].champion_id, 103);
+        assert_eq!(state.lobby_builds[&1].champion_id, 99);
+        assert_eq!(
+            state.last_build.as_ref().map(|b| b.champion_id),
+            snapshot_last_build.as_ref().map(|b| b.champion_id)
+        );
+    }
 }
