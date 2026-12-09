@@ -67,7 +67,7 @@ pub async fn inject_rune_payload(
 
         match conn.create_rune_page(payload).await {
             Ok(_) => return Ok(()),
-            Err(_) => {
+            Err(err) => {
                 if let Some(deletable_id) = find_first_deletable_page_id(&pages) {
                     if conn.put_rune_page(deletable_id, payload).await.is_ok() {
                         return Ok(());
@@ -76,6 +76,7 @@ pub async fn inject_rune_payload(
                     conn.create_rune_page(payload).await?;
                     return Ok(());
                 }
+                return Err(err);
             }
         }
     } else {
