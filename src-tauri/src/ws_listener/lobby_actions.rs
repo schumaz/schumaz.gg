@@ -165,7 +165,7 @@ pub(crate) fn resolve_lobby_target_slot(
         })
 }
 
-fn apply_lobby_filter_update(
+pub(crate) fn apply_lobby_filter_update(
     state: &mut ChampSelectSessionState,
     champion_id: i32,
     build: &ChampionBuild,
@@ -175,8 +175,11 @@ fn apply_lobby_filter_update(
         return None;
     }
     let target_slot = resolve_lobby_target_slot(payload, champion_id)?;
+    let is_active_slot = Some(target_slot) == payload.active_slot_index;
     state.lobby_builds.insert(target_slot, build.clone());
-    state.last_build = Some(build.clone());
+    if is_active_slot {
+        state.last_build = Some(build.clone());
+    }
     let mut builds: Vec<(u32, ChampionBuild)> = state
         .lobby_builds
         .iter()
@@ -301,7 +304,8 @@ mod tests {
         state.lobby_builds.insert(0, make_build(103, "emerald_plus"));
         state.lobby_builds.insert(1, make_build(99, "emerald_plus"));
 
-        // Active slot is 1 (Lux), but filter update is for Ahri (slot 0): must update slot 0, never slot 1.
+        // Active slot is 1 (Lux), but filter update is for Ahri (slot 0): must update slot 0,
+        // never slot 1 or `last_build`.
         let updated_ahri = make_build(103, "diamond_plus");
         let (slot_idx, builds) =
             apply_lobby_filter_update(&mut state, 103, &updated_ahri).expect("slot 0 should match");
@@ -311,6 +315,23 @@ mod tests {
         assert_eq!(state.lobby_builds[&0].active_tier, "diamond_plus");
         assert_eq!(state.lobby_builds[&1].champion_id, 99);
         assert_eq!(state.lobby_builds[&1].active_tier, "emerald_plus");
+        assert_eq!(state.last_build.as_ref().map(|b| b.champion_id), Some(99));
+        assert_eq!(
+            state.last_build.as_ref().map(|b| b.active_tier.as_str()),
+            Some("emerald_plus")
+        );
+
+        // Updating active slot 1 (Lux) updates both `lobby_builds[1]` and `last_build`.
+        let updated_lux = make_build(99, "master_plus");
+        let (active_idx, _) =
+            apply_lobby_filter_update(&mut state, 99, &updated_lux).expect("slot 1 should match");
+        assert_eq!(active_idx, 1);
+        assert_eq!(state.lobby_builds[&1].active_tier, "master_plus");
+        assert_eq!(state.last_build.as_ref().map(|b| b.champion_id), Some(99));
+        assert_eq!(
+            state.last_build.as_ref().map(|b| b.active_tier.as_str()),
+            Some("master_plus")
+        );
 
         // Champion no longer in any slot: must abort without mutating state.
         let snapshot_last_build = state.last_build.clone();

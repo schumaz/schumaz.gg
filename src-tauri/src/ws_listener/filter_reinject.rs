@@ -14,7 +14,7 @@ use crate::models::{self, canonical_build_queue_id};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ActiveFilterTarget {
     StandardChampSelect,
-    LobbyPreselect,
+    LobbyPreselect { is_active_slot: bool },
 }
 
 pub(crate) trait FilterReinjectGateway: Send + Sync {
@@ -148,12 +148,9 @@ pub(crate) fn resolve_active_filter_target(
     }
     let payload = state.last_payload.as_ref()?;
     if payload.is_lobby_preselect {
-        let matches_lobby = payload.champion_id == champion_id
-            || payload
-                .lobby_slots
-                .iter()
-                .any(|slot| slot.champion_id == champion_id);
-        matches_lobby.then_some(ActiveFilterTarget::LobbyPreselect)
+        let target_slot = super::lobby_actions::resolve_lobby_target_slot(payload, champion_id)?;
+        let is_active_slot = Some(target_slot) == payload.active_slot_index;
+        Some(ActiveFilterTarget::LobbyPreselect { is_active_slot })
     } else if payload.champion_id == champion_id {
         Some(ActiveFilterTarget::StandardChampSelect)
     } else {
@@ -291,13 +288,15 @@ pub(crate) async fn run_filter_reinject_with_gateway<G: FilterReinjectGateway>(
         return Ok(build);
     }
 
-    gateway.emit_recommended_build(build.clone());
-
     match active_target {
-        ActiveFilterTarget::LobbyPreselect => {
+        ActiveFilterTarget::LobbyPreselect { is_active_slot } => {
+            if is_active_slot {
+                gateway.emit_recommended_build(build.clone());
+            }
             let _ = gateway.reinject_lobby_filter_update(champion_id, &build).await;
         }
         ActiveFilterTarget::StandardChampSelect => {
+            gateway.emit_recommended_build(build.clone());
             if let Some((report, _applied)) = gateway.inject_standard_build(q_id, &build).await {
                 gateway.emit_build_injected(report);
             }
