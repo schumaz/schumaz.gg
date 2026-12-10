@@ -31,37 +31,24 @@ pub struct AppPaths {
 
 impl AppPaths {
     pub fn from_root(root: PathBuf) -> Self {
-        let config_dir = root.join("Config");
         let cache_dir = root.join("Cache");
-        let logs_dir = root.join("Logs");
-        let webview_dir = root.join("WebView");
-        let ddragon_dir = cache_dir.join("ddragon");
         let opgg_dir = cache_dir.join("opgg");
-        let opgg_versions_dir = opgg_dir.join("versions");
-        let opgg_positions_dir = opgg_dir.join("positions");
-        let opgg_builds_dir = opgg_dir.join("builds");
-        let opgg_ranked_dir = opgg_dir.join("ranked");
-        let opgg_aram_dir = opgg_dir.join("aram");
-        let opgg_arena_dir = opgg_dir.join("arena");
-        let profile_dir = cache_dir.join("profile");
-        let assets_dir = cache_dir.join("assets");
-
         Self {
+            config_dir: root.join("Config"),
+            logs_dir: root.join("Logs"),
+            webview_dir: root.join("WebView"),
+            ddragon_dir: cache_dir.join("ddragon"),
+            opgg_versions_dir: opgg_dir.join("versions"),
+            opgg_positions_dir: opgg_dir.join("positions"),
+            opgg_builds_dir: opgg_dir.join("builds"),
+            opgg_ranked_dir: opgg_dir.join("ranked"),
+            opgg_aram_dir: opgg_dir.join("aram"),
+            opgg_arena_dir: opgg_dir.join("arena"),
+            profile_dir: cache_dir.join("profile"),
+            assets_dir: cache_dir.join("assets"),
             root,
-            config_dir,
             cache_dir,
-            logs_dir,
-            webview_dir,
-            ddragon_dir,
             opgg_dir,
-            opgg_versions_dir,
-            opgg_positions_dir,
-            opgg_builds_dir,
-            opgg_ranked_dir,
-            opgg_aram_dir,
-            opgg_arena_dir,
-            profile_dir,
-            assets_dir,
         }
     }
 
@@ -165,6 +152,28 @@ pub(super) fn is_retryable_rename_error(err: &std::io::Error) -> bool {
     matches!(err.raw_os_error(), Some(5 | 32))
 }
 
+fn write_temp_sibling(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent dir {}: {e}", parent.display()))?;
+    }
+    let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("cache");
+    let tmp_path = path.with_file_name(format!("{file_name}.{}.{seq}.tmp", std::process::id()));
+
+    let mut file = fs::File::create(&tmp_path)
+        .map_err(|e| format!("Failed to create temp file {}: {e}", tmp_path.display()))?;
+    let write_res = file.write_all(bytes).and_then(|()| file.flush());
+    drop(file);
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write temp file {}: {e}", tmp_path.display()));
+    }
+    Ok(tmp_path)
+}
+
 pub(super) fn rename_with_retry<F>(
     tmp_path: &Path,
     dst_path: &Path,
@@ -177,56 +186,126 @@ where
     loop {
         match rename_fn(tmp_path, dst_path) {
             Ok(()) => return Ok(()),
-            Err(err) => {
-                if is_retryable_rename_error(&err)
-                    && let Some(&delay_ms) = ATOMIC_RENAME_RETRY_DELAYS_MS.get(attempt)
-                {
+            Err(err) if is_retryable_rename_error(&err) => {
+                if let Some(&delay_ms) = ATOMIC_RENAME_RETRY_DELAYS_MS.get(attempt) {
                     std::thread::sleep(Duration::from_millis(delay_ms));
                     attempt += 1;
                     continue;
                 }
                 return Err(err);
             }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+enum AtomicWriteStep {
+    Done,
+    RetryRename(PathBuf),
+    Failed(String),
+}
+
+fn write_temp_and_try_rename(path: &Path, bytes: &[u8]) -> AtomicWriteStep {
+    let tmp_path = match write_temp_sibling(path, bytes) {
+        Ok(p) => p,
+        Err(err) => return AtomicWriteStep::Failed(err),
+    };
+    match fs::rename(&tmp_path, path) {
+        Ok(()) => AtomicWriteStep::Done,
+        Err(err) if is_retryable_rename_error(&err) => AtomicWriteStep::RetryRename(tmp_path),
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            AtomicWriteStep::Failed(format!("Failed to rename {} to {}: {err}", tmp_path.display(), path.display()))
+        }
+    }
+}
+
+pub(super) async fn finish_retryable_rename_async<F, Fut>(
+    tmp_path: &Path,
+    dst_path: &Path,
+    mut rename_fn: F,
+) -> std::io::Result<()>
+where
+    F: FnMut(PathBuf, PathBuf) -> Fut,
+    Fut: std::future::Future<Output = std::io::Result<()>>,
+{
+    let mut last_err = None;
+    for &delay_ms in &ATOMIC_RENAME_RETRY_DELAYS_MS {
+        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+        match rename_fn(tmp_path.to_path_buf(), dst_path.to_path_buf()).await {
+            Ok(()) => return Ok(()),
+            Err(err) if is_retryable_rename_error(&err) => last_err = Some(err),
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("Atomic rename retries exhausted")))
+}
+
+async fn run_atomic_write_step_async<F>(path: &Path, step_fn: F) -> Result<(), String>
+where
+    F: FnOnce(&Path) -> AtomicWriteStep + Send + 'static,
+{
+    let dst_path = path.to_path_buf();
+    let first_dst = dst_path.clone();
+    let step = tokio::task::spawn_blocking(move || step_fn(&first_dst))
+        .await
+        .map_err(|e| format!("Atomic write blocking task failed: {e}"))?;
+
+    match step {
+        AtomicWriteStep::Done => Ok(()),
+        AtomicWriteStep::Failed(err) => Err(err),
+        AtomicWriteStep::RetryRename(tmp_path) => {
+            let rename_res =
+                finish_retryable_rename_async(&tmp_path, &dst_path, |src, dst| async move {
+                    tokio::task::spawn_blocking(move || fs::rename(&src, &dst))
+                        .await
+                        .map_err(|e| std::io::Error::other(format!("Rename task failed: {e}")))?
+                })
+                .await;
+            if let Err(err) = rename_res {
+                let cleanup_tmp = tmp_path.clone();
+                let _ = tokio::task::spawn_blocking(move || fs::remove_file(&cleanup_tmp)).await;
+                return Err(format!("Failed to rename {} to {}: {err}", tmp_path.display(), dst_path.display()));
+            }
+            Ok(())
         }
     }
 }
 
 /// Atomically writes `bytes` to `path` via a unique `.tmp` sibling file followed by `rename`,
 /// retrying briefly on transient Windows access/sharing locks (`os error 5` / `32`).
+///
+/// Performs blocking I/O and `std::thread::sleep` on retry; async callers must use
+/// [`atomic_write_async`] instead of calling this directly on Tokio worker threads.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create parent dir {}: {e}", parent.display()))?;
-    }
-
-    let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("cache");
-    let tmp_name = format!("{file_name}.{}.{seq}.tmp", std::process::id());
-    let tmp_path = path.with_file_name(tmp_name);
-
-    {
-        let mut file = fs::File::create(&tmp_path)
-            .map_err(|e| format!("Failed to create temp file {}: {e}", tmp_path.display()))?;
-        if let Err(e) = file.write_all(bytes) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!(
-                "Failed to write temp file {}: {e}",
-                tmp_path.display()
-            ));
-        }
-        let _ = file.flush();
-    }
-
+    let tmp_path = write_temp_sibling(path, bytes)?;
     if let Err(e) = rename_with_retry(&tmp_path, path, |src, dst| fs::rename(src, dst)) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(format!(
-            "Failed to rename {} to {}: {e}",
-            tmp_path.display(),
-            path.display()
-        ));
+        return Err(format!("Failed to rename {} to {}: {e}", tmp_path.display(), path.display()));
     }
-
     Ok(())
+}
+
+/// Async counterpart to [`atomic_write`] using `tokio::task::spawn_blocking` and `tokio::time::sleep`.
+pub async fn atomic_write_async<B: AsRef<[u8]> + Send + 'static>(
+    path: &Path,
+    bytes: B,
+) -> Result<(), String> {
+    run_atomic_write_step_async(path, move |dst| write_temp_and_try_rename(dst, bytes.as_ref()))
+        .await
+}
+
+/// Runs a blocking payload producer and atomic write on Tokio's blocking pool in one hop,
+/// using non-blocking `tokio::time::sleep` backoffs if Windows temporarily locks the target file.
+pub(super) async fn atomic_write_with_producer_async<F>(path: &Path, produce: F) -> Result<(), String>
+where
+    F: FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+{
+    run_atomic_write_step_async(path, move |dst| match produce() {
+        Ok(bytes) => write_temp_and_try_rename(dst, &bytes),
+        Err(err) => AtomicWriteStep::Failed(err),
+    })
+    .await
 }
 
 /// Returns `true` when `modified` is at least `LAZY_TOUCH_MTIME_INTERVAL_SECS` (12h) older than `now`.

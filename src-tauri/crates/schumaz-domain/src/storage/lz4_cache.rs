@@ -107,12 +107,11 @@ pub fn envelope_remaining_secs(created_at_unix: u64, ttl_secs: u64, now_unix: u6
     ttl_secs.saturating_sub(now_unix.saturating_sub(created_at_unix))
 }
 
-pub fn write_lz4_envelope_at<T: Serialize>(
-    path: &Path,
+pub(super) fn encode_lz4_envelope_at<T: Serialize>(
     patch: &str,
     payload: &T,
     created_at_unix: u64,
-) -> Result<(), String> {
+) -> Result<Vec<u8>, String> {
     let encoded = rmp_serde::to_vec_named(payload)
         .map_err(|e| format!("Failed to serialize MessagePack payload: {e}"))?;
     if encoded.is_empty() || encoded.len() > MAX_LZ4_UNCOMPRESSED_BYTES {
@@ -133,6 +132,16 @@ pub fn write_lz4_envelope_at<T: Serialize>(
         lz4_flex::block::compress_into(&encoded, &mut out[LZ4_ENVELOPE_HEADER_LEN + 4..])
             .map_err(|e| format!("Failed to LZ4-compress payload: {e}"))?;
     out.truncate(LZ4_ENVELOPE_HEADER_LEN + 4 + written);
+    Ok(out)
+}
+
+pub fn write_lz4_envelope_at<T: Serialize>(
+    path: &Path,
+    patch: &str,
+    payload: &T,
+    created_at_unix: u64,
+) -> Result<(), String> {
+    let out = encode_lz4_envelope_at(patch, payload, created_at_unix)?;
     atomic_write(path, &out)
 }
 

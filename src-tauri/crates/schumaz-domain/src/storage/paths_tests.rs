@@ -112,3 +112,96 @@ fn test_rename_with_retry_recovers_on_windows_sharing_and_access_errors() {
     assert!(err.is_err());
     assert_eq!(non_retry_attempts.load(Ordering::Relaxed), 1);
 }
+
+#[tokio::test]
+async fn test_atomic_write_async_creates_overwrites_and_runs_producer_off_worker() {
+    let dir = std::env::temp_dir().join(format!(
+        "schumazgg_atomic_async_test_{}_{}",
+        std::process::id(),
+        next_test_seq()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    let file_path = dir.join("nested").join("payload.bin");
+
+    atomic_write_async(&file_path, b"first".to_vec())
+        .await
+        .unwrap();
+    assert_eq!(fs::read(&file_path).unwrap(), b"first");
+
+    let caller_thread = std::thread::current().id();
+    let producer_thread = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let producer_thread_clone = std::sync::Arc::clone(&producer_thread);
+    atomic_write_with_producer_async(&file_path, move || {
+        *producer_thread_clone.lock().unwrap() = Some(std::thread::current().id());
+        Ok(b"second".to_vec())
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(fs::read(&file_path).unwrap(), b"second");
+    assert_ne!(
+        *producer_thread.lock().unwrap(),
+        Some(caller_thread),
+        "producer and blocking I/O must run on Tokio's blocking pool"
+    );
+
+    let leftover_tmps: Vec<_> = fs::read_dir(file_path.parent().unwrap())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp"))
+        .collect();
+    assert!(leftover_tmps.is_empty());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_finish_retryable_rename_async_retries_transient_errors_only() {
+    let src = Path::new("tmp_async_src");
+    let dst = Path::new("tmp_async_dst");
+
+    let attempts = std::sync::Arc::new(AtomicUsize::new(0));
+    let attempts_ref = std::sync::Arc::clone(&attempts);
+    let ok = finish_retryable_rename_async(src, dst, move |_, _| {
+        let attempts_inner = std::sync::Arc::clone(&attempts_ref);
+        async move {
+            match attempts_inner.fetch_add(1, Ordering::Relaxed) {
+                0 => Err(std::io::Error::from_raw_os_error(5)),
+                1 => Err(std::io::Error::from_raw_os_error(32)),
+                _ => Ok(()),
+            }
+        }
+    })
+    .await;
+    assert!(ok.is_ok());
+    assert_eq!(attempts.load(Ordering::Relaxed), 3);
+
+    let non_retry_attempts = std::sync::Arc::new(AtomicUsize::new(0));
+    let non_retry_ref = std::sync::Arc::clone(&non_retry_attempts);
+    let err = finish_retryable_rename_async(src, dst, move |_, _| {
+        let attempts_inner = std::sync::Arc::clone(&non_retry_ref);
+        async move {
+            attempts_inner.fetch_add(1, Ordering::Relaxed);
+            Err(std::io::Error::from_raw_os_error(2))
+        }
+    })
+    .await;
+    assert!(err.is_err());
+    assert_eq!(non_retry_attempts.load(Ordering::Relaxed), 1);
+
+    let exhausted_attempts = std::sync::Arc::new(AtomicUsize::new(0));
+    let exhausted_ref = std::sync::Arc::clone(&exhausted_attempts);
+    let exhausted = finish_retryable_rename_async(src, dst, move |_, _| {
+        let attempts_inner = std::sync::Arc::clone(&exhausted_ref);
+        async move {
+            attempts_inner.fetch_add(1, Ordering::Relaxed);
+            Err(std::io::Error::from_raw_os_error(32))
+        }
+    })
+    .await;
+    assert_eq!(exhausted.unwrap_err().raw_os_error(), Some(32));
+    assert_eq!(
+        exhausted_attempts.load(Ordering::Relaxed),
+        ATOMIC_RENAME_RETRY_DELAYS_MS.len()
+    );
+}
