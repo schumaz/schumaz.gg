@@ -1,20 +1,27 @@
 use super::super::analytics::versions::peek_latest_cached_opgg_version;
-use super::super::items::{get_dynamic_item_classifications, set_dynamic_item_classifications};
-use super::super::models::{DataDragonCache, ItemClassificationCache};
-use super::augment_interpolate::{has_raw_riot_augment_markup, strip_riot_inline_markup};
+use super::super::items::get_dynamic_item_classifications;
+use super::super::models::DataDragonCache;
+use super::augment_interpolate::has_raw_riot_augment_markup;
+use super::disk::save_ddragon_arc_bundle_to_dir_async;
 use super::fetch::{fetch_ddragon_versions, load_ddragon_bundle_for_version};
 use super::patch_state::{
     claim_bg_patch_check, is_ddragon_version_current, last_version_check_elapsed,
     latest_known_ddragon_version, record_latest_known_version, release_bg_patch_check,
     should_recheck_current_patch,
 };
-use crate::build_provider::analytics::aram::{clean_augment_description, is_internal_augment_key};
+use crate::build_provider::analytics::aram::is_internal_augment_key;
 use crate::models::AppLocale;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
+
+pub use super::disk::{
+    DataDragonDiskBundle, ddragon_metadata_file_path, hydrate_ddragon_from_dir,
+    hydrate_ddragon_from_dir_async, load_ddragon_bundle_from_dir,
+    load_ddragon_bundle_from_dir_async, prewarm_ddragon_from_disk, prewarm_ddragon_from_disk_async,
+    save_ddragon_bundle_to_dir, save_ddragon_bundle_to_dir_async,
+};
 
 pub const DDRAGON_BASE_URL: &str = "https://ddragon.leagueoflegends.com";
 
@@ -55,69 +62,6 @@ fn spawn_background_patch_check(client: &reqwest::Client, locale: AppLocale) {
     });
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DataDragonDiskBundle {
-    pub ddragon: DataDragonCache,
-    #[serde(default)]
-    pub item_classifications: Option<ItemClassificationCache>,
-}
-
-pub fn ddragon_metadata_file_path(dir: &Path, locale: AppLocale) -> PathBuf {
-    dir.join(format!("metadata_{}.lz4", locale.as_str()))
-}
-
-pub fn save_ddragon_bundle_to_dir(
-    dir: &Path,
-    locale: AppLocale,
-    bundle: &DataDragonDiskBundle,
-) -> Result<(), String> {
-    let path = ddragon_metadata_file_path(dir, locale);
-    crate::storage::write_lz4_envelope(&path, &bundle.ddragon.version, bundle)
-}
-
-pub fn load_ddragon_bundle_from_dir(dir: &Path, locale: AppLocale) -> Option<DataDragonDiskBundle> {
-    let path = ddragon_metadata_file_path(dir, locale);
-    crate::storage::read_lz4_envelope::<DataDragonDiskBundle>(&path).map(|env| env.payload)
-}
-
-pub fn hydrate_ddragon_from_dir(dir: &Path, locale: AppLocale) -> Option<Arc<DataDragonCache>> {
-    let mut bundle = load_ddragon_bundle_from_dir(dir, locale)?;
-    let mut healed_dirty_desc = false;
-    for aug in bundle.ddragon.arena_augments.values_mut() {
-        if has_raw_riot_augment_markup(&aug.desc) {
-            let stripped = strip_riot_inline_markup(&aug.desc, Some(locale));
-            aug.desc = clean_augment_description(&stripped);
-            healed_dirty_desc = true;
-        }
-    }
-    if healed_dirty_desc {
-        let _ = save_ddragon_bundle_to_dir(dir, locale, &bundle);
-    }
-    if let Some(classifications) = bundle.item_classifications.as_ref() {
-        if bundle.ddragon.item_classifications.boots.is_empty()
-            && bundle.ddragon.item_classifications.completed.is_empty()
-            && bundle.ddragon.item_classifications.item_tags.is_empty()
-        {
-            bundle.ddragon.item_classifications = classifications.clone();
-        }
-        set_dynamic_item_classifications(classifications.clone());
-    } else if !bundle.ddragon.item_classifications.item_tags.is_empty()
-        || !bundle.ddragon.item_classifications.boots.is_empty()
-    {
-        set_dynamic_item_classifications(bundle.ddragon.item_classifications.clone());
-    }
-    let arc = Arc::new(bundle.ddragon);
-    if let Ok(mut guard) = get_ddragon_cache_store().write() {
-        guard.insert(locale, Arc::clone(&arc));
-    }
-    Some(arc)
-}
-
-pub fn prewarm_ddragon_from_disk(locale: AppLocale) -> Option<Arc<DataDragonCache>> {
-    let paths = crate::storage::global_paths()?;
-    hydrate_ddragon_from_dir(&paths.ddragon_dir, locale)
-}
-
 pub async fn load_ddragon_bundle_from_base_url_for_locale(
     client: &reqwest::Client,
     base_url: &str,
@@ -156,11 +100,17 @@ pub async fn refresh_ddragon_if_outdated_with_base(
 ) -> Result<Arc<DataDragonCache>, String> {
     let started = Instant::now();
     let detail = format!("locale={}", locale.as_str());
-    let existing = get_ddragon_cache_store()
+    let ram_cached = get_ddragon_cache_store()
         .read()
         .ok()
-        .and_then(|g| g.get(&locale).cloned())
-        .or_else(|| disk_dir.and_then(|d| hydrate_ddragon_from_dir(d, locale)));
+        .and_then(|g| g.get(&locale).cloned());
+    let existing = match ram_cached {
+        Some(cached) => Some(cached),
+        None => match disk_dir {
+            Some(dir) => hydrate_ddragon_from_dir_async(dir, locale).await,
+            None => None,
+        },
+    };
 
     let version = match fetch_ddragon_versions(client, base_url).await {
         Ok(v) => v,
@@ -220,10 +170,17 @@ pub async fn refresh_ddragon_if_outdated_with_base(
 
     match load_ddragon_bundle_for_version(client, base_url, &version, locale).await {
         Ok(bundle) => {
-            if let Some(dir) = disk_dir {
-                let _ = save_ddragon_bundle_to_dir(dir, locale, &bundle);
-            }
+            let item_classifications = bundle.item_classifications;
             let arc = Arc::new(bundle.ddragon);
+            if let Some(dir) = disk_dir {
+                let _ = save_ddragon_arc_bundle_to_dir_async(
+                    dir,
+                    locale,
+                    Arc::clone(&arc),
+                    item_classifications,
+                )
+                .await;
+            }
             if let Ok(mut guard) = get_ddragon_cache_store().write() {
                 guard.insert(locale, Arc::clone(&arc));
             }
@@ -295,7 +252,7 @@ pub async fn get_or_init_ddragon_cache_for_locale(
         return Ok(Arc::clone(cached));
     }
 
-    if let Some(disk_cached) = prewarm_ddragon_from_disk(locale) {
+    if let Some(disk_cached) = prewarm_ddragon_from_disk_async(locale).await {
         if !is_ddragon_version_current(&disk_cached.version, latest_known.as_deref()) {
             return refresh_ddragon_if_outdated(client, locale).await;
         }
@@ -317,13 +274,20 @@ pub async fn get_or_init_ddragon_cache_for_locale(
 
     let bundle =
         load_ddragon_bundle_from_base_url_for_locale(client, DDRAGON_BASE_URL, locale).await?;
-    if let Some(paths) = crate::storage::global_paths() {
-        let _ = save_ddragon_bundle_to_dir(&paths.ddragon_dir, locale, &bundle);
-    }
     let version = bundle.ddragon.version.clone();
+    let item_classifications = bundle.item_classifications;
+    let loaded = Arc::new(bundle.ddragon);
+    if let Some(paths) = crate::storage::global_paths() {
+        let _ = save_ddragon_arc_bundle_to_dir_async(
+            &paths.ddragon_dir,
+            locale,
+            Arc::clone(&loaded),
+            item_classifications,
+        )
+        .await;
+    }
     record_latest_known_version(&version);
     evict_stale_patch_ram_entries(&version);
-    let loaded = Arc::new(bundle.ddragon);
     if let Ok(mut guard) = get_ddragon_cache_store().write() {
         guard.insert(locale, Arc::clone(&loaded));
     }

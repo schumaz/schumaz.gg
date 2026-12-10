@@ -3,6 +3,7 @@ mod augment_interpolate;
 mod augments;
 pub mod cache;
 mod catalog_parsers;
+mod disk;
 pub mod enrichment;
 mod fetch;
 pub mod item_parser;
@@ -45,6 +46,9 @@ mod augment_interpolate_tests;
 #[cfg(test)]
 #[path = "ddragon/cache_tests.rs"]
 mod cache_tests;
+#[cfg(test)]
+#[path = "ddragon/disk_tests.rs"]
+mod disk_tests;
 #[cfg(test)]
 #[path = "ddragon/enrichment_tests.rs"]
 mod enrichment_tests;

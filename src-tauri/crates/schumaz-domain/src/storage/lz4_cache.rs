@@ -153,6 +153,32 @@ pub fn write_lz4_envelope<T: Serialize>(
     write_lz4_envelope_at(path, patch, payload, now_unix_secs())
 }
 
+/// Serializes, LZ4-compresses, and atomically writes an `.lz4` cache envelope via `spawn_blocking`
+/// with non-blocking async retry backoffs for transient Windows rename locks.
+pub async fn write_lz4_envelope_async<T: Serialize + Send + 'static>(
+    path: &Path,
+    patch: &str,
+    payload: T,
+) -> Result<(), String> {
+    let patch_owned = patch.to_string();
+    let created_at = now_unix_secs();
+    super::paths::atomic_write_with_producer_async(path, move || {
+        encode_lz4_envelope_at(&patch_owned, &payload, created_at)
+    })
+    .await
+}
+
+/// Reads and decompresses an `.lz4` cache envelope via `tokio::task::spawn_blocking`.
+pub async fn read_lz4_envelope_async<T: DeserializeOwned + Send + 'static>(
+    path: &Path,
+) -> Option<CacheEnvelope<T>> {
+    let path_buf = path.to_path_buf();
+    tokio::task::spawn_blocking(move || read_lz4_envelope::<T>(&path_buf))
+        .await
+        .ok()
+        .flatten()
+}
+
 pub fn read_lz4_envelope<T: DeserializeOwned>(path: &Path) -> Option<CacheEnvelope<T>> {
     let mut file = fs::File::open(path).ok()?;
     let meta = file.metadata().ok();
