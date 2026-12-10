@@ -280,3 +280,64 @@ fn test_aram_mode_to_queue_id_maps_classic_and_mayhem() {
         crate::models::QUEUE_ARAM_MAYHEM
     );
 }
+
+#[tokio::test]
+async fn test_resolve_recommended_build_respects_query_flash_key_and_locale_on_rest_and_mcp_paths()
+{
+    let mock_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/locale_flash/global/champions/ranked/versions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": ["16.22"]
+        })))
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/locale_flash/global/champions/ranked/103/mid"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": {
+                "damage_type": "AP",
+                "summary": { "average_stats": { "win_rate": 0.52, "pick_rate": 0.09, "play": 20000 } },
+                "runes": [{ "primary_page_id": 8100, "secondary_page_id": 8200, "primary_rune_ids": [8112, 8126, 8138, 8135], "secondary_rune_ids": [8226, 8210], "stat_mod_ids": [5008, 5008, 5001], "play": 10000, "win": 5200 }],
+                "summoner_spells": [{ "ids": [4, 14], "play": 10000, "win": 5200 }],
+                "starter_items": [{ "ids": [1056, 2003], "play": 10000, "win": 5200 }]
+            }
+        })))
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/locale_flash/global/champions/ranked/18/mid"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/locale_flash/mcp"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "jsonrpc": "2.0", "id": 1,
+            "result": { "data": {
+                "win_rate": 51.0, "pick_rate": 6.0,
+                "runes": { "primary_style_id": 8000, "sub_style_id": 8200, "primary_perk_ids": [8008, 9111, 9104, 8014], "sub_perk_ids": [8226, 8210], "stat_shards": [5005, 5008, 5001] },
+                "spells": [4, 14],
+                "items": { "starters": [1055, 2003], "core": [3031, 3094, 3036] }
+            } }
+        })))
+        .mount(&mock_server)
+        .await;
+
+    let (client, cache) = (reqwest::Client::new(), test_ddragon_cache());
+    let base = format!("{}/locale_flash", mock_server.uri());
+    let mcp = format!("{}/locale_flash/mcp", mock_server.uri());
+
+    for (champ_id, path_label) in [(103, "rest"), (18, "mcp_fallback")] {
+        let query = BuildQuery::new(champ_id, crate::models::QUEUE_SOLO_DUO)
+            .with_filters(Some("mid"), Some("emerald_plus"), Some("global"), Some("16.22"))
+            .with_endpoints(&base, &mcp)
+            .with_flash_key(crate::models::FlashKeyPreference::F)
+            .with_locale(crate::models::AppLocale::EnUs);
+        build_provider_caches().builds.remove_ram(&query.cache_key());
+        let build = resolve_recommended_build(&client, &query, &cache, None).await.unwrap();
+        assert_eq!((build.spell1_id, build.spell2_id), (14, 4), "{path_label} must place Flash on F");
+        assert_eq!(build.item_blocks[0].title, "Starter Items", "{path_label} must localize block titles to EnUs");
+        build_provider_caches().builds.remove_ram(&query.cache_key());
+    }
+}

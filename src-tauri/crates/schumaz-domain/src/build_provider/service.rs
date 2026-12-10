@@ -6,7 +6,7 @@ use super::cache::{
     build_provider_caches, fallback_aware_cache_timing, load_disk_build_envelope,
     store_disk_build, store_ram_cached_build, try_get_fresh_disk_build, try_get_ram_cached_build,
 };
-use super::ddragon::enrich_build_with_ddragon_for_queue;
+use super::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use super::fallback::champion_default_lane;
 use super::models::{ChampionBuild, DataDragonCache};
 use super::query::BuildQuery;
@@ -258,7 +258,13 @@ pub async fn resolve_recommended_build(
             build.supports_runes = supports_runes;
             build.supports_spells = supports_spells;
 
-            enrich_build_with_ddragon_for_queue(&mut build, ddragon_cache, queue_id);
+            enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
+                &mut build,
+                ddragon_cache,
+                query.flash_key,
+                query.locale,
+                Some(queue_id),
+            );
             if supports_spells && let Some(tx) = leader_fast_tx.take() {
                 let _ = tx.send(FastSpellRecommendation {
                     champion_id: query.champion_id,

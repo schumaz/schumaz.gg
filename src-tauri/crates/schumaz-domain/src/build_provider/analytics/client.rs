@@ -1,4 +1,3 @@
-use super::super::ddragon::enrich_build_with_ddragon_for_queue;
 use super::super::fallback::{
     build_fallback_champion_build_with_ddragon, champion_key_to_opgg_name,
     opgg_queue_param_from_id,
@@ -183,7 +182,6 @@ pub async fn get_recommended_build_with_endpoint_outcome(
     }
     build.supports_runes = supports_runes;
     build.supports_spells = supports_spells;
-    enrich_build_with_ddragon_for_queue(&mut build, ddragon_cache, queue_id);
     if fetched_from_mcp {
         McpBuildOutcome::Fetched(build)
     } else {
