@@ -20,7 +20,8 @@ pub async fn apply_manual_rune_page(
     selected_perk_ids: &[i32],
 ) -> Result<(), String> {
     set_selected_rune_page(champion_id, page_index);
-    let conn = lcu_connector::LcuConnection::connect()
+    let conn = lcu_connector::LcuConnection::connect_async()
+        .await
         .map_err(|e| format!("Não foi possível conectar ao cliente do LoL: {}", e))?;
     inject_specific_rune_page(
         &conn,
@@ -69,7 +70,8 @@ pub async fn apply_manual_summoner_spells(
     if let Some(champ_id) = target_champ_for_selection {
         set_selected_spell_pair(champ_id, spell1_id, spell2_id);
     }
-    let conn = lcu_connector::LcuConnection::connect()
+    let conn = lcu_connector::LcuConnection::connect_async()
+        .await
         .map_err(|e| format!("Não foi possível conectar ao cliente do LoL: {}", e))?;
 
     if let Some((slot_idx, active_champ_id, is_editable)) = lobby_ctx {
@@ -103,7 +105,8 @@ pub async fn apply_manual_item_build(
         set_selected_build(champion_id, idx);
     }
 
-    let conn = lcu_connector::LcuConnection::connect()
+    let conn = lcu_connector::LcuConnection::connect_async()
+        .await
         .map_err(|e| format!("Não foi possível conectar ao cliente do LoL: {}", e))?;
     let summoner = conn
         .get_current_summoner()

@@ -20,6 +20,16 @@ impl LcuConnection {
         discovery::connect_lcu_client().map(|client| Self { client })
     }
 
+    /// Connects to the active League Client without blocking Tokio worker threads.
+    ///
+    /// On a credentials cache hit, returns immediately without calling `spawn_blocking`.
+    /// On a cache miss, offloads lockfile/process discovery (`sysinfo` and disk I/O) to `spawn_blocking`.
+    pub async fn connect_async() -> Result<Self, String> {
+        discovery::connect_lcu_client_async()
+            .await
+            .map(|client| Self { client })
+    }
+
     pub(super) fn raw_client(&self) -> &ConnectedLcuClient {
         &self.client
     }

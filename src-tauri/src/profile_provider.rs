@@ -47,7 +47,7 @@ impl ProfileLcuClient for LcuConnection {
 
 /// Connects to the local LCU and loads the current player profile if connected.
 pub async fn fetch_live_player_profile(force_refresh: bool) -> Option<PlayerProfile> {
-    let conn = LcuConnection::connect().ok()?;
+    let conn = LcuConnection::connect_async().await.ok()?;
     load_player_profile_with_cache(&conn, force_refresh)
         .await
         .ok()
@@ -58,7 +58,7 @@ pub async fn fetch_live_match_history_page(
     beg_index: u32,
     count: Option<u32>,
 ) -> Result<MatchHistoryPage, String> {
-    let conn = LcuConnection::connect()?;
+    let conn = LcuConnection::connect_async().await?;
     load_match_history_page(&conn, beg_index, count).await
 }
 
@@ -66,6 +66,6 @@ pub async fn fetch_live_match_history_page(
 pub async fn fetch_live_match_scoreboard_detail(
     game_id: u64,
 ) -> Result<MatchScoreboardDetail, String> {
-    let conn = LcuConnection::connect()?;
+    let conn = LcuConnection::connect_async().await?;
     load_match_scoreboard_detail(&conn, game_id).await
 }

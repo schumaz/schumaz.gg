@@ -152,7 +152,7 @@ pub async fn start_lcu_monitor(app_handle: tauri::AppHandle) {
     let mut in_progress_rx = crate::ws_listener::subscribe_in_progress_phase();
 
     loop {
-        let outcome = match LcuConnection::connect() {
+        let outcome = match LcuConnection::connect_async().await {
             Ok(conn) => {
                 let in_progress = *in_progress_rx.borrow_and_update();
                 let mut probe_result: Option<Result<Option<SummonerInfo>, String>> = None;

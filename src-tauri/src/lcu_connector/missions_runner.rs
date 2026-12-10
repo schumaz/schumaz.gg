@@ -211,7 +211,7 @@ async fn run_auto_mark_once() {
         return;
     }
 
-    let Ok(conn) = LcuConnection::connect() else {
+    let Ok(conn) = LcuConnection::connect_async().await else {
         return;
     };
 

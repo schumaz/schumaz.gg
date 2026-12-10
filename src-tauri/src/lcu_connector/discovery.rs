@@ -107,28 +107,60 @@ pub fn get_cached_lcu_credentials() -> Option<LcuCredentials> {
     credentials_cache().read().ok()?.clone()
 }
 
+fn discover_and_cache_lcu_credentials() -> Result<LcuCredentials, String> {
+    let _guard = discovery_lock()
+        .lock()
+        .map_err(|_| "LCU discovery lock poisoned".to_string())?;
+
+    if let Some(cached) = get_cached_lcu_credentials() {
+        return Ok(cached);
+    }
+
+    match discover_lcu_credentials() {
+        Ok(creds) => {
+            set_discovery_error_state(None);
+            if let Ok(mut guard) = credentials_cache().write() {
+                *guard = Some(creds.clone());
+            }
+            Ok(creds)
+        }
+        Err(err) => {
+            set_discovery_error_state(Some(&err));
+            Err(err)
+        }
+    }
+}
+
 /// Returns cached LCU credentials or discovers and caches them via lockfile-first resolution.
 pub fn get_cached_or_discover_lcu_credentials() -> Result<LcuCredentials, String> {
     if let Some(cached) = get_cached_lcu_credentials() {
         return Ok(cached);
     }
 
-    let discovered = match discover_lcu_credentials() {
-        Ok(creds) => {
-            set_discovery_error_state(None);
-            creds
-        }
-        Err(err) => {
-            set_discovery_error_state(Some(&err));
-            return Err(err);
-        }
-    };
+    discover_and_cache_lcu_credentials()
+}
 
-    if let Ok(mut guard) = credentials_cache().write() {
-        *guard = Some(discovered.clone());
+pub(super) async fn resolve_cached_or_discover_async_with<F>(
+    cache: &RwLock<Option<LcuCredentials>>,
+    discover: F,
+) -> Result<LcuCredentials, String>
+where
+    F: FnOnce() -> Result<LcuCredentials, String> + Send + 'static,
+{
+    if let Some(cached) = cache.read().ok().and_then(|guard| guard.clone()) {
+        return Ok(cached);
     }
 
-    Ok(discovered)
+    tokio::task::spawn_blocking(discover)
+        .await
+        .map_err(|err| format!("LCU credential discovery task failed: {err}"))?
+}
+
+/// Returns cached LCU credentials immediately or offloads discovery (`sysinfo` and disk I/O)
+/// to a Tokio blocking thread only on cache miss.
+pub async fn get_cached_or_discover_lcu_credentials_async() -> Result<LcuCredentials, String> {
+    resolve_cached_or_discover_async_with(credentials_cache(), discover_and_cache_lcu_credentials)
+        .await
 }
 
 /// Clears cached LCU port and auth header so the next connection re-discovers credentials.
@@ -156,13 +188,22 @@ pub(super) fn maybe_invalidate_on_error(err: &irelia::requests::Error) {
     }
 }
 
-pub(super) fn connect_lcu_client() -> Result<ConnectedLcuClient, String> {
-    let creds = get_cached_or_discover_lcu_credentials()?;
-    Ok(LcuClient::new_with_credentials_with_request_client(
+fn build_connected_lcu_client(creds: LcuCredentials) -> ConnectedLcuClient {
+    LcuClient::new_with_credentials_with_request_client(
         creds.addr,
         creds.auth_header,
         shared_request_client(),
-    ))
+    )
+}
+
+pub(super) fn connect_lcu_client() -> Result<ConnectedLcuClient, String> {
+    let creds = get_cached_or_discover_lcu_credentials()?;
+    Ok(build_connected_lcu_client(creds))
+}
+
+pub(super) async fn connect_lcu_client_async() -> Result<ConnectedLcuClient, String> {
+    let creds = get_cached_or_discover_lcu_credentials_async().await?;
+    Ok(build_connected_lcu_client(creds))
 }
 
 fn lockfile_path_from_client_exe(exe_path: &Path) -> Option<PathBuf> {
@@ -238,14 +279,6 @@ pub(super) fn try_discover_from_lockfile_path(
 }
 
 fn discover_lcu_credentials() -> Result<LcuCredentials, String> {
-    let _guard = discovery_lock()
-        .lock()
-        .map_err(|_| "LCU discovery lock poisoned".to_string())?;
-
-    if let Some(cached) = get_cached_lcu_credentials() {
-        return Ok(cached);
-    }
-
     // Scope sysinfo::System strictly to active discovery so the OS process table
     // is immediately released instead of retained while connected, InProgress, or idle.
     let mut system = System::new();

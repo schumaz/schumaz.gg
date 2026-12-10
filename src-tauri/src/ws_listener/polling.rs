@@ -210,7 +210,7 @@ pub(crate) async fn poll_lcu_session_with_gateway<G, S>(
 }
 
 pub(crate) async fn poll_lcu_session_once_locked(ctx: &WsListenerCtx) {
-    let Ok(conn) = crate::lcu_connector::LcuConnection::connect() else { return };
+    let Ok(conn) = crate::lcu_connector::LcuConnection::connect_async().await else { return };
     let (gateway, sink) = (LiveLcuPollGateway { conn }, LiveLcuPollSink { ctx });
     poll_lcu_session_with_gateway(
         &gateway, &sink, &ctx.last_gameflow_phase, &ctx.session_state, &ctx.active_queue_id,

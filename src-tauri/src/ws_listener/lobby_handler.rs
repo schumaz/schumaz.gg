@@ -130,7 +130,7 @@ async fn run_lobby_preselect_build_and_inject(
 
         let _ = models::RecommendedBuild(active_build).emit(&ctx.app_handle);
 
-        let Ok(conn) = LcuConnection::connect() else {
+        let Ok(conn) = LcuConnection::connect_async().await else {
             return;
         };
         let Ok(summoner) = conn.get_current_summoner().await else {
@@ -233,7 +233,7 @@ pub(crate) async fn handle_lobby_ws_payload(
             if !existing_is_lobby {
                 return;
             }
-            if let Ok(conn) = LcuConnection::connect()
+            if let Ok(conn) = LcuConnection::connect_async().await
                 && let Ok(live_phase) = conn.get_gameflow_phase().await
             {
                 process_gameflow_phase_update(

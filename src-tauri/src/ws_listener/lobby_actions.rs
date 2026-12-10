@@ -119,7 +119,7 @@ pub(crate) async fn sync_swiftplay_assigned_champion_on_match_start(handle: taur
         (p.active_slot_index, p.lobby_slots.clone())
     };
 
-    let Ok(conn) = LcuConnection::connect() else {
+    let Ok(conn) = LcuConnection::connect_async().await else {
         return;
     };
     let Ok((summoner, puuid)) = conn.get_current_summoner_with_puuid().await else {
@@ -217,7 +217,7 @@ pub(crate) async fn reinject_active_lobby_filter_update(
         applied
     };
 
-    if let Ok(conn) = LcuConnection::connect()
+    if let Ok(conn) = LcuConnection::connect_async().await
         && let Ok(summoner) = conn.get_current_summoner().await
     {
         let phase = shared_last_gameflow_phase().lock().await.clone();

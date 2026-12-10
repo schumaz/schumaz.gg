@@ -96,7 +96,7 @@ struct LiveWsActorDriver<'a> {
 
 impl WsActorDriver for LiveWsActorDriver<'_> {
     async fn fetch_current_queue_id(&self) -> Option<i32> {
-        let conn = crate::lcu_connector::LcuConnection::connect().ok()?;
+        let conn = crate::lcu_connector::LcuConnection::connect_async().await.ok()?;
         conn.get_current_queue_id().await.ok()
     }
 

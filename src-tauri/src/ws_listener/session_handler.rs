@@ -42,7 +42,7 @@ pub(crate) async fn trigger_live_reconciliation(
     q_ref: &Arc<AtomicI32>,
     coordinator: &ChampSelectCoordinator,
 ) {
-    let Ok(conn) = crate::lcu_connector::LcuConnection::connect() else {
+    let Ok(conn) = crate::lcu_connector::LcuConnection::connect_async().await else {
         return;
     };
     let gateway = LiveLcuReconcileGateway {
@@ -109,7 +109,8 @@ async fn run_champ_select_build_and_inject(
     my_seq: u64,
     seq_guard: ChampSelectCoordinator,
 ) {
-    let conn_opt = crate::lcu_connector::LcuConnection::connect()
+    let conn_opt = crate::lcu_connector::LcuConnection::connect_async()
+        .await
         .ok()
         .map(Arc::new);
     let Some(conn) = conn_opt else {

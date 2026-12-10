@@ -107,7 +107,7 @@ pub(crate) async fn sync_gameflow_phase_before_champ_select_end(
     handle: &tauri::AppHandle,
     phase_state: &Arc<tokio::sync::Mutex<String>>,
 ) {
-    let Ok(conn) = crate::lcu_connector::LcuConnection::connect() else {
+    let Ok(conn) = crate::lcu_connector::LcuConnection::connect_async().await else {
         return;
     };
 

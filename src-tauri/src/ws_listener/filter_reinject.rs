@@ -104,7 +104,7 @@ impl FilterReinjectGateway for LiveFilterReinjectGateway<'_> {
         queue_id: i32,
         build: &ChampionBuild,
     ) -> Option<(InjectionReport, AppliedInjectionState)> {
-        let conn = crate::lcu_connector::LcuConnection::connect().ok()?;
+        let conn = crate::lcu_connector::LcuConnection::connect_async().await.ok()?;
         let summoner = conn.get_current_summoner().await.ok()?;
         let seq = self.claimed_seq.load(Ordering::SeqCst);
         if seq != 0 && !self.coordinator.is_current(seq) {
