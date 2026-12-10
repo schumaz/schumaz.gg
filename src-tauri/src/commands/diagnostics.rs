@@ -34,8 +34,6 @@ pub async fn get_diagnostic_summary(
         .lock()
         .await
         .clone();
-    let ddragon_version = build_provider::ddragon::peek_cached_ddragon_version(active_locale);
-    let active_patch = build_provider::analytics::peek_latest_cached_opgg_version("global");
     let metrics = logging::metrics::runtime_metrics_snapshot();
     let in_memory_issues = logging::metrics::recent_issues_snapshot();
     let log_path = logging::active_log_file_path()
@@ -44,6 +42,8 @@ pub async fn get_diagnostic_summary(
 
     tokio::task::spawn_blocking(move || {
         let is_portable = updater::detect_is_portable(&app_handle);
+        let ddragon_version = build_provider::ddragon::peek_cached_ddragon_version(active_locale);
+        let active_patch = build_provider::analytics::peek_latest_cached_opgg_version("global");
         let input = DiagnosticInput {
             app_version,
             is_portable,
