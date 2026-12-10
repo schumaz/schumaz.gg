@@ -240,7 +240,11 @@ pub async fn resolve_recommended_build(
                         );
                         return Ok(stale);
                     }
-                    FallbackBuild::Mcp(mcp_fallback) => mcp_fallback,
+                    FallbackBuild::Mcp(mcp_build) => {
+                        fetched_ok = true;
+                        mcp_build
+                    }
+                    FallbackBuild::Synthetic(synthetic) => synthetic,
                 }
             };
 
@@ -269,21 +273,23 @@ pub async fn resolve_recommended_build(
                 fetch_outcome.patch_fallback_applied,
                 fetch_outcome.patch_protection_remaining_seconds,
             );
-            if fetched_ok && let Some(dir) = query.builds_dir {
-                store_disk_build(
-                    dir,
-                    query,
+            if fetched_ok {
+                if let Some(dir) = query.builds_dir {
+                    store_disk_build(
+                        dir,
+                        query,
+                        &fetch_outcome.effective_patch,
+                        &build,
+                        disk_created_at,
+                    );
+                }
+                store_ram_cached_build(
+                    cache_key.clone(),
                     &fetch_outcome.effective_patch,
                     &build,
-                    disk_created_at,
+                    ram_max_ttl,
                 );
             }
-            store_ram_cached_build(
-                cache_key.clone(),
-                &fetch_outcome.effective_patch,
-                &build,
-                ram_max_ttl,
-            );
             let source = if fetched_ok {
                 "network"
             } else {

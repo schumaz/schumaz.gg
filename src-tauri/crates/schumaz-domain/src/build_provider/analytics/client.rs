@@ -119,33 +119,39 @@ pub async fn fetch_opgg_analysis_json(
     champion_name: &str,
     queue: &str,
 ) -> Result<serde_json::Value, String> {
-    let json_body =
-        fetch_opgg_champion_analysis(client, OPGG_MCP_ENDPOINT, champion_name, queue).await?;
-    Ok(json_body)
+    fetch_opgg_champion_analysis(client, OPGG_MCP_ENDPOINT, champion_name, queue).await
 }
 
-/// High-level function that fetches the recommended build for a champion with automatic resilient fallback.
-pub async fn get_recommended_build_with_endpoint(
+/// Outcome of an OP.GG MCP build lookup, distinguishing live MCP data from a synthetic fallback.
+#[derive(Debug, Clone)]
+pub enum McpBuildOutcome {
+    Fetched(ChampionBuild),
+    SyntheticFallback(ChampionBuild),
+}
+
+/// Fetches the recommended build from OP.GG MCP, reporting whether the result came from
+/// live MCP analytics (`McpBuildOutcome::Fetched`) or a synthetic DataDragon fallback.
+pub async fn get_recommended_build_with_endpoint_outcome(
     client: &reqwest::Client,
     endpoint_url: &str,
     champion_id: i32,
     queue_id: i32,
     ddragon_cache: &DataDragonCache,
-) -> ChampionBuild {
+) -> McpBuildOutcome {
     let champ_name = ddragon_cache
         .champions
         .get(&champion_id)
-        .map(|c| c.key_name.as_str())
-        .unwrap_or("Unknown");
-
+        .map_or("Unknown", |c| c.key_name.as_str());
     let queue_param = opgg_queue_param_from_id(queue_id);
     let spell_mode = ddragon_mode_for_queue(queue_id);
     let supports_runes = queue_supports_runes(queue_id);
     let supports_spells = queue_supports_spells(queue_id);
 
-    let mut build =
-        match fetch_opgg_champion_analysis(client, endpoint_url, champ_name, queue_param).await {
-            Ok(json_res) => match parse_opgg_analysis_with_options(
+    let parsed_mcp = fetch_opgg_champion_analysis(client, endpoint_url, champ_name, queue_param)
+        .await
+        .ok()
+        .and_then(|json_res| {
+            parse_opgg_analysis_with_options(
                 &json_res,
                 RestAnalysisParseOptions {
                     champion_id,
@@ -158,22 +164,19 @@ pub async fn get_recommended_build_with_endpoint(
                     position_override: None,
                     mcp_depth_override: None,
                 },
-            ) {
-                Ok(build) => build,
-                Err(_) => build_fallback_champion_build_with_ddragon(
-                    champion_id,
-                    champ_name,
-                    queue_id,
-                    Some(ddragon_cache),
-                ),
-            },
-            Err(_) => build_fallback_champion_build_with_ddragon(
-                champion_id,
-                champ_name,
-                queue_id,
-                Some(ddragon_cache),
+            )
+            .ok()
+        });
+
+    let (mut build, fetched_from_mcp) = match parsed_mcp {
+        Some(build) => (build, true),
+        None => (
+            build_fallback_champion_build_with_ddragon(
+                champion_id, champ_name, queue_id, Some(ddragon_cache),
             ),
-        };
+            false,
+        ),
+    };
 
     if queue_param == "aram" {
         build.active_position.clear();
@@ -181,7 +184,28 @@ pub async fn get_recommended_build_with_endpoint(
     build.supports_runes = supports_runes;
     build.supports_spells = supports_spells;
     enrich_build_with_ddragon_for_queue(&mut build, ddragon_cache, queue_id);
-    build
+    if fetched_from_mcp {
+        McpBuildOutcome::Fetched(build)
+    } else {
+        McpBuildOutcome::SyntheticFallback(build)
+    }
+}
+
+/// High-level function that fetches the recommended build for a champion with automatic resilient fallback.
+pub async fn get_recommended_build_with_endpoint(
+    client: &reqwest::Client,
+    endpoint_url: &str,
+    champion_id: i32,
+    queue_id: i32,
+    ddragon_cache: &DataDragonCache,
+) -> ChampionBuild {
+    let outcome = get_recommended_build_with_endpoint_outcome(
+        client, endpoint_url, champion_id, queue_id, ddragon_cache,
+    )
+    .await;
+    match outcome {
+        McpBuildOutcome::Fetched(build) | McpBuildOutcome::SyntheticFallback(build) => build,
+    }
 }
 
 /// Fetches champion build analysis from the OP.GG REST API with full filter parameters.

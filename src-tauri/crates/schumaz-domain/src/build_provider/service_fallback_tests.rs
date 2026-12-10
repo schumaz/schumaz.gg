@@ -195,7 +195,8 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
     assert!(!all_ids.contains(&122), "Top laner Darius should be filtered by 16.21 roster");
 
     // 2. At 47h 59m 59s: disk hit with 0 extra network calls
-    build_provider_caches().builds.clear_ram();
+    let align_key = query_at(now_47h).cache_key();
+    build_provider_caches().builds.remove_ram(&align_key);
     let disk_hit = resolve_recommended_build(&client, &query_at(now_47h + 3599), &dd, None)
         .await
         .expect("disk hit before window end");
@@ -204,7 +205,7 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
     assert_eq!(disk_hit.patch_protection_remaining_hours, Some(1));
 
     // 3. At exact 48h (now_47h + 3600): disk envelope expires -> fetches 16.22 + 16.22 roster + MCP
-    build_provider_caches().builds.clear_ram();
+    build_provider_caches().builds.remove_ram(&align_key);
     let post_window = resolve_recommended_build(&client, &query_at(now_47h + 3600), &dd, None)
         .await
         .expect("build after 48h window should transition to 16.22");
@@ -247,4 +248,93 @@ fn test_should_fetch_mcp_depth_and_ram_max_ttl_bound() {
             .map(|e| e.payload),
         Some(99)
     );
+}
+
+#[tokio::test]
+async fn test_synthetic_fallback_skips_ram_cache_while_real_mcp_populates_ram() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_ram_fb_guard_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mock_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ram_guard/kr/champions/ranked/versions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "data": ["16.22"] })))
+        .mount(&mock_server)
+        .await;
+
+    // Synthetic branch (Zed 238): REST + MCP 404 (no 45s cooldown) -> retried on 2nd call
+    Mock::given(method("GET"))
+        .and(path("/ram_guard/kr/champions/ranked/238/mid"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(2)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/ram_guard/mcp_fail"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(2)
+        .mount(&mock_server)
+        .await;
+
+    // Live MCP branch (Darius 122): REST 404, MCP 200 -> hit once, then served from cache
+    Mock::given(method("GET"))
+        .and(path("/ram_guard/kr/champions/ranked/122/top"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/ram_guard/mcp_ok"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "jsonrpc": "2.0", "id": 1,
+            "result": { "data": {
+                "win_rate": 51.5, "pick_rate": 7.8,
+                "runes": {
+                    "primary_style_id": 8000, "sub_style_id": 8400,
+                    "primary_perk_ids": [8010, 9111, 9104, 8299],
+                    "sub_perk_ids": [8473, 8451], "stat_shards": [5005, 5008, 5001]
+                },
+                "spells": [4, 6],
+                "items": { "starters": [1055, 2003], "core": [3078, 3053, 3742] }
+            } }
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let (client, dd) = (reqwest::Client::new(), ranked_ddragon_cache());
+    let base = format!("{}/ram_guard", mock_server.uri());
+    let mcp_fail = format!("{}/ram_guard/mcp_fail", mock_server.uri());
+    let mcp_ok = format!("{}/ram_guard/mcp_ok", mock_server.uri());
+
+    let synth_q = BuildQuery::new(238, QUEUE_SOLO_DUO)
+        .with_filters(Some("mid"), Some("emerald_plus"), Some("kr"), Some("16.22"))
+        .with_endpoints(&base, &mcp_fail)
+        .with_builds_dir(Some(&dir));
+    let synth_key = synth_q.cache_key();
+    build_provider_caches().builds.remove_ram(&synth_key);
+
+    let synth = resolve_recommended_build(&client, &synth_q, &dd, None).await.unwrap();
+    assert_eq!(synth.champion_id, 238);
+    assert!(try_get_ram_cached_build(&synth_key, &synth_q, &dd).is_none());
+    assert!(!synth_q.cache_file_path(&dir).exists());
+    let _ = resolve_recommended_build(&client, &synth_q, &dd, None).await.unwrap();
+
+    let mcp_q = BuildQuery::new(122, QUEUE_SOLO_DUO)
+        .with_filters(Some("top"), Some("emerald_plus"), Some("kr"), Some("16.22"))
+        .with_endpoints(&base, &mcp_ok)
+        .with_builds_dir(Some(&dir));
+    let mcp_key = mcp_q.cache_key();
+    build_provider_caches().builds.remove_ram(&mcp_key);
+
+    let mcp_first = resolve_recommended_build(&client, &mcp_q, &dd, None).await.unwrap();
+    assert_eq!((mcp_first.primary_style_id, mcp_first.spell2_id), (8000, 6));
+    assert!(try_get_ram_cached_build(&mcp_key, &mcp_q, &dd).is_some());
+    assert!(mcp_q.cache_file_path(&dir).exists());
+    let mcp_second = resolve_recommended_build(&client, &mcp_q, &dd, None).await.unwrap();
+    assert_eq!(mcp_second.primary_style_id, 8000);
+
+    build_provider_caches().builds.remove_ram(&mcp_key);
+    let _ = std::fs::remove_dir_all(&dir);
 }

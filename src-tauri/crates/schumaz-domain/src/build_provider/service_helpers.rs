@@ -1,5 +1,6 @@
 use super::analytics::{
-    fetch_opgg_rest_champion_analysis_req, get_recommended_build_with_endpoint,
+    McpBuildOutcome, fetch_opgg_rest_champion_analysis_req,
+    get_recommended_build_with_endpoint_outcome,
 };
 use super::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use super::models::{ChampionBuild, DataDragonCache};
@@ -32,6 +33,7 @@ pub(super) struct RestFetchOutcome {
 pub(super) enum FallbackBuild {
     Stale(ChampionBuild),
     Mcp(ChampionBuild),
+    Synthetic(ChampionBuild),
 }
 
 fn extract_rest_play_count(json: &serde_json::Value) -> Option<u64> {
@@ -321,14 +323,16 @@ pub(super) async fn resolve_build_fallback(
         send_build_fast_spells(fast_spells_tx, query.champion_id, &stale);
         return FallbackBuild::Stale(stale);
     }
-    FallbackBuild::Mcp(
-        get_recommended_build_with_endpoint(
-            client,
-            query.mcp_endpoint,
-            query.champion_id,
-            queue_id,
-            ddragon_cache,
-        )
-        .await,
+    match get_recommended_build_with_endpoint_outcome(
+        client,
+        query.mcp_endpoint,
+        query.champion_id,
+        queue_id,
+        ddragon_cache,
     )
+    .await
+    {
+        McpBuildOutcome::Fetched(build) => FallbackBuild::Mcp(build),
+        McpBuildOutcome::SyntheticFallback(build) => FallbackBuild::Synthetic(build),
+    }
 }
