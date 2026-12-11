@@ -42,9 +42,14 @@
   object-fit: cover;
   object-position: center 20%;
   opacity: 0.56;
+  filter: blur(1px) saturate(1.05);
   transform: scale(1.06) translateZ(0);
   backface-visibility: hidden;
   transition: opacity 0.25s ease;
+}
+
+.gpu-effects-disabled .profile-wallpaper-img {
+  filter: none !important;
 }
 
 .profile-wallpaper-scrim {

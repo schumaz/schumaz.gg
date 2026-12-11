@@ -78,7 +78,8 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     });
 
     const wpImg = screen.getByTestId("profile-wallpaper").querySelector("img")!;
-    expect(wpImg.style.filter).toContain("blur(1px)");
+    expect(wpImg).toHaveClass("profile-wallpaper-img");
+    expect(wpImg).not.toHaveAttribute("style");
     expect(screen.getByTestId("view-profile")).not.toHaveClass("profile-blur-off");
     expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("3.2px");
     expect(screen.getByTestId("top-masteries-card")).not.toHaveAttribute("style");
@@ -101,7 +102,8 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(document.querySelector("main.has-profile-wallpaper")).toBeInTheDocument();
     const wpImgAfter = wpBackdropAfter.querySelector("img")!;
     expect(wpImgAfter).toBe(wpImg);
-    expect(wpImgAfter.style.filter).toContain("blur(1px)");
+    expect(wpImgAfter).toHaveClass("profile-wallpaper-img");
+    expect(wpImgAfter).not.toHaveAttribute("style");
     expect(screen.getByTestId("view-profile")).not.toHaveClass("profile-blur-off");
     expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("32px");
     expect(screen.getByTestId("top-masteries-card")).not.toHaveAttribute("style");

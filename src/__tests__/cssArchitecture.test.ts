@@ -127,6 +127,12 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(profileCss).toMatch(
       /\.profile-view:not\(\.profile-blur-off\)\s+\.card:not\(\.idle-card\)::before\s*\{[^}]*contain:\s*layout paint;[^}]*backdrop-filter:\s*blur\(/
     );
+    expect(profileCss).toMatch(
+      /\.profile-wallpaper-img\s*\{[^}]*filter:\s*blur\(1px\)\s+saturate\(1\.05\);/
+    );
+    expect(profileCss).toMatch(
+      /\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/
+    );
     expect(tokensCss).toMatch(
       /\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
     );

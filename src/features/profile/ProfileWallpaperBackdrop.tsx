@@ -51,7 +51,6 @@ export const ProfileWallpaperBackdrop = memo(function ProfileWallpaperBackdrop({
         aria-hidden="true"
         decoding="async"
         className="profile-wallpaper-img"
-        style={{ filter: "blur(1px) saturate(1.05)" }}
         onError={() => {
           if (
             !splashFallbackUsed &&
