@@ -216,7 +216,7 @@ pub fn parse_arena_champion_payload(
         && core_entries.is_empty()
         && last_entries.is_empty()
     {
-        return Err("Missing Arena item sections in OP.GG payload".to_string());
+        return Err("Missing Arena item sections in build data payload".to_string());
     }
 
     let stats = data.pointer("/summary/average_stats");

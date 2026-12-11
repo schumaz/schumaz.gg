@@ -83,9 +83,9 @@ pub fn parse_opgg_mcp_text_for_mode_with_ddragon(
             )
         } else if supports_runes {
             if doc.find_tuples(&["Runes"]).is_empty() {
-                return Err("Missing Runes block in OP.GG text".to_string());
+                return Err("Missing Runes block in build data text".to_string());
             }
-            return Err("Invalid Runes format in OP.GG text".to_string());
+            return Err("Invalid Runes format in build data text".to_string());
         } else {
             (0, 0, Vec::new())
         };
@@ -140,7 +140,7 @@ pub fn parse_opgg_mcp_text_for_mode_with_ddragon(
         && fifth_entries.is_empty()
         && sixth_entries.is_empty()
     {
-        return Err("Missing core_items and last_items in OP.GG MCP text".to_string());
+        return Err("Missing core_items and last_items in MCP build data text".to_string());
     }
 
     if sections.core_has_explicit_play {

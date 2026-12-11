@@ -92,7 +92,7 @@ pub(super) fn assemble_analysis_items(
     );
 
     if core_entries.is_empty() && other_entries.is_empty() {
-        return Err("Missing core_items and last_items in OP.GG payload".to_string());
+        return Err("Missing core_items and last_items in build data payload".to_string());
     }
 
     if !json_has_explicit_play_stats(core_val) && !core_entries.iter().any(|e| e.play > 1) {

@@ -157,12 +157,12 @@ pub fn extract_rest_runes_and_pages(
     let (mut primary_style_id, mut sub_style_id, mut selected_perk_ids) =
         if effective_supports_runes {
             let p_id = primary_style_opt
-                .ok_or_else(|| "Missing primary_style_id in OP.GG runes".to_string())?;
+                .ok_or_else(|| "Missing primary_style_id in build data runes".to_string())?;
             let s_id =
-                sub_style_opt.ok_or_else(|| "Missing sub_style_id in OP.GG runes".to_string())?;
+                sub_style_opt.ok_or_else(|| "Missing sub_style_id in build data runes".to_string())?;
             if extracted_perk_ids.len() != 9 {
                 return Err(format!(
-                    "Invalid perk count in OP.GG payload: expected 9 perks, found {}",
+                    "Invalid perk count in build data payload: expected 9 perks, found {}",
                     extracted_perk_ids.len()
                 ));
             }

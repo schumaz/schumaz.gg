@@ -258,7 +258,7 @@ pub(crate) async fn fetch_mayhem_augment_meta_best_effort(
             let res = match send_analytics_request(
                 &url,
                 client.get(&url),
-                "OP.GG ARAM augments meta",
+                "analytics ARAM augments meta",
             )
             .await
             {

@@ -93,7 +93,7 @@ async fn fetch_opgg_versions_internal(
             }
 
             let url = format!("{}/{}/champions/ranked/versions", rest_base, region);
-            if let Ok(res) = send_analytics_request(&url, client.get(&url), "OP.GG versions").await
+            if let Ok(res) = send_analytics_request(&url, client.get(&url), "analytics versions").await
                 && let Ok(parsed) = res.json::<VersionsResponse>().await
             {
                 let vers: Vec<String> = parsed

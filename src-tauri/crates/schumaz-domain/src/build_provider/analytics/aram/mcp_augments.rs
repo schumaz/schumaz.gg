@@ -63,14 +63,14 @@ pub async fn fetch_opgg_mcp_aram_augments(
     let res = send_analytics_request(
         &cooldown_key,
         client.post(mcp_endpoint).json(&payload),
-        "OP.GG MCP ARAM augments",
+        "analytics MCP ARAM augments",
     )
     .await?;
 
     let json_body: serde_json::Value = res
         .json()
         .await
-        .map_err(|err| format!("Failed to parse OP.GG MCP ARAM augments JSON: {err}"))?;
+        .map_err(|err| format!("Failed to parse analytics MCP ARAM augments JSON: {err}"))?;
 
     check_mcp_error_envelope(&json_body)?;
     Ok(json_body)
@@ -82,7 +82,7 @@ fn check_mcp_error_envelope(json_body: &serde_json::Value) -> Result<(), String>
             .get("message")
             .and_then(|v| v.as_str())
             .unwrap_or("unknown JSON-RPC error");
-        return Err(format!("OP.GG MCP JSON-RPC error: {msg}"));
+        return Err(format!("Analytics MCP JSON-RPC error: {msg}"));
     }
     if json_body
         .pointer("/result/isError")
@@ -93,7 +93,7 @@ fn check_mcp_error_envelope(json_body: &serde_json::Value) -> Result<(), String>
             .pointer("/result/content/0/text")
             .and_then(|v| v.as_str())
             .unwrap_or("tool returned isError=true");
-        return Err(format!("OP.GG MCP tool error: {msg}"));
+        return Err(format!("Analytics MCP tool error: {msg}"));
     }
     Ok(())
 }
@@ -199,7 +199,7 @@ pub(crate) fn parse_aram_mayhem_augments_mcp_with_meta(
             .pointer("/result/content/0/text")
             .and_then(|v| v.as_str())
             .ok_or_else(|| {
-                "Missing text payload in OP.GG MCP ARAM augments response".to_string()
+                "Missing text payload in analytics MCP ARAM augments response".to_string()
             })?;
         let trimmed = text.trim();
         if (trimmed.starts_with('{') || trimmed.starts_with('['))
@@ -213,11 +213,11 @@ pub(crate) fn parse_aram_mayhem_augments_mcp_with_meta(
     };
 
     if raw_items.is_empty() {
-        return Err("OP.GG MCP ARAM augments payload contained no augments".to_string());
+        return Err("Analytics MCP ARAM augments payload contained no augments".to_string());
     }
     let hydrated = hydrate_mayhem_augments_with_meta(raw_items, ddragon, locale, meta_catalog);
     if hydrated.is_empty() {
-        return Err("OP.GG MCP ARAM augments had no catalogued entries in DataDragon".to_string());
+        return Err("Analytics MCP ARAM augments had no catalogued entries in DataDragon".to_string());
     }
     Ok(hydrated)
 }

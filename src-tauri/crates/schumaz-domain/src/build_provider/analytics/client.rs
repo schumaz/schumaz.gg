@@ -100,14 +100,14 @@ pub async fn fetch_opgg_champion_analysis(
     let res = send_analytics_request(
         &cooldown_key,
         client.post(endpoint_url).json(&payload),
-        "OP.GG MCP analysis",
+        "analytics MCP analysis",
     )
     .await?;
 
     let json_body: serde_json::Value = res
         .json()
         .await
-        .map_err(|err| format!("Failed to parse JSON response from OP.GG: {}", err))?;
+        .map_err(|err| format!("Failed to parse JSON response from analytics: {}", err))?;
 
     Ok(json_body)
 }
@@ -256,12 +256,12 @@ pub async fn fetch_opgg_rest_champion_analysis_req(
         url.push_str(&format!("&version={}", v.trim()));
     }
 
-    let res = send_analytics_request(&url, client.get(&url), "OP.GG REST analysis").await?;
+    let res = send_analytics_request(&url, client.get(&url), "analytics REST analysis").await?;
 
     let json_body: serde_json::Value = res
         .json()
         .await
-        .map_err(|e| format!("Failed to parse JSON response from OP.GG REST: {}", e))?;
+        .map_err(|e| format!("Failed to parse JSON response from analytics REST: {}", e))?;
 
     Ok(json_body)
 }

@@ -232,11 +232,11 @@ pub async fn fetch_champion_positions_map_with_base_and_dir(
 
             let fetch_res = async {
                 let res =
-                    send_analytics_request(&url, client.get(&url), "OP.GG champions/ranked").await?;
+                    send_analytics_request(&url, client.get(&url), "analytics champions/ranked").await?;
                 let parsed: RestPositionsResponse = res
                     .json()
                     .await
-                    .map_err(|e| format!("Failed to parse OP.GG champions/ranked JSON: {}", e))?;
+                    .map_err(|e| format!("Failed to parse analytics champions/ranked JSON: {}", e))?;
                 Ok::<RestPositionsResponse, String>(parsed)
             }
             .await;
@@ -286,7 +286,7 @@ pub async fn resolve_champion_most_played_lane_with_base_and_dir(
     map.get(&champion_id)
         .and_then(|positions| select_most_played_lane(positions))
         .map(str::to_string)
-        .ok_or_else(|| format!("Champion ID {champion_id} has no active positions in OP.GG ranked stats"))
+        .ok_or_else(|| format!("Champion ID {champion_id} has no active positions in analytics ranked stats"))
 }
 
 /// Best-effort lookup of all champions that legitimately play `target_lane` (falls back to
