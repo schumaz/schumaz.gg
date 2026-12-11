@@ -190,3 +190,33 @@ async fn test_analytics_cooldown_prevents_burst_retries_on_429_and_allows_stale_
     assert_eq!(r2[0].id, 3075);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn test_send_analytics_request_strips_url_from_network_error() {
+    let mock_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/external-provider-secret-path"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(250)))
+        .mount(&mock_server)
+        .await;
+
+    let client = reqwest::Client::new();
+    let target_url = format!("{}/external-provider-secret-path?key=leaked", mock_server.uri());
+    let request = client
+        .get(&target_url)
+        .timeout(Duration::from_millis(20));
+
+    let err = send_analytics_request("test_without_url_key", request, "analytics data")
+        .await
+        .unwrap_err();
+
+    assert!(err.starts_with("Failed to fetch analytics data:"));
+    assert!(
+        !err.contains("external-provider-secret-path"),
+        "error must not leak request URL path: {err}"
+    );
+    assert!(
+        !err.contains(&mock_server.uri()),
+        "error must not leak request URL host: {err}"
+    );
+}

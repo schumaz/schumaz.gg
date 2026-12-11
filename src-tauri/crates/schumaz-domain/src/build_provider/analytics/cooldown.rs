@@ -150,6 +150,7 @@ pub(crate) async fn send_analytics_request(
 
     let started = Instant::now();
     let res = request.send().await.map_err(|err| {
+        let err = err.without_url();
         crate::logging::record_http_network_error_log(
             "analytics",
             started.elapsed().as_millis(),
