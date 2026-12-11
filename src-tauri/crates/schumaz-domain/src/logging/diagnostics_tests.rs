@@ -43,6 +43,7 @@ fn sample_input(in_memory_issues: Vec<String>) -> DiagnosticInput {
 fn test_build_diagnostic_summary_formats_and_sanitizes_without_forbidden_brand_terms() {
     let input = sample_input(vec![
         "2026-11-21T16:20:05.123Z WARN [lcu.discovery] err=failed Basic cmlvdDpzZWNyZXQ= at C:\\Users\\Alice\\lockfile".to_string(),
+        "2026-11-21T16:20:06.000Z WARN [http.client] err=timeout url=https://mcp-api.op.gg/mcp provider=OP.GG".to_string(),
     ]);
 
     let summary = build_diagnostic_summary(&input, None);
@@ -56,7 +57,7 @@ fn test_build_diagnostic_summary_formats_and_sanitizes_without_forbidden_brand_t
     assert_eq!(summary.gameflow_phase, "ChampSelect");
     assert_eq!(summary.ddragon_version.as_deref(), Some("16.22.1"));
     assert_eq!(summary.active_patch.as_deref(), Some("16.22"));
-    assert_eq!(summary.recent_issues.len(), 1);
+    assert_eq!(summary.recent_issues.len(), 2);
 
     let text = &summary.formatted_text;
     assert!(text.contains("App: v0.4.0 (NSIS)"));
@@ -69,6 +70,7 @@ fn test_build_diagnostic_summary_formats_and_sanitizes_without_forbidden_brand_t
     assert!(text.contains("2xx=12 4xx=1 5xx=0 network_errors=1 dropped_logs=0"));
     assert!(text.contains("Basic <redacted>"));
     assert!(text.contains(r"C:\Users\<redacted>\lockfile"));
+    assert!(text.contains("url=<redacted_provider> provider=<redacted_provider>"));
     assert!(!text.contains("Alice"));
     assert!(!text.contains("cmlvdDpzZWNyZXQ="));
     assert!(!text.to_ascii_lowercase().contains("op.gg"));

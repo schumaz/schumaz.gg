@@ -70,3 +70,18 @@ fn test_escapes_crlf_log_injection_and_truncates_to_512_bytes() {
     assert!(truncated.ends_with("..."));
     assert!(std::str::from_utf8(truncated.as_bytes()).is_ok());
 }
+
+#[test]
+fn test_redacts_external_provider_domains_without_affecting_official_cdns() {
+    let raw = "err sending request for url (https://mcp-api.op.gg/mcp?q=1): host=lol-api-champion.op.gg:443/api alt=http://op.gg/pt/lol brand=OP.GG trailing=op.gg.";
+    let clean = sanitize_log_message(raw);
+    assert!(!clean.to_ascii_lowercase().contains("op.gg"));
+    assert!(clean.contains("url (<redacted_provider>):"));
+    assert!(clean.contains("host=<redacted_provider>"));
+    assert!(clean.contains("alt=<redacted_provider>"));
+    assert!(clean.contains("brand=<redacted_provider>"));
+    assert!(clean.contains("trailing=<redacted_provider>."));
+
+    let allowed = "app=schumaz.gg ddragon=https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png cdr=https://raw.communitydragon.org/latest/augments.json other=shop.gg";
+    assert_eq!(sanitize_log_message(allowed), allowed);
+}

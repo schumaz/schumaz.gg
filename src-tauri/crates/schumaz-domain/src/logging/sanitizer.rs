@@ -1,3 +1,5 @@
+mod providers;
+
 /// Maximum byte length for an individual sanitized log message.
 pub const MAX_LOG_MESSAGE_BYTES: usize = 512;
 
@@ -217,43 +219,38 @@ fn match_lockfile_tuple(bytes: &[u8], idx: usize) -> Option<usize> {
     Some(end)
 }
 
+fn match_static_redaction(bytes: &[u8], idx: usize) -> Option<(&'static str, usize)> {
+    if let Some(end) = match_authorization_header(bytes, idx) {
+        return Some(("Authorization: <redacted>", end));
+    }
+    if let Some(end) = match_basic_auth(bytes, idx) {
+        return Some(("Basic <redacted>", end));
+    }
+    if let Some(end) = match_cli_flag_value(bytes, idx, b"--remoting-auth-token=") {
+        return Some(("--remoting-auth-token=<redacted>", end));
+    }
+    if let Some(end) = match_cli_flag_value(bytes, idx, b"--app-port=") {
+        return Some(("--app-port=<redacted>", end));
+    }
+    if let Some(end) = match_riot_user_token(bytes, idx) {
+        return Some(("riot:<redacted>", end));
+    }
+    if let Some(end) = match_lockfile_tuple(bytes, idx) {
+        return Some(("<redacted_lockfile>", end));
+    }
+    if let Some(end) = providers::match_external_provider_domain(bytes, idx) {
+        return Some(("<redacted_provider>", end));
+    }
+    match_local_endpoint(bytes, idx)
+}
+
 fn redact_sensitive_patterns(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
 
     while i < bytes.len() {
-        if let Some(end) = match_authorization_header(bytes, i) {
-            out.push_str("Authorization: <redacted>");
-            i = end;
-            continue;
-        }
-        if let Some(end) = match_basic_auth(bytes, i) {
-            out.push_str("Basic <redacted>");
-            i = end;
-            continue;
-        }
-        if let Some(end) = match_cli_flag_value(bytes, i, b"--remoting-auth-token=") {
-            out.push_str("--remoting-auth-token=<redacted>");
-            i = end;
-            continue;
-        }
-        if let Some(end) = match_cli_flag_value(bytes, i, b"--app-port=") {
-            out.push_str("--app-port=<redacted>");
-            i = end;
-            continue;
-        }
-        if let Some(end) = match_riot_user_token(bytes, i) {
-            out.push_str("riot:<redacted>");
-            i = end;
-            continue;
-        }
-        if let Some(end) = match_lockfile_tuple(bytes, i) {
-            out.push_str("<redacted_lockfile>");
-            i = end;
-            continue;
-        }
-        if let Some((replacement, end)) = match_local_endpoint(bytes, i) {
+        if let Some((replacement, end)) = match_static_redaction(bytes, i) {
             out.push_str(replacement);
             i = end;
             continue;
