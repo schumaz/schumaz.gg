@@ -356,3 +356,8 @@
     animation: none;
   }
 }
+
+.gpu-effects-disabled .lane-matchups-popover-panel,
+.gpu-effects-disabled .lane-matchups-popover-panel.is-positioned {
+  animation: none !important;
+}

@@ -277,3 +277,10 @@
     transform: none;
   }
 }
+
+.gpu-effects-disabled .ui-tooltip-surface,
+.gpu-effects-disabled .ui-tooltip-surface.is-positioned {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}

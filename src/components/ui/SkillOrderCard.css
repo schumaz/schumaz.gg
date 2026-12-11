@@ -306,6 +306,11 @@
   }
 }
 
+.gpu-effects-disabled .skill-order-popover-panel,
+.gpu-effects-disabled .skill-order-popover-panel.is-positioned {
+  animation: none !important;
+}
+
 /* Header Trigger + Anchored Floating Popover */
 .skill-order-popover-wrap {
   position: relative;

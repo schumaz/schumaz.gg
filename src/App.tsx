@@ -58,6 +58,18 @@ function App({ forceStartupLoading }: AppProps = {}) {
   lcuRef.current = lcu;
 
   const graphics = useWindowGraphicsMode(lcu.gameflowPhase);
+  const isGpuEffectsDisabled = !prefs.hardwareAcceleration;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const rootEl = document.documentElement;
+    rootEl.classList.toggle("app-minimized", graphics.shellClassName === "app-minimized");
+    rootEl.classList.toggle("app-unfocused", graphics.shellClassName === "app-unfocused");
+    rootEl.classList.toggle("gpu-effects-disabled", isGpuEffectsDisabled);
+    return () => {
+      rootEl.classList.remove("app-minimized", "app-unfocused", "gpu-effects-disabled");
+    };
+  }, [graphics.shellClassName, isGpuEffectsDisabled]);
 
   const updater = useAppUpdater({
     enabled: import.meta.env.MODE !== "test",
@@ -156,7 +168,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
         className={`container ${activeTab === "profile" ? "profile-active" : ""} ${
           profileBlurOff ? "profile-blur-off" : ""
         } ${hasProfileWallpaper ? "has-profile-wallpaper" : ""} ${graphics.shellClassName} ${
-          !prefs.hardwareAcceleration ? "gpu-effects-disabled" : ""
+          isGpuEffectsDisabled ? "gpu-effects-disabled" : ""
         }`}
         style={mainStyle}
       >
