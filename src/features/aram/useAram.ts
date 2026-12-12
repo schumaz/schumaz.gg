@@ -4,10 +4,7 @@ import type { ChampionShortcutTarget } from "../../utils/championRouting";
 import { aramIpc } from "../../services/ipc";
 import { translate } from "../../i18n";
 import {
-  buildAramChampionCacheKey,
-  hasTopTierAugments,
-  resolveAramShortcutEntry,
-  UseAramPersistenceOptions,
+  buildAramChampionCacheKey, hasTopTierAugments, resolveAramShortcutEntry, UseAramPersistenceOptions,
 } from "./aramStorage";
 import { useAramBuilds } from "./useAramBuilds";
 import { useAramTierLists } from "./useAramTierLists";
@@ -22,9 +19,11 @@ export function useAram(
   flashKey: FlashKeyPreference = "D"
 ) {
   const onNavigationPatch = persistence?.onNavigationPatch;
-  const [savedMode, setSavedMode] = useState<AramMode | null>(() => persistence?.savedAramMode ?? null);
-  const [showChooser, setShowChooser] = useState<boolean>(() => (persistence?.savedAramMode ?? null) === null);
-  const [selectedChampionKey, setSelectedChampionKey] = useState<string | null>(() => persistence?.savedLastChampion ?? null);
+  const initialMode = persistence?.savedAramMode ?? null;
+  const initialLastChampion = persistence?.savedLastChampion?.trim().toLowerCase() || null;
+  const [savedMode, setSavedMode] = useState<AramMode | null>(initialMode);
+  const [showChooser, setShowChooser] = useState<boolean>(initialMode === null);
+  const [selectedChampionKey, setSelectedChampionKey] = useState<string | null>(initialLastChampion);
   const [augmentsByChampion, setAugmentsByChampion] = useState<Record<string, AramAugmentEntry[]>>({});
   const [augmentsLoading, setAugmentsLoading] = useState(false);
   const [augmentsError, setAugmentsError] = useState<string | null>(null);
@@ -37,6 +36,7 @@ export function useAram(
   const augmentsCacheRef = useRef<Record<string, AramAugmentEntry[]>>({});
   const augmentsSeqRef = useRef(0);
   const staleAugmentsRef = useRef(false);
+  const hydratedIniRef = useRef(Boolean(initialMode || initialLastChampion));
   const wasMayhemVisibleRef = useRef(false);
   const lastAutoChampionIdRef = useRef<number | null>(null);
   const pendingMayhemShortcutIdRef = useRef<number | null>(null);
@@ -92,15 +92,15 @@ export function useAram(
   );
 
   useEffect(() => {
-    if (persistence?.savedAramMode !== undefined) {
-      const mode = persistence.savedAramMode ?? null;
-      setSavedMode(mode);
-      setShowChooser(mode === null);
+    const mode = persistence?.savedAramMode ?? null;
+    const lastChampion = persistence?.savedLastChampion?.trim().toLowerCase() || null;
+    if (hydratedIniRef.current || (!mode && !lastChampion)) return;
+    hydratedIniRef.current = true;
+    if (mode) { setSavedMode(mode); setShowChooser(false); }
+    if (lastChampion && !selectedChampionKeyRef.current && pendingMayhemShortcutIdRef.current === null) {
+      setSelectedChampionKey(lastChampion);
     }
-    if (persistence?.savedLastChampion && !selectedChampionKeyRef.current && pendingMayhemShortcutIdRef.current === null) {
-      fetchAugmentsForChampion(persistence.savedLastChampion, false, false);
-    }
-  }, [persistence?.savedAramMode, persistence?.savedLastChampion, fetchAugmentsForChampion]);
+  }, [persistence?.savedAramMode, persistence?.savedLastChampion]);
 
   const resetLoadedState = useCallback(() => {
     resetTierListsState();
@@ -114,28 +114,24 @@ export function useAram(
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
     resetLoadedState();
-    if (selectedChampionKeyRef.current) {
-      void fetchAugmentsForChampion(selectedChampionKeyRef.current, false, false);
-    }
-  }, [locale, fetchAugmentsForChampion, resetLoadedState]);
+  }, [locale, resetLoadedState]);
 
   useEffect(() => {
     if (!isActive || showChooser || !savedMode) return;
-    if (!tierLists[savedMode] && !tierLoading[savedMode] && !tierErrors[savedMode]) {
-      fetchTierList(savedMode);
-    }
-    if (savedMode === "aram_mayhem" && staleAugmentsRef.current && selectedChampionKey) {
+    if (!tierLists[savedMode] && !tierLoading[savedMode] && !tierErrors[savedMode]) fetchTierList(savedMode);
+    if (
+      savedMode === "aram_mayhem" && selectedChampionKey &&
+      (staleAugmentsRef.current || (!augmentsByChampion[selectedChampionKey] && !augmentsLoading && !augmentsError))
+    ) {
+      const force = staleAugmentsRef.current;
       staleAugmentsRef.current = false;
-      void fetchAugmentsForChampion(selectedChampionKey, true, false);
+      void fetchAugmentsForChampion(selectedChampionKey, force, false);
     }
-  }, [isActive, showChooser, savedMode, tierLists, tierLoading, tierErrors, selectedChampionKey, fetchTierList, fetchAugmentsForChampion]);
+  }, [isActive, showChooser, savedMode, tierLists, tierLoading, tierErrors, selectedChampionKey, augmentsByChampion, augmentsLoading, augmentsError, fetchTierList, fetchAugmentsForChampion]);
 
   useEffect(() => {
     const isMayhemVisible = isActive && !showChooser && savedMode === "aram_mayhem";
-    if (!isMayhemVisible) {
-      wasMayhemVisibleRef.current = false;
-      return;
-    }
+    if (!isMayhemVisible) { wasMayhemVisibleRef.current = false; return; }
 
     const mayhemList = tierLists.aram_mayhem;
     if (!mayhemList || mayhemList.length === 0) return;
@@ -175,8 +171,7 @@ export function useAram(
 
   const builds = useAramBuilds({ isActive, savedMode, showChooser, selectedMayhemChampion, flashKey, locale });
 
-  const selectClassicChampion = builds.selectClassicChampion;
-  const clearSelectedClassicChampion = builds.clearSelectedClassicChampion;
+  const { selectClassicChampion, clearSelectedClassicChampion, invalidateBuildsCache } = builds;
 
   const handleAramDockClick = useCallback(
     (wasAlreadyOnAram: boolean) => {
@@ -191,6 +186,7 @@ export function useAram(
 
   const selectMode = useCallback(
     (mode: AramMode) => {
+      hydratedIniRef.current = true;
       onNavigationPatch?.({ savedAramMode: mode });
       clearSelectedClassicChampion();
       setSavedMode(mode);
@@ -201,6 +197,7 @@ export function useAram(
 
   const openChampionShortcut = useCallback(
     (shortcut: ChampionShortcutTarget, mode: AramMode) => {
+      hydratedIniRef.current = true;
       onNavigationPatch?.({ savedAramMode: mode });
       setSavedMode(mode);
       setShowChooser(false);
@@ -226,7 +223,6 @@ export function useAram(
     [onNavigationPatch, selectClassicChampion, clearSelectedClassicChampion, fetchAugmentsForChampion, tierListsRef]
   );
 
-  const invalidateBuildsCache = builds.invalidateBuildsCache;
   const invalidateCache = useCallback(() => {
     clearTierListsCache();
     augmentsCacheRef.current = {};
