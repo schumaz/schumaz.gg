@@ -1,10 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import {
-  AppLocale,
-  CachedProfileResult,
-  PlayerProfile,
-  SummonerInfo,
-} from "../../types";
+import { AppLocale, CachedProfileResult, PlayerProfile, SummonerInfo } from "../../types";
 import { profileIpc, type UnlistenFn } from "../../services/ipc";
 import { translate } from "../../i18n";
 
@@ -21,10 +16,7 @@ function isValidCachedProfileResult(value: unknown): value is CachedProfileResul
   );
 }
 
-export function usePlayerProfile(
-  summoner: SummonerInfo | null,
-  locale: AppLocale = "pt_BR"
-) {
+export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocale = "pt_BR") {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -36,6 +28,8 @@ export function usePlayerProfile(
   const isFetchingRef = useRef(false);
   const refreshCooldownUntilMsRef = useRef(0);
   const prevLocaleRef = useRef<AppLocale>(locale);
+  const localeRef = useRef<AppLocale>(locale);
+  localeRef.current = locale;
   const summonerRef = useRef<SummonerInfo | null>(summoner);
   summonerRef.current = summoner;
   const profileRef = useRef<PlayerProfile | null>(profile);
@@ -43,7 +37,7 @@ export function usePlayerProfile(
 
   const fetchProfile = useCallback(
     async (withCooldown: boolean, forceRefresh: boolean, showLoadingSpinner = true) => {
-      if (!summoner || isFetchingRef.current) return;
+      if (!summonerRef.current || isFetchingRef.current) return;
 
       const seq = ++fetchSeqRef.current;
       isFetchingRef.current = true;
@@ -63,15 +57,17 @@ export function usePlayerProfile(
       } catch (err: unknown) {
         if (fetchSeqRef.current === seq) {
           setProfileError(
-            typeof err === "string" ? err : translate(locale, "profile.fetchError")
+            typeof err === "string" ? err : translate(localeRef.current, "profile.fetchError")
           );
         }
       } finally {
-        isFetchingRef.current = false;
-        if (fetchSeqRef.current === seq) setProfileLoading(false);
+        if (fetchSeqRef.current === seq) {
+          isFetchingRef.current = false;
+          setProfileLoading(false);
+        }
       }
     },
-    [summoner, locale]
+    []
   );
 
   // Instant 0ms startup hydration from disk cache before LCU connects
@@ -112,33 +108,42 @@ export function usePlayerProfile(
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
 
+    const localeSeq = ++fetchSeqRef.current;
+    isFetchingRef.current = false;
+    setProfileLoading(false);
+
     const targetSummonerId =
-      summoner?.summonerId ?? profileRef.current?.summoner.summonerId ?? null;
-    if (targetSummonerId !== null) {
-      profileIpc
-        .getCachedPlayerProfile(targetSummonerId)
-        .then((cached) => {
-          if (isValidCachedProfileResult(cached)) {
-            setProfile(cached.profile);
-          } else if (summoner) {
-            isFetchingRef.current = false;
-            fetchProfile(false, false, true);
-          }
-        })
-        .catch(() => {
-          if (summoner) {
-            isFetchingRef.current = false;
-            fetchProfile(false, false, true);
-          }
-        });
+      summonerRef.current?.summonerId ?? profileRef.current?.summoner.summonerId ?? null;
+    if (targetSummonerId === null) {
+      if (summonerRef.current) fetchProfile(false, false, true);
       return;
     }
 
-    if (summoner) {
-      isFetchingRef.current = false;
-      fetchProfile(false, false, true);
-    }
-  }, [locale, summoner, fetchProfile]);
+    let cancelled = false;
+    const fallbackToLiveFetch = () => {
+      if (cancelled || fetchSeqRef.current !== localeSeq) return;
+      if (summonerRef.current) {
+        isFetchingRef.current = false;
+        fetchProfile(false, false, true);
+      }
+    };
+
+    profileIpc
+      .getCachedPlayerProfile(targetSummonerId)
+      .then((cached) => {
+        if (cancelled || fetchSeqRef.current !== localeSeq) return;
+        if (isValidCachedProfileResult(cached)) {
+          setProfile(cached.profile);
+        } else {
+          fallbackToLiveFetch();
+        }
+      })
+      .catch(fallbackToLiveFetch);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, fetchProfile]);
 
   // LCU connection / account switch handling with Stale-While-Revalidate (> 5 min)
   useEffect(() => {
@@ -155,7 +160,9 @@ export function usePlayerProfile(
 
     if (lastSummonerIdRef.current !== summoner.summonerId) {
       lastSummonerIdRef.current = summoner.summonerId;
+      isFetchingRef.current = false;
       refreshCooldownUntilMsRef.current = 0;
+      setProfileLoading(false);
       setRefreshCooldownUntilMs(0);
 
       let cancelled = false;
