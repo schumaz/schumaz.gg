@@ -147,4 +147,78 @@ describe("useAppBootstrap — Timeouts, Warm Reopen Fast-Path & Offline Grace", 
     expect(result.current.isBooting).toBe(false);
     expect(result.current.progress).toBe(100);
   });
+
+  it("does not hang when reducedMotion toggles during exit beat or exit animation", async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === "get_bootstrap_status") {
+        return Promise.resolve({
+          stage: "ready",
+          progress: 100,
+          diskReady: true,
+          networkReady: true,
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    const baseProps = {
+      enabled: true,
+      preferencesReady: true,
+      lcuInitialChecked: true,
+      profileInitialReady: true,
+      criticalImageUrls: [] as string[],
+    };
+
+    // Case 1: reducedMotion toggles false -> true during EXIT_COMPLETE_BEAT_MS
+    const beatHook = renderHook(
+      ({ reducedMotion }: { reducedMotion: boolean }) =>
+        useAppBootstrap({ ...baseProps, reducedMotion }),
+      { initialProps: { reducedMotion: false } }
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(beatHook.result.current.stageKey).toBe("ready");
+    expect(beatHook.result.current.isBooting).toBe(true);
+
+    await act(async () => {
+      vi.advanceTimersByTime(Math.floor(EXIT_COMPLETE_BEAT_MS / 2));
+    });
+    beatHook.rerender({ reducedMotion: true });
+
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_COMPLETE_BEAT_MS + 10);
+    });
+    expect(beatHook.result.current.isExiting).toBe(true);
+    expect(beatHook.result.current.isBooting).toBe(false);
+
+    // Case 2: reducedMotion toggles false -> true after EXIT_COMPLETE_BEAT_MS during EXIT_ANIMATION_MS
+    const animHook = renderHook(
+      ({ reducedMotion }: { reducedMotion: boolean }) =>
+        useAppBootstrap({ ...baseProps, reducedMotion }),
+      { initialProps: { reducedMotion: false } }
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_COMPLETE_BEAT_MS + 10);
+    });
+    expect(animHook.result.current.isExiting).toBe(true);
+    expect(animHook.result.current.isBooting).toBe(true);
+
+    await act(async () => {
+      vi.advanceTimersByTime(Math.floor(EXIT_ANIMATION_MS / 2));
+    });
+    animHook.rerender({ reducedMotion: true });
+
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_ANIMATION_MS + 10);
+    });
+    expect(animHook.result.current.isBooting).toBe(false);
+  });
 });

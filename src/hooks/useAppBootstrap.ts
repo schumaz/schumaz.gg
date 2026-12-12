@@ -54,6 +54,8 @@ export function useAppBootstrap({
   const [maxProgress, setMaxProgress] = useState<number>(enabled ? 8 : 100);
 
   const completionStartedRef = useRef<boolean>(!enabled);
+  const reducedMotionRef = useRef<boolean>(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
 
   // 1. Subscribe to backend bootstrap progress & fetch current snapshot
   useEffect(() => {
@@ -216,18 +218,25 @@ export function useAppBootstrap({
     completionStartedRef.current = true;
     setMaxProgress(100);
 
-    const exitDuration = reducedMotion ? 0 : EXIT_ANIMATION_MS;
+    let completed = false;
     let unmountTimer: number | undefined;
     const beatTimer = window.setTimeout(() => {
+      const exitDuration = reducedMotionRef.current ? 0 : EXIT_ANIMATION_MS;
       setIsExiting(true);
-      unmountTimer = window.setTimeout(() => setIsBooting(false), exitDuration);
+      unmountTimer = window.setTimeout(() => {
+        completed = true;
+        setIsBooting(false);
+      }, exitDuration);
     }, EXIT_COMPLETE_BEAT_MS);
 
     return () => {
       window.clearTimeout(beatTimer);
       if (unmountTimer !== undefined) window.clearTimeout(unmountTimer);
+      if (!completed) {
+        completionStartedRef.current = false;
+      }
     };
-  }, [enabled, allReady, reducedMotion]);
+  }, [enabled, allReady]);
 
   return { isBooting, isExiting, progress: allReady ? 100 : maxProgress, stageKey };
 }
