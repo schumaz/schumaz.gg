@@ -84,7 +84,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   │   ├── profile/
 │   │   ├── ranked/
 │   │   └── settings/
-│   ├── hooks/                           # Hooks transversais do shell (`useAppBootstrap`, `useAppUpdater`, `useCacheClearInvalidation`, `useDesktopShortcuts`, `useModalFocusTrap`, `useSubviewTransition`, `useTabTransition`, `useWindowControls`, `useWindowMinimized` e helpers)
+│   ├── hooks/                           # Hooks transversais do shell (`useAppBootstrap`, `useAppUpdater`, `useCacheClearInvalidation`, `useDesktopShortcuts`, `useModalFocusTrap`, `useSubviewTransition`, `useTabTransition`, `useTierBuildController`, `useWindowControls`, `useWindowMinimized` e helpers)
 │   ├── i18n/                            # Contexto de tradução e dicionários fatiados (`locales/{pt,en}/{core,build,settings,tabs}.ts`, `types/`)
 │   ├── services/ipc/                    # Adaptadores IPC tipados por domínio (`aram`, `arena`, `assets`, `build`, `diagnostics`, `injector`, `lcu`, `profile`, `ranked`, `settings`, `updater`, `window`)
 │   ├── styles/                          # Tokens e folhas compartilhadas (`tokens-shell`, `shell-header`, `shell-viewport-power`, `cards-controls`, `filter-controls`, `navigation-dock`, `loading-skeleton`, `page-transitions`, `TierListShared`, `TierListPillsStates`)
