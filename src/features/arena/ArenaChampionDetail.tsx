@@ -4,6 +4,7 @@ import { resolveCachedAssetUrl } from "../../utils/assets";
 import { ArenaAugmentsCard } from "../../components/ui/ArenaAugmentsCard";
 import { ArenaSynergiesCard } from "../../components/ui/ArenaSynergiesCard";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
+import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
 import { LoadingDots } from "../../components/ui/LoadingIndicators";
 
@@ -61,6 +62,13 @@ export function ArenaChampionDetail({
             statusTagText={detailStatusTag}
             queueModeLabel={t("filters.queueArena")}
             readOnly={true}
+          />
+
+          <InlineErrorAlert
+            message={buildError}
+            onRetry={onRetryBuild}
+            retryDisabled={buildLoading}
+            testId="arena-inline-error"
           />
 
           <div className="dashboard-split-grid is-arena-grid">

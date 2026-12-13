@@ -8,6 +8,7 @@ import {
 } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
+import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
 import { LoadingDots } from "../../components/ui/LoadingIndicators";
 import { RuneTree } from "../../components/ui/RuneTree";
@@ -75,6 +76,13 @@ export const AramClassicChampionDetail = memo(function AramClassicChampionDetail
             queueModeLabel={t("filters.queueAram")}
             isAramMode={true}
             readOnly={true}
+          />
+
+          <InlineErrorAlert
+            message={buildError}
+            onRetry={onRetryBuild}
+            retryDisabled={buildLoading}
+            testId="aram-classic-inline-error"
           />
 
           <div className="dashboard-split-grid">

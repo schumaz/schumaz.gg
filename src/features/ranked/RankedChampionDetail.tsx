@@ -7,6 +7,7 @@ import {
 } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
+import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
 import { LoadingDots } from "../../components/ui/LoadingIndicators";
 import { RuneTree } from "../../components/ui/RuneTree";
@@ -71,6 +72,13 @@ export function RankedChampionDetail({
             queueModeLabel={t("filters.queueRankedSr")}
             readOnly={true}
             onSelectMatchupChampion={onSelectMatchupChampion}
+          />
+
+          <InlineErrorAlert
+            message={buildError}
+            onRetry={onRetryBuild}
+            retryDisabled={buildLoading}
+            testId="ranked-inline-error"
           />
 
           <div className="dashboard-split-grid">

@@ -2,6 +2,7 @@ import { CSSProperties, memo, startTransition, useCallback, useEffect, useMemo, 
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { profileBlurPercentToPx } from "../settings/preferencesStorage";
+import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { IdleIsland } from "../champ-select/IdleState";
 import {
   computeAvailableModes,
@@ -190,6 +191,8 @@ export const ProfileTab = memo(function ProfileTab({
             refreshCooldownSecs={refreshCooldownSecs}
             onRefresh={handleRefresh}
           />
+
+          <InlineErrorAlert message={errorMsg} testId="profile-inline-error" />
 
           <div className="profile-split-grid">
             <ProfileLeftColumn

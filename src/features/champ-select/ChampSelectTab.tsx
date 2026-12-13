@@ -10,6 +10,7 @@ import {
 import { ArenaAugmentsCard } from "../../components/ui/ArenaAugmentsCard";
 import { ArenaSynergiesCard } from "../../components/ui/ArenaSynergiesCard";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
+import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
 import { RuneTree } from "../../components/ui/RuneTree";
 import { SpellsBar } from "../../components/ui/SpellsBar";
@@ -88,6 +89,8 @@ export const ChampSelectTab = memo(function ChampSelectTab({
             onFilterChange={onFilterChange}
             onSelectLobbySlot={onSelectLobbySlot}
           />
+
+          <InlineErrorAlert message={errorMsg} testId="champ-select-inline-error" />
 
           <div className={`dashboard-split-grid ${isArena ? "is-arena-grid" : ""}`}>
             <div className={`dashboard-col dashboard-col-left ${isArena ? "is-arena-col" : ""}`}>
