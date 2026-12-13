@@ -57,8 +57,8 @@ describe("IdleState & IdleIsland loading perimeter ring", () => {
       "src/features/champ-select/ChampSelect.css",
       "utf8"
     ) as string;
-    const tokensShellCss = readFileSync(
-      "src/styles/tokens-shell.css",
+    const shellViewportPowerCss = readFileSync(
+      "src/styles/shell-viewport-power.css",
       "utf8"
     ) as string;
 
@@ -77,9 +77,9 @@ describe("IdleState & IdleIsland loading perimeter ring", () => {
     expect(champSelectCss).toContain("idleSpinnerTrailOrbit");
     expect(champSelectCss).toContain("idleSpinnerBeamOrbit");
 
-    expect(tokensShellCss).toContain(".tab-content.inactive-tab .idle-spinner-ring");
-    expect(tokensShellCss).toContain(".app-minimized .idle-spinner-ring");
-    expect(tokensShellCss).toMatch(
+    expect(shellViewportPowerCss).toContain(".tab-content.inactive-tab .idle-spinner-ring");
+    expect(shellViewportPowerCss).toContain(".app-minimized .idle-spinner-ring");
+    expect(shellViewportPowerCss).toMatch(
       /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.idle-spinner-ring,[\s\S]*\.idle-spinner-trail,[\s\S]*\.idle-spinner-beam,/
     );
   });

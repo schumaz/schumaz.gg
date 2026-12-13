@@ -116,7 +116,10 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
 
   it("isolates profile backdrop blur, suspends blur during tab transitions, and uses compositor-only hover layers", () => {
     const profileCss = readFileSync("src/features/profile/ProfileTab.css", "utf8") as string;
-    const tokensCss = readFileSync("src/styles/tokens-shell.css", "utf8") as string;
+    const shellViewportPowerCss = readFileSync(
+      "src/styles/shell-viewport-power.css",
+      "utf8"
+    ) as string;
     const cardsCss = readFileSync("src/styles/cards-controls.css", "utf8") as string;
     const dockCss = readFileSync("src/styles/navigation-dock.css", "utf8") as string;
     const tierListCss = readFileSync("src/styles/TierListShared.css", "utf8") as string;
@@ -133,11 +136,11 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(profileCss).toMatch(
       /\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/
     );
-    expect(tokensCss).toMatch(
+    expect(shellViewportPowerCss).toMatch(
       /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
     );
-    expect(tokensCss).not.toMatch(/\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*/);
-    expect(tokensCss).toContain(".gpu-effects-disabled .card::before");
+    expect(shellViewportPowerCss).not.toMatch(/\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*/);
+    expect(shellViewportPowerCss).toContain(".gpu-effects-disabled .card::before");
 
     expect(matchesCss).not.toMatch(/transition:\s*all\b/);
     expect(heroCss).not.toMatch(/transition:\s*all\b/);
@@ -152,13 +155,13 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
   });
 
   it("truncates update pill below 960px, scales Tooltip with max-height, and scales skill key badges in em", () => {
-    const tokensCss = readFileSync("src/styles/tokens-shell.css", "utf8") as string;
+    const shellHeaderCss = readFileSync("src/styles/shell-header.css", "utf8") as string;
     const tooltipCss = readFileSync("src/components/ui/Tooltip.css", "utf8") as string;
     const skillOrderCss = readFileSync("src/components/ui/SkillOrderCard.css", "utf8") as string;
 
-    expect(tokensCss).toMatch(/\.update-pill\s*\{[^}]*min-width:\s*0;/);
-    expect(tokensCss).toMatch(/@media\s*\(max-width:\s*960px\)\s*\{[^}]*\.update-pill\s*\{[^}]*min-width:\s*0;/);
-    expect(tokensCss).toMatch(/\.update-pill-action\s*>\s*span:not\(\.update-pill-dot\)\s*\{[^}]*text-overflow:\s*ellipsis;/);
+    expect(shellHeaderCss).toMatch(/\.update-pill\s*\{[^}]*min-width:\s*0;/);
+    expect(shellHeaderCss).toMatch(/@media\s*\(max-width:\s*960px\)\s*\{[^}]*\.update-pill\s*\{[^}]*min-width:\s*0;/);
+    expect(shellHeaderCss).toMatch(/\.update-pill-action\s*>\s*span:not\(\.update-pill-dot\)\s*\{[^}]*text-overflow:\s*ellipsis;/);
 
     expect(tooltipCss).toMatch(/\.ui-tooltip-surface\s*\{[^}]*max-width:\s*clamp\(280px,\s*24rem,\s*560px\);/);
     expect(tooltipCss).toMatch(/\.ui-tooltip-surface\s*\{[^}]*max-height:\s*calc\(100vh\s*-\s*20px\);/);
@@ -226,10 +229,10 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
   it("defines :focus-visible rings on all interactive controls that suppress default outline", () => {
     const checks: Array<[string, RegExp]> = [
       ["src/styles/navigation-dock.css", /\.dock-btn:focus-visible/],
-      ["src/styles/tokens-shell.css", /\.window-control-btn:focus-visible/],
-      ["src/styles/tokens-shell.css", /\.update-pill-action:focus-visible/],
-      ["src/styles/tokens-shell.css", /\.update-pill-dismiss:focus-visible/],
-      ["src/styles/cards-controls.css", /\.segment-btn:focus-visible/],
+      ["src/styles/shell-header.css", /\.window-control-btn:focus-visible/],
+      ["src/styles/shell-header.css", /\.update-pill-action:focus-visible/],
+      ["src/styles/shell-header.css", /\.update-pill-dismiss:focus-visible/],
+      ["src/styles/filter-controls.css", /\.segment-btn:focus-visible/],
       ["src/features/ranked/RankedTab.css", /\.ranked-lane-pill:focus-visible/],
       ["src/features/aram/AramTab.css", /\.aram-choice-card:focus-visible/],
       ["src/features/aram/AramMayhem.css", /\.aram-mayhem-champ-row:focus-visible/],

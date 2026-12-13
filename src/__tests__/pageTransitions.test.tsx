@@ -12,7 +12,7 @@ import {
 } from "../hooks/useSubviewTransition";
 import type { ActiveTab } from "../types";
 import pageTransitionsCss from "../styles/page-transitions.css?raw";
-import tokensShellCss from "../styles/tokens-shell.css?raw";
+import shellViewportPowerCss from "../styles/shell-viewport-power.css?raw";
 import profileTabCss from "../features/profile/ProfileTab.css?raw";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -221,10 +221,10 @@ describe("Page & Subview Transitions", () => {
       expect(block).not.toMatch(/\b(left|top|width|height|filter|backdrop-filter)\s*:/);
     }
 
-    expect(tokensShellCss).toContain('data-exiting-tab="profile"');
-    expect(tokensShellCss).not.toContain("data-fading-tab");
-    expect(tokensShellCss).toMatch(/content-visibility:\s*hidden/);
-    expect(tokensShellCss).toMatch(/contain-intrinsic-block-size:\s*600px/);
+    expect(shellViewportPowerCss).toContain('data-exiting-tab="profile"');
+    expect(shellViewportPowerCss).not.toContain("data-fading-tab");
+    expect(shellViewportPowerCss).toMatch(/content-visibility:\s*hidden/);
+    expect(shellViewportPowerCss).toMatch(/contain-intrinsic-block-size:\s*600px/);
 
     expect(pageTransitionsCss).toMatch(
       /\.gpu-effects-disabled\s+\.tabs-viewport\[data-transition-dir\]\[data-entering-tab\][^}]*animation:\s*tabFadeEnter/

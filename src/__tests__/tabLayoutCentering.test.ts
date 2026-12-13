@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import tokensShellCss from "../styles/tokens-shell.css?raw";
+import shellHeaderCss from "../styles/shell-header.css?raw";
+import shellViewportPowerCss from "../styles/shell-viewport-power.css?raw";
 import tierListSharedCss from "../styles/TierListShared.css?raw";
 import aramMayhemCss from "../features/aram/AramMayhem.css?raw";
 import settingsTabCss from "../features/settings/SettingsTab.css?raw";
@@ -19,10 +20,10 @@ function extractRuleBlock(css: string, selectorPattern: RegExp): string {
 
 describe("Tab layout centering, grid track sizing, and block-only intrinsic sizing", () => {
   it("keeps .header padding symmetric and places the 16px brand inset on .header-brand", () => {
-    const headerRule = extractRuleBlock(tokensShellCss, /\.header\s*\{[^}]*\}/);
+    const headerRule = extractRuleBlock(shellHeaderCss, /\.header\s*\{[^}]*\}/);
     expect(headerRule).toMatch(/padding:\s*0\s*;/);
 
-    const brandRule = extractRuleBlock(tokensShellCss, /\.header-brand\s*\{[^}]*\}/);
+    const brandRule = extractRuleBlock(shellHeaderCss, /\.header-brand\s*\{[^}]*\}/);
     expect(brandRule).toMatch(/padding:\s*6px 8px 6px 16px\s*;/);
   });
 
@@ -98,7 +99,7 @@ describe("Tab layout centering, grid track sizing, and block-only intrinsic sizi
 
   it("uses contain-intrinsic-block-size instead of two-axis contain-intrinsic-size across tabs and rows", () => {
     const stylesheets = [
-      { name: "tokens-shell.css", css: tokensShellCss },
+      { name: "shell-viewport-power.css", css: shellViewportPowerCss },
       { name: "TierListShared.css", css: tierListSharedCss },
       { name: "AramMayhem.css", css: aramMayhemCss },
       { name: "ProfileMatches.css", css: profileMatchesCss },

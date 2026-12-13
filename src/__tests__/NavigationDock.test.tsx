@@ -5,6 +5,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { NavigationDock } from "../components/ui/NavigationDock";
 import type { ActiveTab } from "../types";
 import tokensShellCss from "../styles/tokens-shell.css?raw";
+import shellViewportPowerCss from "../styles/shell-viewport-power.css?raw";
 import settingsTabCss from "../features/settings/SettingsTab.css?raw";
 import profileTabCss from "../features/profile/ProfileTab.css?raw";
 import navigationDockCss from "../styles/navigation-dock.css?raw";
@@ -60,6 +61,7 @@ describe("NavigationDock unified static amethyst stylesheet", () => {
     injectedStyleEl = document.createElement("style");
     injectedStyleEl.textContent = [
       tokensShellCss,
+      shellViewportPowerCss,
       settingsTabCss,
       profileTabCss,
       navigationDockCss,

@@ -8,7 +8,7 @@ import { LaneMatchupsPopover } from "../components/ui/LaneMatchupsPopover";
 import { PatchProtectionModal } from "../features/settings/PatchProtectionModal";
 import { defaultAppInvokeMock, resetMockAppSettings } from "./appTestFixtures";
 import type { LaneMatchupsSummary, SkillOrderRecommendation } from "../types";
-import tokensShellCss from "../styles/tokens-shell.css?raw";
+import shellViewportPowerCss from "../styles/shell-viewport-power.css?raw";
 import modalCss from "../components/ui/Modal.css?raw";
 import tooltipCss from "../components/ui/Tooltip.css?raw";
 import skillOrderCardCss from "../components/ui/SkillOrderCard.css?raw";
@@ -148,10 +148,10 @@ describe("MAX-08.1 documentElement graphics class sync and Portal overlay covera
   });
 
   it("ensures CSS rules cover all Portal overlays for zero-GPU and gpu-effects-disabled modes", () => {
-    expect(tokensShellCss).toContain(".app-minimized,");
-    expect(tokensShellCss).toContain(".app-minimized *");
-    expect(tokensShellCss).toContain(".gpu-effects-disabled .modal-backdrop");
-    expect(tokensShellCss).toContain(".gpu-effects-disabled *");
+    expect(shellViewportPowerCss).toContain(".app-minimized,");
+    expect(shellViewportPowerCss).toContain(".app-minimized *");
+    expect(shellViewportPowerCss).toContain(".gpu-effects-disabled .modal-backdrop");
+    expect(shellViewportPowerCss).toContain(".gpu-effects-disabled *");
 
     expect(modalCss).toContain(".gpu-effects-disabled .modal-backdrop");
     expect(modalCss).toContain(".gpu-effects-disabled .modal-dialog");
