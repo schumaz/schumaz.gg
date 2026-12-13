@@ -62,7 +62,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
     expect(invoke).toHaveBeenCalledWith("inject_summoner_spells", {
       spell1Id: 14,
       spell2Id: 4,
-      championId: null,
+      championId: 103,
     });
 
     expect(invoke).toHaveBeenCalledWith("sync_user_preferences", {
@@ -78,7 +78,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
     expect(invoke).toHaveBeenCalledWith("inject_summoner_spells", {
       spell1Id: 4,
       spell2Id: 14,
-      championId: null,
+      championId: 103,
     });
   });
 
