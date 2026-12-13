@@ -1,19 +1,16 @@
+mod disk;
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
-use std::path::Path;
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-
-use super::lz4_cache::{
-    CacheEnvelope, encode_lz4_envelope_at, read_lz4_envelope, write_lz4_envelope,
-    write_lz4_envelope_at,
-};
-use super::paths::{atomic_write_with_producer_async, now_unix_secs};
 use super::singleflight::Singleflight;
+
+/// Default upper bound on L1 RAM entries per `TieredCache` instance.
+pub const DEFAULT_MAX_RAM_ENTRIES: usize = 128;
 
 #[derive(Debug, Clone)]
 pub struct RamCacheEntry<V> {
@@ -23,9 +20,33 @@ pub struct RamCacheEntry<V> {
     pub payload: V,
 }
 
+struct StoredRamEntry<V> {
+    entry: RamCacheEntry<V>,
+    last_access_seq: AtomicU64,
+}
+
+fn effective_ttl(read_ttl: Option<Duration>, entry_max_ttl: Option<Duration>) -> Option<Duration> {
+    match (read_ttl, entry_max_ttl) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+fn is_expired_at(cached_at: Instant, ttl: Option<Duration>, now: Instant) -> bool {
+    ttl.is_some_and(|limit| now.saturating_duration_since(cached_at) >= limit)
+}
+
 /// Generic L1 RAM + L2 `.lz4` disk tiered cache with built-in `Singleflight` request coalescing.
+///
+/// L1 RAM entries are bounded by `max_entries` (default [`DEFAULT_MAX_RAM_ENTRIES`]): expired
+/// entries are pruned lazily on read and proactively before eviction, and least-recently-used
+/// entries are evicted deterministically when capacity is reached.
 pub struct TieredCache<K, V> {
-    ram: RwLock<HashMap<K, RamCacheEntry<V>>>,
+    ram: RwLock<HashMap<K, StoredRamEntry<V>>>,
+    max_entries: usize,
+    access_clock: AtomicU64,
     flight: Singleflight<K, Result<V, String>>,
 }
 
@@ -37,10 +58,24 @@ impl<K, V> Default for TieredCache<K, V> {
 
 impl<K, V> TieredCache<K, V> {
     pub fn new() -> Self {
+        Self::with_max_entries(DEFAULT_MAX_RAM_ENTRIES)
+    }
+
+    pub fn with_max_entries(max_entries: usize) -> Self {
         Self {
             ram: RwLock::new(HashMap::new()),
+            max_entries,
+            access_clock: AtomicU64::new(1),
             flight: Singleflight::new(),
         }
+    }
+
+    pub fn max_entries(&self) -> usize {
+        self.max_entries
+    }
+
+    fn next_access_seq(&self) -> u64 {
+        self.access_clock.fetch_add(1, Ordering::Relaxed)
     }
 }
 
@@ -49,9 +84,32 @@ where
     K: Eq + Hash + Clone,
     V: Clone,
 {
+    fn prune_expired_in_map(
+        map: &mut HashMap<K, StoredRamEntry<V>>,
+        ttl: Option<Duration>,
+        now: Instant,
+    ) -> usize {
+        let before = map.len();
+        map.retain(|_, stored| {
+            let limit = effective_ttl(ttl, stored.entry.max_ttl);
+            !is_expired_at(stored.entry.cached_at, limit, now)
+        });
+        before.saturating_sub(map.len())
+    }
+
     /// Reads a fresh L1 RAM entry (`ttl == None` means no time-based expiry).
     pub fn get_ram(&self, key: &K, ttl: Option<Duration>) -> Option<RamCacheEntry<V>> {
-        self.get_ram_with(key, ttl, |entry| Some(entry.clone()))
+        self.get_ram_with_at(key, ttl, Instant::now(), |entry| Some(entry.clone()))
+    }
+
+    /// Reads a fresh L1 RAM entry evaluated at an explicit `now` timestamp.
+    pub fn get_ram_at(
+        &self,
+        key: &K,
+        ttl: Option<Duration>,
+        now: Instant,
+    ) -> Option<RamCacheEntry<V>> {
+        self.get_ram_with_at(key, ttl, now, |entry| Some(entry.clone()))
     }
 
     /// Inspects a fresh L1 RAM entry under the read lock without cloning `V` unnecessarily.
@@ -59,20 +117,53 @@ where
     where
         F: FnOnce(&RamCacheEntry<V>) -> Option<R>,
     {
-        let guard = self.ram.read().ok()?;
-        let entry = guard.get(key)?;
-        let effective_ttl = match (ttl, entry.max_ttl) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
+        self.get_ram_with_at(key, ttl, Instant::now(), f)
+    }
+
+    /// Inspects a fresh L1 RAM entry evaluated at `now`, lazily pruning `key` if expired.
+    pub fn get_ram_with_at<F, R>(
+        &self,
+        key: &K,
+        ttl: Option<Duration>,
+        now: Instant,
+        f: F,
+    ) -> Option<R>
+    where
+        F: FnOnce(&RamCacheEntry<V>) -> Option<R>,
+    {
+        let expired_seq = {
+            let guard = self.ram.read().ok()?;
+            let stored = guard.get(key)?;
+            let limit = effective_ttl(ttl, stored.entry.max_ttl);
+            if is_expired_at(stored.entry.cached_at, limit, now) {
+                Some(stored.last_access_seq.load(Ordering::Relaxed))
+            } else {
+                let result = f(&stored.entry);
+                if result.is_some() {
+                    stored
+                        .last_access_seq
+                        .store(self.next_access_seq(), Ordering::Relaxed);
+                }
+                return result;
+            }
         };
-        if let Some(limit) = effective_ttl
-            && entry.cached_at.elapsed() >= limit
+
+        if let Some(observed_seq) = expired_seq
+            && let Ok(mut guard) = self.ram.write()
         {
-            return None;
+            let still_expired = guard.get(key).is_some_and(|stored| {
+                stored.last_access_seq.load(Ordering::Relaxed) == observed_seq
+                    && is_expired_at(
+                        stored.entry.cached_at,
+                        effective_ttl(ttl, stored.entry.max_ttl),
+                        now,
+                    )
+            });
+            if still_expired {
+                guard.remove(key);
+            }
         }
-        f(entry)
+        None
     }
 
     pub fn insert_ram(&self, key: K, patch: impl Into<String>, payload: V) {
@@ -107,17 +198,61 @@ where
         payload: V,
         max_ttl: Option<Duration>,
     ) {
-        if let Ok(mut guard) = self.ram.write() {
-            guard.insert(
-                key,
-                RamCacheEntry {
+        if self.max_entries == 0 {
+            return;
+        }
+        let Ok(mut guard) = self.ram.write() else {
+            return;
+        };
+
+        let now = Instant::now().max(cached_at);
+        Self::prune_expired_in_map(&mut guard, None, now);
+
+        if !guard.contains_key(&key) {
+            while guard.len() >= self.max_entries {
+                let Some(lru_key) = guard
+                    .iter()
+                    .min_by_key(|(_, stored)| stored.last_access_seq.load(Ordering::Relaxed))
+                    .map(|(k, _)| k.clone())
+                else {
+                    break;
+                };
+                guard.remove(&lru_key);
+            }
+        }
+
+        let seq = self.next_access_seq();
+        guard.insert(
+            key,
+            StoredRamEntry {
+                entry: RamCacheEntry {
                     cached_at,
                     max_ttl,
                     patch: patch.into(),
                     payload,
                 },
-            );
+                last_access_seq: AtomicU64::new(seq),
+            },
+        );
+    }
+
+    /// Removes all L1 RAM entries expired at `Instant::now()` under `ttl` (combined with each
+    /// entry's `max_ttl`), returning the number of removed entries.
+    pub fn prune_expired(&self, ttl: Option<Duration>) -> usize {
+        self.prune_expired_at(ttl, Instant::now())
+    }
+
+    /// Removes all L1 RAM entries expired at `now` under `ttl` (combined with each entry's
+    /// `max_ttl`), returning the number of removed entries.
+    pub fn prune_expired_at(&self, ttl: Option<Duration>, now: Instant) -> usize {
+        let Ok(mut guard) = self.ram.write() else {
+            return 0;
+        };
+        let removed = Self::prune_expired_in_map(&mut guard, ttl, now);
+        if removed > 0 && guard.is_empty() {
+            guard.shrink_to_fit();
         }
+        removed
     }
 
     pub fn remove_ram(&self, key: &K) {
@@ -151,95 +286,6 @@ where
         Fut: Future<Output = Result<V, String>>,
     {
         self.flight.run(key, work).await
-    }
-}
-
-impl<K, V> TieredCache<K, V>
-where
-    K: Eq + Hash + Clone,
-    V: Clone + DeserializeOwned,
-{
-    /// Synchronously reads and decompresses an L2 `.lz4` cache envelope.
-    ///
-    /// Async callers must prefer [`Self::read_disk_async`] to avoid blocking Tokio worker threads.
-    pub fn read_disk(&self, path: &Path) -> Option<CacheEnvelope<V>> {
-        read_lz4_envelope::<V>(path)
-    }
-}
-
-impl<K, V> TieredCache<K, V>
-where
-    K: Eq + Hash + Clone,
-    V: Clone + DeserializeOwned + Send + 'static,
-{
-    /// Reads and decompresses an L2 `.lz4` cache envelope via `tokio::task::spawn_blocking`
-    /// so async worker threads never perform synchronous disk I/O or decompression.
-    pub async fn read_disk_async(&self, path: &Path) -> Option<CacheEnvelope<V>> {
-        let path_buf = path.to_path_buf();
-        tokio::task::spawn_blocking(move || read_lz4_envelope::<V>(&path_buf))
-            .await
-            .ok()
-            .flatten()
-    }
-}
-
-impl<K, V> TieredCache<K, V>
-where
-    K: Eq + Hash + Clone,
-    V: Clone + Serialize,
-{
-    /// Synchronously encodes and atomically writes an L2 `.lz4` cache envelope.
-    ///
-    /// Async callers must prefer [`Self::write_disk_async`] to avoid blocking Tokio worker threads.
-    pub fn write_disk(&self, path: &Path, patch: &str, payload: &V) -> Result<(), String> {
-        write_lz4_envelope(path, patch, payload)
-    }
-
-    /// Synchronously writes an L2 `.lz4` cache envelope with an explicit `created_at_unix`.
-    ///
-    /// Async callers must prefer [`Self::write_disk_at_async`].
-    pub fn write_disk_at(
-        &self,
-        path: &Path,
-        patch: &str,
-        payload: &V,
-        created_at_unix: u64,
-    ) -> Result<(), String> {
-        write_lz4_envelope_at(path, patch, payload, created_at_unix)
-    }
-}
-
-impl<K, V> TieredCache<K, V>
-where
-    K: Eq + Hash + Clone,
-    V: Clone + Serialize + Send + 'static,
-{
-    /// Serializes, LZ4-compresses, and atomically writes an L2 cache envelope on Tokio's blocking
-    /// pool with non-blocking async retry backoffs for transient Windows rename locks.
-    pub async fn write_disk_async(
-        &self,
-        path: &Path,
-        patch: &str,
-        payload: &V,
-    ) -> Result<(), String> {
-        self.write_disk_at_async(path, patch, payload, now_unix_secs())
-            .await
-    }
-
-    /// Async counterpart to [`Self::write_disk_at`] with an explicit `created_at_unix` timestamp.
-    pub async fn write_disk_at_async(
-        &self,
-        path: &Path,
-        patch: &str,
-        payload: &V,
-        created_at_unix: u64,
-    ) -> Result<(), String> {
-        let patch_owned = patch.to_string();
-        let payload_owned = payload.clone();
-        atomic_write_with_producer_async(path, move || {
-            encode_lz4_envelope_at(&patch_owned, &payload_owned, created_at_unix)
-        })
-        .await
     }
 }
 

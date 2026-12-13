@@ -1,8 +1,9 @@
 use std::fs;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::TieredCache;
+use super::{DEFAULT_MAX_RAM_ENTRIES, TieredCache};
 use crate::storage::lz4_cache::CACHE_SCHEMA_VERSION;
 use crate::storage::paths::{atomic_write_async, next_test_seq};
 
@@ -62,4 +63,210 @@ async fn test_tiered_cache_async_disk_roundtrip_and_corrupt_discard() {
     assert!(!file_path.exists());
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_tiered_cache_enforces_max_entries_with_lru_eviction() {
+    let default_cache: TieredCache<String, u32> = TieredCache::new();
+    assert_eq!(default_cache.max_entries(), DEFAULT_MAX_RAM_ENTRIES);
+
+    let zero_cap: TieredCache<String, u32> = TieredCache::with_max_entries(0);
+    zero_cap.insert_ram("ignored".to_string(), "16.24", 1);
+    assert_eq!(zero_cap.ram_len(), 0);
+
+    let cache: TieredCache<String, u32> = TieredCache::with_max_entries(2);
+    assert_eq!(cache.max_entries(), 2);
+
+    // Identical timestamps verify deterministic monotonic LRU ordering without clock skew.
+    let base = Instant::now();
+    cache.insert_ram_at("a".to_string(), base, "16.24", 1);
+    cache.insert_ram_at("b".to_string(), base, "16.24", 2);
+    assert_eq!(cache.ram_len(), 2);
+
+    // Promote "a" via a fresh read, then ensure a rejected inspection does not promote "b".
+    assert_eq!(cache.get_ram_at(&"a".to_string(), None, base).unwrap().payload, 1);
+    assert!(cache.get_ram_with_at(&"b".to_string(), None, base, |_| Option::<u32>::None).is_none());
+
+    // Inserting "c" must evict least-recently-used "b", preserving "a".
+    cache.insert_ram_at("c".to_string(), base, "16.24", 3);
+    assert_eq!(cache.ram_len(), 2);
+    assert!(cache.get_ram_at(&"b".to_string(), None, base).is_none());
+    assert_eq!(cache.get_ram_at(&"a".to_string(), None, base).unwrap().payload, 1);
+    assert_eq!(cache.get_ram_at(&"c".to_string(), None, base).unwrap().payload, 3);
+
+    // Updating an existing key refreshes its value & recency without evicting the other entry.
+    cache.insert_ram_at("a".to_string(), base, "16.25", 10);
+    assert_eq!(cache.ram_len(), 2);
+
+    // Next new key evicts "c" because "a" was just refreshed.
+    cache.insert_ram_at("d".to_string(), base, "16.25", 4);
+    assert_eq!(cache.ram_len(), 2);
+    assert!(cache.get_ram_at(&"c".to_string(), None, base).is_none());
+    assert_eq!(cache.get_ram_at(&"a".to_string(), None, base).unwrap().payload, 10);
+    assert_eq!(cache.get_ram_at(&"d".to_string(), None, base).unwrap().payload, 4);
+}
+
+#[test]
+fn test_tiered_cache_prunes_expired_entries_before_eviction() {
+    let cache: TieredCache<String, u32> = TieredCache::with_max_entries(2);
+    let base = Instant::now();
+
+    cache.insert_ram_at_with_ttl(
+        "short".to_string(),
+        base,
+        "16.24",
+        1,
+        Some(Duration::from_secs(10)),
+    );
+    cache.insert_ram_at("fresh".to_string(), base + Duration::from_secs(1), "16.24", 2);
+
+    // Make "short" MORE recently accessed than "fresh" before it expires.
+    assert_eq!(
+        cache
+            .get_ram_at(&"short".to_string(), None, base + Duration::from_secs(2))
+            .unwrap()
+            .payload,
+        1
+    );
+
+    // At base + 15s, "short" is expired and must be pruned first so "fresh" is NOT evicted.
+    cache.insert_ram_at("new".to_string(), base + Duration::from_secs(15), "16.24", 3);
+    assert_eq!(cache.ram_len(), 2);
+    assert!(
+        cache
+            .get_ram_at(&"short".to_string(), None, base + Duration::from_secs(15))
+            .is_none()
+    );
+    assert_eq!(
+        cache
+            .get_ram_at(&"fresh".to_string(), None, base + Duration::from_secs(15))
+            .unwrap()
+            .payload,
+        2
+    );
+    assert_eq!(
+        cache
+            .get_ram_at(&"new".to_string(), None, base + Duration::from_secs(15))
+            .unwrap()
+            .payload,
+        3
+    );
+}
+
+#[test]
+fn test_tiered_cache_lazy_prunes_expired_entry_on_read() {
+    let cache: TieredCache<String, u32> = TieredCache::with_max_entries(4);
+    let base = Instant::now();
+
+    cache.insert_ram_at_with_ttl(
+        "entry_ttl".to_string(),
+        base,
+        "16.24",
+        1,
+        Some(Duration::from_secs(10)),
+    );
+    cache.insert_ram_at("read_ttl".to_string(), base, "16.24", 2);
+    assert_eq!(cache.ram_len(), 2);
+
+    // Both entries are still fresh before their respective TTLs elapse.
+    assert!(
+        cache
+            .get_ram_at(
+                &"entry_ttl".to_string(),
+                Some(Duration::from_secs(30)),
+                base + Duration::from_secs(9)
+            )
+            .is_some()
+    );
+    assert!(
+        cache
+            .get_ram_at(
+                &"read_ttl".to_string(),
+                Some(Duration::from_secs(30)),
+                base + Duration::from_secs(9)
+            )
+            .is_some()
+    );
+
+    // Reading "entry_ttl" after its entry max_ttl lazily removes it even with a longer read TTL.
+    assert!(
+        cache
+            .get_ram_at(
+                &"entry_ttl".to_string(),
+                Some(Duration::from_secs(600)),
+                base + Duration::from_secs(10)
+            )
+            .is_none()
+    );
+    assert_eq!(cache.ram_len(), 1);
+
+    // Reading "read_ttl" after the caller TTL lazily removes it as well.
+    assert!(
+        cache
+            .get_ram_at(
+                &"read_ttl".to_string(),
+                Some(Duration::from_secs(30)),
+                base + Duration::from_secs(30)
+            )
+            .is_none()
+    );
+    assert_eq!(cache.ram_len(), 0);
+}
+
+#[test]
+fn test_tiered_cache_prune_expired_respects_entry_and_caller_ttls() {
+    let cache: TieredCache<String, u32> = TieredCache::with_max_entries(8);
+    let base = Instant::now();
+
+    cache.insert_ram_at_with_ttl(
+        "entry_expired".to_string(),
+        base,
+        "16.24",
+        1,
+        Some(Duration::from_secs(5)),
+    );
+    cache.insert_ram_at("old_no_max".to_string(), base, "16.24", 2);
+    cache.insert_ram_at(
+        "fresh_no_max".to_string(),
+        base + Duration::from_secs(20),
+        "16.24",
+        3,
+    );
+    // Note: inserting "fresh_no_max" at base + 20s already pruned "entry_expired" proactively.
+    assert_eq!(cache.ram_len(), 2);
+
+    // Insert a second entry with a 5s max_ttl anchored at base + 20s to verify explicit pruning.
+    cache.insert_ram_at_with_ttl(
+        "entry_ttl_2".to_string(),
+        base + Duration::from_secs(20),
+        "16.24",
+        4,
+        Some(Duration::from_secs(5)),
+    );
+    assert_eq!(cache.ram_len(), 3);
+
+    // Pruning with ttl = None removes only entries expired by their own max_ttl.
+    assert_eq!(cache.prune_expired_at(None, base + Duration::from_secs(25)), 1);
+    assert_eq!(cache.ram_len(), 2);
+
+    // Pruning with caller ttl = 15s at base + 25s removes "old_no_max" (25s old), keeping "fresh_no_max" (5s old).
+    assert_eq!(
+        cache.prune_expired_at(Some(Duration::from_secs(15)), base + Duration::from_secs(25)),
+        1
+    );
+    assert_eq!(cache.ram_len(), 1);
+    assert_eq!(
+        cache
+            .get_ram_at(&"fresh_no_max".to_string(), None, base + Duration::from_secs(25))
+            .unwrap()
+            .payload,
+        3
+    );
+
+    // Pruning with caller ttl = 5s at base + 25s empties the cache cleanly.
+    assert_eq!(
+        cache.prune_expired_at(Some(Duration::from_secs(5)), base + Duration::from_secs(25)),
+        1
+    );
+    assert_eq!(cache.ram_len(), 0);
 }
