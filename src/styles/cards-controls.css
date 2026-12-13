@@ -364,9 +364,7 @@
   opacity: 0;
 }
 
-.filter-dropdown-menu.is-positioned {
-  opacity: 1;
-}
+.filter-dropdown-menu.is-positioned { opacity: 1; }
 
 .filter-dropdown-option {
   display: flex;
@@ -455,9 +453,7 @@
   border-color: rgba(255, 255, 255, 0.06);
 }
 
-.segment-btn:active {
-  transform: scale(0.96);
-}
+.segment-btn:active { transform: scale(0.96); }
 
 .segment-btn.active {
   z-index: 2;
@@ -466,5 +462,9 @@
   color: #ffffff;
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 8px rgba(124, 58, 237, 0.22);
+}
+
+.segment-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
 }
 

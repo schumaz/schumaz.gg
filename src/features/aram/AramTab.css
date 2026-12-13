@@ -75,6 +75,11 @@
   background: linear-gradient(160deg, rgba(124, 58, 237, 0.12), var(--bg-card) 65%);
 }
 
+.aram-choice-card:focus-visible {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
 .aram-choice-top {
   width: 100%;
   display: flex;

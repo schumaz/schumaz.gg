@@ -218,4 +218,22 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(rankedCss).not.toMatch(/^\.ranked-lane-section-header\s*\{[^}]*backdrop-filter/m);
     expect(modalCss).not.toMatch(/^\.modal-dialog\s*\{[^}]*will-change/m);
   });
+
+  it("defines :focus-visible rings on all interactive controls that suppress default outline", () => {
+    const checks: Array<[string, RegExp]> = [
+      ["src/styles/navigation-dock.css", /\.dock-btn:focus-visible/],
+      ["src/styles/tokens-shell.css", /\.window-control-btn:focus-visible/],
+      ["src/styles/tokens-shell.css", /\.update-pill-action:focus-visible/],
+      ["src/styles/tokens-shell.css", /\.update-pill-dismiss:focus-visible/],
+      ["src/styles/cards-controls.css", /\.segment-btn:focus-visible/],
+      ["src/features/ranked/RankedTab.css", /\.ranked-lane-pill:focus-visible/],
+      ["src/features/aram/AramTab.css", /\.aram-choice-card:focus-visible/],
+      ["src/features/aram/AramMayhem.css", /\.aram-mayhem-champ-row:focus-visible/],
+      ["src/features/settings/SettingsBlurSlider.css", /\.blur-range-slider:focus-visible/],
+    ];
+    for (const [filePath, pattern] of checks) {
+      const content = readFileSync(filePath, "utf8") as string;
+      expect(content, `${filePath} missing ${pattern}`).toMatch(pattern);
+    }
+  });
 });

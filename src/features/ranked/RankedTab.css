@@ -65,6 +65,11 @@
   box-shadow: 0 0 10px rgba(124, 58, 237, 0.2);
 }
 
+.ranked-lane-pill:focus-visible {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
 .ranked-lane-icon-box {
   width: calc(var(--icon-lane-size) + 1px);
   height: calc(var(--icon-lane-size) + 1px);

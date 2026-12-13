@@ -126,6 +126,11 @@
   transform: scale(0.96);
 }
 
+.dock-btn:focus-visible {
+  outline: 2px solid var(--accent-primary-hover);
+  outline-offset: 2px;
+}
+
 .dock-btn.active {
   color: #ffffff;
   background-color: var(--accent-subtle);
