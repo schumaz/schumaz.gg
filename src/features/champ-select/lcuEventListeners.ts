@@ -1,20 +1,8 @@
 import { Dispatch, MutableRefObject, SetStateAction } from "react";
-import {
-  ActiveChampSelectSnapshot,
-  ChampionBuild,
-  ChampSelectedPayload,
-  SummonerInfo,
-} from "../../types";
+import { ActiveChampSelectSnapshot, ChampionBuild, ChampSelectedPayload, SummonerInfo } from "../../types";
 import { buildIpc, lcuIpc, type UnlistenFn } from "../../services/ipc";
-import {
-  fetchRecommendedPayloadBuild,
-  isInGamePhase,
-  isSpellsLockedPhase,
-} from "./lcuBuildActions";
-import {
-  applyChampSelectReconciledPayload,
-  hydrateActiveChampSelectSnapshot,
-} from "./lcuSnapshotHydration";
+import { fetchRecommendedPayloadBuild, isInGamePhase, isSpellsLockedPhase } from "./lcuBuildActions";
+import { applyChampSelectReconciledPayload, hydrateActiveChampSelectSnapshot } from "./lcuSnapshotHydration";
 
 export { isInGamePhase, isSpellsLockedPhase };
 
@@ -126,92 +114,112 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     }
   };
 
-  const ready = Promise.all([
-    lcuIpc.onLcuConnected((payload) => {
-      ctx.setSummoner(payload);
-      ctx.setErrorMsg(null);
-    }),
-    lcuIpc.onLcuDisconnected(() => {
-      livePhaseEventSeq += 1;
-      liveSessionEventSeq += 1;
-      ctx.gameflowPhaseRef.current = "";
-      ctx.setGameflowPhase("");
-      ctx.setSummoner(null);
-      clearSessionState();
-    }),
-    lcuIpc.onChampSelected(async (payload) => {
-      liveSessionEventSeq += 1;
-      const prevChampId = ctx.activeChampIdRef.current ?? ctx.buildRef.current?.champion_id ?? null;
-      ctx.activeChampIdRef.current = payload.champion_id;
-      const fetchSeq = ++ctx.latestFetchSeqRef.current;
-      if (
-        !payload.is_lobby_preselect ||
-        (ctx.expectedLobbySlotRef.current !== null &&
-          payload.active_slot_index !== ctx.expectedLobbySlotRef.current)
-      ) {
+  const callUnlisten = (fn: UnlistenFn | undefined) => {
+    try { fn?.(); } catch { /* ignore teardown errors */ }
+  };
+
+  const dispose = () => {
+    disposed = true;
+    for (const fn of unlisteners.splice(0)) callUnlisten(fn);
+  };
+
+  const track = (register: () => Promise<UnlistenFn>): Promise<UnlistenFn> => {
+    if (disposed) return Promise.resolve(() => {});
+    try {
+      return Promise.resolve(register()).then(
+        (fn) => {
+          if (disposed) callUnlisten(fn);
+          else unlisteners.push(fn);
+          return fn;
+        },
+        (err) => {
+          dispose();
+          throw err;
+        }
+      );
+    } catch (err) {
+      dispose();
+      return Promise.reject(err);
+    }
+  };
+
+  const ready = Promise.allSettled(
+    [
+      () => lcuIpc.onLcuConnected((payload) => {
+        ctx.setSummoner(payload);
+        ctx.setErrorMsg(null);
+      }),
+      () => lcuIpc.onLcuDisconnected(() => {
+        livePhaseEventSeq += 1;
+        liveSessionEventSeq += 1;
+        ctx.gameflowPhaseRef.current = "";
+        ctx.setGameflowPhase("");
+        ctx.setSummoner(null);
+        clearSessionState();
+      }),
+      () => lcuIpc.onChampSelected(async (payload) => {
+        liveSessionEventSeq += 1;
+        const prevChampId = ctx.activeChampIdRef.current ?? ctx.buildRef.current?.champion_id ?? null;
+        ctx.activeChampIdRef.current = payload.champion_id;
+        const fetchSeq = ++ctx.latestFetchSeqRef.current;
+        if (
+          !payload.is_lobby_preselect ||
+          (ctx.expectedLobbySlotRef.current !== null &&
+            payload.active_slot_index !== ctx.expectedLobbySlotRef.current)
+        ) {
+          invalidateLobbySlotSeq();
+        }
+        if (prevChampId !== payload.champion_id) {
+          cancelActiveLoading();
+          ctx.setSpellsInverted(false);
+          resetBuildSelections();
+        }
+        ctx.champSelectRef.current = payload;
+        ctx.setChampSelect(payload);
+        if (payload.is_lobby_preselect) return;
+        await fetchBuildForPayload(payload, fetchSeq);
+      }),
+      () => lcuIpc.onChampSelectEnded(() => {
+        liveSessionEventSeq += 1;
+        ctx.activeChampIdRef.current = null;
+        ctx.latestFetchSeqRef.current += 1;
         invalidateLobbySlotSeq();
-      }
-      if (prevChampId !== payload.champion_id) {
         cancelActiveLoading();
-        ctx.setSpellsInverted(false);
-        resetBuildSelections();
-      }
-      ctx.champSelectRef.current = payload;
-      ctx.setChampSelect(payload);
-      if (payload.is_lobby_preselect) return;
-      await fetchBuildForPayload(payload, fetchSeq);
-    }),
-    lcuIpc.onChampSelectEnded(() => {
-      liveSessionEventSeq += 1;
-      ctx.activeChampIdRef.current = null;
-      ctx.latestFetchSeqRef.current += 1;
-      invalidateLobbySlotSeq();
-      cancelActiveLoading();
-      if (!isInGamePhase(ctx.gameflowPhaseRef.current)) clearSessionState();
-    }),
-    buildIpc.onRecommendedBuild((payload) => {
-      if (
-        ctx.activeChampIdRef.current !== null &&
-        ctx.activeChampIdRef.current !== payload.champion_id
-      ) {
-        return;
-      }
-      ctx.latestFetchSeqRef.current += 1;
-      cancelActiveLoading();
-      applyBuild(payload);
-    }),
-    lcuIpc.onChampSelectReconciled(async (payload) => {
-      liveSessionEventSeq += 1;
-      await applyChampSelectReconciledPayload(payload, {
-        ctx,
-        cancelActiveLoading,
-        invalidateLobbySlotSeq,
-        resetBuildSelections,
-        notifyChampionPulledOnce,
-        fetchBuildForPayload,
-      });
-    }),
-    lcuIpc.onGameflowPhaseChanged((phase) => {
-      livePhaseEventSeq += 1;
-      ctx.gameflowPhaseRef.current = phase;
-      ctx.setGameflowPhase(phase);
-    }),
-    lcuIpc.onMatchEnded(() => {
-      liveSessionEventSeq += 1;
-      clearSessionState();
-      ctx.onMatchEndedRef.current?.();
-    }),
-  ])
-    .then((fns) => {
-      if (disposed) {
-        for (const fn of fns) fn?.();
-        return;
-      }
-      unlisteners.push(...fns);
-    })
-    .catch((e) => {
-      console.warn("Tauri event listener setup skipped or running in test mode:", e);
-    });
+        if (!isInGamePhase(ctx.gameflowPhaseRef.current)) clearSessionState();
+      }),
+      () => buildIpc.onRecommendedBuild((payload) => {
+        if (ctx.activeChampIdRef.current !== null && ctx.activeChampIdRef.current !== payload.champion_id) return;
+        ctx.latestFetchSeqRef.current += 1;
+        cancelActiveLoading();
+        applyBuild(payload);
+      }),
+      () => lcuIpc.onChampSelectReconciled(async (payload) => {
+        liveSessionEventSeq += 1;
+        await applyChampSelectReconciledPayload(payload, {
+          ctx, cancelActiveLoading, invalidateLobbySlotSeq,
+          resetBuildSelections, notifyChampionPulledOnce, fetchBuildForPayload,
+        });
+      }),
+      () => lcuIpc.onGameflowPhaseChanged((phase) => {
+        livePhaseEventSeq += 1;
+        ctx.gameflowPhaseRef.current = phase;
+        ctx.setGameflowPhase(phase);
+      }),
+      () => lcuIpc.onMatchEnded(() => {
+        liveSessionEventSeq += 1;
+        clearSessionState();
+        ctx.onMatchEndedRef.current?.();
+      }),
+    ].map(track)
+  ).then((results) => {
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed) {
+      dispose();
+      console.warn("Tauri event listener setup skipped or running in test mode:", failed.reason);
+      return;
+    }
+    if (disposed) dispose();
+  });
 
   const captureEventSeq = (): LcuEventSeqSnapshot => ({
     sessionSeq: liveSessionEventSeq,
@@ -223,17 +231,9 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     captureEventSeq,
     hydrateSnapshot: (snapshot, before, isActive) =>
       hydrateActiveChampSelectSnapshot(snapshot, {
-        ctx,
-        before,
-        getCurrentEventSeq: captureEventSeq,
-        isActive,
-        resetBuildSelections,
-        notifyChampionPulledOnce,
-        fetchBuildForPayload,
+        ctx, before, getCurrentEventSeq: captureEventSeq, isActive,
+        resetBuildSelections, notifyChampionPulledOnce, fetchBuildForPayload,
       }),
-    unlisten: () => {
-      disposed = true;
-      for (const fn of unlisteners) fn?.();
-    },
+    unlisten: dispose,
   };
 }
