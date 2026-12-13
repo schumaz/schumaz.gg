@@ -166,10 +166,8 @@ async fn refresh_ddragon_if_outdated_with_base_locked(
 
     match load_ddragon_bundle_for_version(client, base_url, &version, locale).await {
         Ok(bundle) => {
-            let item_classifications = bundle.item_classifications;
             let arc = Arc::new(bundle.ddragon);
-            let persistable =
-                persist_ddragon_arc_if_complete(disk_dir, locale, &arc, item_classifications).await;
+            let persistable = persist_ddragon_arc_if_complete(disk_dir, locale, &arc).await;
             if !persistable
                 && let Some(cached) = existing
                     .as_ref()
@@ -298,11 +296,9 @@ pub async fn get_or_init_ddragon_cache_for_locale(
     let bundle =
         load_ddragon_bundle_from_base_url_for_locale(client, DDRAGON_BASE_URL, locale).await?;
     let version = bundle.ddragon.version.clone();
-    let item_classifications = bundle.item_classifications;
     let loaded = Arc::new(bundle.ddragon);
     let disk_dir = crate::storage::global_paths().map(|p| p.ddragon_dir.as_path());
-    let persistable =
-        persist_ddragon_arc_if_complete(disk_dir, locale, &loaded, item_classifications).await;
+    let persistable = persist_ddragon_arc_if_complete(disk_dir, locale, &loaded).await;
     record_latest_known_version(&version);
     evict_stale_patch_ram_entries(&version);
     if let Ok(mut guard) = get_ddragon_cache_store().write() {

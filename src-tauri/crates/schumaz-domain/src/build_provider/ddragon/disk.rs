@@ -8,11 +8,36 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// On-disk DataDragon bundle persisted to `metadata_{locale}.lz4`.
+///
+/// `item_classifications` lives solely inside `ddragon.item_classifications` so it is never
+/// serialized twice. Legacy v14 bundles carrying a separate top-level `item_classifications`
+/// field are still deserialized seamlessly and merged into `ddragon.item_classifications` when
+/// the nested field is empty.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(from = "DataDragonDiskBundleWire")]
 pub struct DataDragonDiskBundle {
     pub ddragon: DataDragonCache,
+}
+
+#[derive(Deserialize)]
+struct DataDragonDiskBundleWire {
+    ddragon: DataDragonCache,
     #[serde(default)]
-    pub item_classifications: Option<ItemClassificationCache>,
+    item_classifications: Option<ItemClassificationCache>,
+}
+
+impl From<DataDragonDiskBundleWire> for DataDragonDiskBundle {
+    fn from(mut wire: DataDragonDiskBundleWire) -> Self {
+        if let Some(legacy_cls) = wire.item_classifications
+            && wire.ddragon.item_classifications.is_empty()
+        {
+            wire.ddragon.item_classifications = legacy_cls;
+        }
+        Self {
+            ddragon: wire.ddragon,
+        }
+    }
 }
 
 struct ArcDataDragon(Arc<DataDragonCache>);
@@ -26,7 +51,6 @@ impl Serialize for ArcDataDragon {
 #[derive(Serialize)]
 struct DataDragonDiskBundleArc {
     ddragon: ArcDataDragon,
-    item_classifications: Option<ItemClassificationCache>,
 }
 
 pub fn ddragon_metadata_file_path(dir: &Path, locale: AppLocale) -> PathBuf {
@@ -68,19 +92,12 @@ pub(super) async fn persist_ddragon_arc_if_complete(
     disk_dir: Option<&Path>,
     locale: AppLocale,
     ddragon: &Arc<DataDragonCache>,
-    item_classifications: Option<ItemClassificationCache>,
 ) -> bool {
     if !is_persistable_ddragon_cache(ddragon) {
         return false;
     }
     if let Some(dir) = disk_dir {
-        let _ = save_ddragon_arc_bundle_to_dir_async(
-            dir,
-            locale,
-            Arc::clone(ddragon),
-            item_classifications,
-        )
-        .await;
+        let _ = save_ddragon_arc_bundle_to_dir_async(dir, locale, Arc::clone(ddragon)).await;
     }
     true
 }
@@ -90,13 +107,11 @@ pub(super) async fn save_ddragon_arc_bundle_to_dir_async(
     dir: &Path,
     locale: AppLocale,
     ddragon: Arc<DataDragonCache>,
-    item_classifications: Option<ItemClassificationCache>,
 ) -> Result<(), String> {
     let path = ddragon_metadata_file_path(dir, locale);
     let version = ddragon.version.clone();
     let payload = DataDragonDiskBundleArc {
         ddragon: ArcDataDragon(ddragon),
-        item_classifications,
     };
     crate::storage::write_lz4_envelope_async(&path, &version, payload).await
 }
@@ -132,24 +147,10 @@ fn heal_dirty_augment_descriptions(bundle: &mut DataDragonDiskBundle, locale: Ap
     healed_dirty_desc
 }
 
-fn prepare_hydrated_classifications(
-    bundle: &mut DataDragonDiskBundle,
+fn extract_hydrated_classifications(
+    ddragon: &DataDragonCache,
 ) -> Option<ItemClassificationCache> {
-    if let Some(classifications) = bundle.item_classifications.as_ref() {
-        if bundle.ddragon.item_classifications.boots.is_empty()
-            && bundle.ddragon.item_classifications.completed.is_empty()
-            && bundle.ddragon.item_classifications.item_tags.is_empty()
-        {
-            bundle.ddragon.item_classifications = classifications.clone();
-        }
-        Some(classifications.clone())
-    } else if !bundle.ddragon.item_classifications.item_tags.is_empty()
-        || !bundle.ddragon.item_classifications.boots.is_empty()
-    {
-        Some(bundle.ddragon.item_classifications.clone())
-    } else {
-        None
-    }
+    (!ddragon.item_classifications.is_empty()).then(|| ddragon.item_classifications.clone())
 }
 
 fn apply_hydrated_to_l1(
@@ -173,7 +174,7 @@ pub fn hydrate_ddragon_from_dir(dir: &Path, locale: AppLocale) -> Option<Arc<Dat
     if heal_dirty_augment_descriptions(&mut bundle, locale) {
         let _ = save_ddragon_bundle_to_dir(dir, locale, &bundle);
     }
-    let classifications = prepare_hydrated_classifications(&mut bundle);
+    let classifications = extract_hydrated_classifications(&bundle.ddragon);
     let arc = Arc::new(bundle.ddragon);
     apply_hydrated_to_l1(locale, Arc::clone(&arc), classifications);
     Some(arc)
@@ -187,17 +188,10 @@ pub async fn hydrate_ddragon_from_dir_async(
 ) -> Option<Arc<DataDragonCache>> {
     let mut bundle = load_ddragon_bundle_from_dir_async(dir, locale).await?;
     let healed = heal_dirty_augment_descriptions(&mut bundle, locale);
-    let item_classifications = bundle.item_classifications.clone();
-    let classifications = prepare_hydrated_classifications(&mut bundle);
+    let classifications = extract_hydrated_classifications(&bundle.ddragon);
     let arc = Arc::new(bundle.ddragon);
     if healed {
-        let _ = save_ddragon_arc_bundle_to_dir_async(
-            dir,
-            locale,
-            Arc::clone(&arc),
-            item_classifications,
-        )
-        .await;
+        let _ = save_ddragon_arc_bundle_to_dir_async(dir, locale, Arc::clone(&arc)).await;
     }
     apply_hydrated_to_l1(locale, Arc::clone(&arc), classifications);
     Some(arc)

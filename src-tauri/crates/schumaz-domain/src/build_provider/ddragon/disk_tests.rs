@@ -9,6 +9,7 @@ use crate::build_provider::items::{
 };
 use crate::build_provider::models::{DataDragonCache, ItemClassificationCache};
 use crate::models::{AppLocale, ArenaAugmentMetadata, ChampionMetadata};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -51,20 +52,37 @@ async fn test_ddragon_async_disk_roundtrip_and_arc_serialization_parity() {
     );
     let mut classifications = ItemClassificationCache::default();
     classifications.evolved_fallbacks.insert(9961, 9960);
+    classifications.boots.insert(3006);
 
     let bundle = DataDragonDiskBundle {
         ddragon: DataDragonCache {
             version: "16.32.1".to_string(),
             champions,
+            item_classifications: classifications,
             ..Default::default()
         },
-        item_classifications: Some(classifications.clone()),
     };
 
     save_ddragon_bundle_to_dir_async(&dir, AppLocale::PtBr, &bundle)
         .await
         .unwrap();
-    assert!(ddragon_metadata_file_path(&dir, AppLocale::PtBr).exists());
+    let pt_path = ddragon_metadata_file_path(&dir, AppLocale::PtBr);
+    assert!(pt_path.exists());
+
+    // Wire payload must not contain a duplicate top-level `item_classifications` field.
+    let raw_bytes = std::fs::read(&pt_path).unwrap();
+    let decompressed = lz4_flex::decompress_size_prepended(
+        &raw_bytes[crate::storage::LZ4_ENVELOPE_HEADER_LEN..],
+    )
+    .unwrap();
+    let top_level: HashMap<String, serde::de::IgnoredAny> =
+        rmp_serde::from_slice(&decompressed).unwrap();
+    assert_eq!(top_level.len(), 1);
+    assert!(top_level.contains_key("ddragon"));
+    assert!(
+        !top_level.contains_key("item_classifications"),
+        "DataDragonDiskBundle must not serialize duplicate top-level item_classifications"
+    );
 
     let loaded = load_ddragon_bundle_from_dir_async(&dir, AppLocale::PtBr)
         .await
@@ -75,18 +93,26 @@ async fn test_ddragon_async_disk_roundtrip_and_arc_serialization_parity() {
         Some("Ahri")
     );
     assert_eq!(
-        loaded
-            .item_classifications
-            .as_ref()
-            .and_then(|c| c.evolved_fallbacks.get(&9961).copied()),
+        loaded.ddragon.item_classifications.evolved_fallbacks.get(&9961).copied(),
         Some(9960)
     );
+    assert!(loaded.ddragon.item_classifications.boots.contains(&3006));
 
     // Zero-clone Arc wrapper must deserialize identically through both async and sync readers.
     let arc_ddragon = Arc::new(bundle.ddragon);
-    save_ddragon_arc_bundle_to_dir_async(&dir, AppLocale::EnUs, arc_ddragon, Some(classifications))
+    save_ddragon_arc_bundle_to_dir_async(&dir, AppLocale::EnUs, arc_ddragon)
         .await
         .unwrap();
+
+    let en_raw = std::fs::read(ddragon_metadata_file_path(&dir, AppLocale::EnUs)).unwrap();
+    let en_decompressed = lz4_flex::decompress_size_prepended(
+        &en_raw[crate::storage::LZ4_ENVELOPE_HEADER_LEN..],
+    )
+    .unwrap();
+    let en_top_level: HashMap<String, serde::de::IgnoredAny> =
+        rmp_serde::from_slice(&en_decompressed).unwrap();
+    assert_eq!(en_top_level.len(), 1);
+    assert!(!en_top_level.contains_key("item_classifications"));
 
     let from_async = load_ddragon_bundle_from_dir_async(&dir, AppLocale::EnUs)
         .await
@@ -97,11 +123,59 @@ async fn test_ddragon_async_disk_roundtrip_and_arc_serialization_parity() {
     assert_eq!(from_sync.ddragon.version, "16.32.1");
     assert_eq!(
         from_sync
+            .ddragon
             .item_classifications
-            .as_ref()
-            .and_then(|c| c.evolved_fallbacks.get(&9961).copied()),
+            .evolved_fallbacks
+            .get(&9961)
+            .copied(),
         Some(9960)
     );
+    assert!(from_async.ddragon.item_classifications.boots.contains(&3006));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn test_legacy_bundle_with_top_level_item_classifications_reconstructs_on_load() {
+    let _lock = TEST_CLASSIFICATION_MUTEX.lock().unwrap();
+    let dir = temp_ddragon_dir("legacy_cls");
+
+    #[derive(Serialize)]
+    struct LegacyDiskBundle {
+        ddragon: DataDragonCache,
+        item_classifications: Option<ItemClassificationCache>,
+    }
+
+    let mut legacy_cls = ItemClassificationCache::default();
+    legacy_cls.evolved_fallbacks.insert(9981, 9980);
+    legacy_cls.completed.insert(3089);
+
+    let legacy = LegacyDiskBundle {
+        ddragon: DataDragonCache {
+            version: "16.34.1".to_string(),
+            ..Default::default()
+        },
+        item_classifications: Some(legacy_cls),
+    };
+    let path = ddragon_metadata_file_path(&dir, AppLocale::PtBr);
+    crate::storage::write_lz4_envelope(&path, "16.34.1", &legacy).unwrap();
+
+    if let Ok(mut guard) = get_ddragon_cache_store().write() {
+        guard.remove(&AppLocale::PtBr);
+    }
+    set_dynamic_item_classifications(ItemClassificationCache::default());
+    assert_eq!(normalize_tear_item_dynamic(9981), 9981);
+
+    let hydrated = hydrate_ddragon_from_dir_async(&dir, AppLocale::PtBr)
+        .await
+        .expect("legacy v14 bundle must deserialize cleanly");
+    assert_eq!(
+        hydrated.item_classifications.evolved_fallbacks.get(&9981).copied(),
+        Some(9980)
+    );
+    assert!(hydrated.item_classifications.completed.contains(&3089));
+    assert_eq!(normalize_tear_item_dynamic(9981), 9980);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -131,9 +205,9 @@ async fn test_hydrate_ddragon_from_dir_async_heals_markup_and_populates_l1_and_l
         ddragon: DataDragonCache {
             version: "16.33.1".to_string(),
             arena_augments,
+            item_classifications: classifications,
             ..Default::default()
         },
-        item_classifications: Some(classifications),
     };
     save_ddragon_bundle_to_dir_async(&dir, AppLocale::EnUs, &bundle)
         .await
@@ -170,6 +244,15 @@ async fn test_hydrate_ddragon_from_dir_async_heals_markup_and_populates_l1_and_l
     assert_eq!(
         reloaded.ddragon.arena_augments[&1048].desc,
         "Gain Crit Chance and On-Hit effects."
+    );
+    assert_eq!(
+        reloaded
+            .ddragon
+            .item_classifications
+            .evolved_fallbacks
+            .get(&9971)
+            .copied(),
+        Some(9970)
     );
 
     let _ = std::fs::remove_dir_all(&dir);

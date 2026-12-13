@@ -38,6 +38,25 @@ pub struct ItemClassificationCache {
     pub item_gold: HashMap<i32, i32>,
 }
 
+impl ItemClassificationCache {
+    /// Returns `true` when every classification set and map is empty.
+    pub fn is_empty(&self) -> bool {
+        self.boots.is_empty()
+            && self.components.is_empty()
+            && self.completed.is_empty()
+            && self.evolved_fallbacks.is_empty()
+            && self.item_tags.is_empty()
+            && self.arena_prismatics.is_empty()
+            && self.map30_items.is_empty()
+            && self.arena_consumables.is_empty()
+            && self.map11_items.is_empty()
+            && self.map12_items.is_empty()
+            && self.starters.is_empty()
+            && self.consumables.is_empty()
+            && self.item_gold.is_empty()
+    }
+}
+
 /// Champion metadata translated from Riot's DataDragon.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Type)]
 pub struct ChampionMetadata {

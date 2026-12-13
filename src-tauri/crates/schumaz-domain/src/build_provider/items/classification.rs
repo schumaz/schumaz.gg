@@ -77,13 +77,7 @@ pub fn resolve_classifications_for_ddragon(
 ) -> ClassificationsRef<'_> {
     if let Some(dd) = ddragon {
         let cls = &dd.item_classifications;
-        if !cls.boots.is_empty()
-            || !cls.completed.is_empty()
-            || !cls.item_tags.is_empty()
-            || !cls.map11_items.is_empty()
-            || !cls.map12_items.is_empty()
-            || !cls.map30_items.is_empty()
-        {
+        if !cls.is_empty() {
             return ClassificationsRef::Borrowed(cls);
         }
     }

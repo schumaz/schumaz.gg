@@ -157,7 +157,6 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
             champions: hydrated.champions.clone(),
             ..Default::default()
         },
-        item_classifications: None,
     };
     save_ddragon_bundle_to_dir(&dir, AppLocale::EnUs, &legacy_bundle).unwrap();
     if let Ok(mut g) = get_ddragon_cache_store().write() {

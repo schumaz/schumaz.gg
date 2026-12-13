@@ -328,7 +328,6 @@ fn test_hydrate_ddragon_from_dir_heals_cached_riot_inline_markup() {
             arena_augments,
             ..Default::default()
         },
-        item_classifications: None,
     };
     save_ddragon_bundle_to_dir(&dir, AppLocale::EnUs, &bundle).unwrap();
 
