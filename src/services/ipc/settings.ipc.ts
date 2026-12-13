@@ -11,6 +11,7 @@ import {
   type NavigationStatePatch,
   type UserPreferences,
 } from "../../types/bindings";
+import { isTauriRuntime } from "./assets.ipc";
 import type { UnlistenFn } from "./lcu.ipc";
 
 export type { AutostartStatus };
@@ -78,14 +79,18 @@ export const settingsIpc = {
 
   async clearLocalCache(scope: CacheClearScope): Promise<LocalCacheInfo> {
     const info = await commands.clearLocalCache(scope);
-    for (const listener of cacheClearedListeners) {
-      listener(scope);
+    if (!isTauriRuntime()) {
+      for (const listener of cacheClearedListeners) {
+        listener(scope);
+      }
     }
     return info;
   },
 
   async onCacheCleared(handler: (scope: CacheClearScope) => void): Promise<UnlistenFn> {
-    cacheClearedListeners.add(handler);
+    if (!isTauriRuntime()) {
+      cacheClearedListeners.add(handler);
+    }
     let unlistenEvent: UnlistenFn | null = null;
     if (typeof events?.cacheCleared?.listen === "function") {
       unlistenEvent = await events.cacheCleared.listen((event) => handler(event.payload));

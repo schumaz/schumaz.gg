@@ -60,4 +60,44 @@ describe("useCacheClearInvalidation", () => {
 
     unmount();
   });
+
+  it("skips local cacheClearedListeners fallback inside Tauri runtime to avoid double invalidation", async () => {
+    const winRecord = window as unknown as { __TAURI_INTERNALS__?: unknown };
+    const hadTauriInternals = "__TAURI_INTERNALS__" in winRecord;
+    const prevTauriInternals = winRecord.__TAURI_INTERNALS__;
+    winRecord.__TAURI_INTERNALS__ = {};
+
+    try {
+      let emittedHandler: ((event: { payload: unknown }) => void) | undefined;
+      vi.mocked(listen).mockImplementationOnce((_event, handler) => {
+        emittedHandler = handler as (event: { payload: unknown }) => void;
+        return Promise.resolve(() => {});
+      });
+
+      const onInvalidateBuilds = vi.fn();
+      const { unmount } = renderHook(() => useCacheClearInvalidation({ onInvalidateBuilds }));
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        await settingsIpc.clearLocalCache("builds");
+      });
+      expect(onInvalidateBuilds).not.toHaveBeenCalled();
+
+      act(() => {
+        emittedHandler?.({ payload: "builds" });
+      });
+      expect(onInvalidateBuilds).toHaveBeenCalledTimes(1);
+
+      unmount();
+    } finally {
+      if (hadTauriInternals) {
+        winRecord.__TAURI_INTERNALS__ = prevTauriInternals;
+      } else {
+        delete winRecord.__TAURI_INTERNALS__;
+      }
+    }
+  });
 });
