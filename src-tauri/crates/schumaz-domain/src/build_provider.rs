@@ -18,6 +18,8 @@ pub use cache::*;
 pub use ddragon::*;
 pub use fallback::*;
 pub use items::*;
+#[cfg(test)]
+pub(crate) use items::is_boot_item;
 pub use models::*;
 pub use patch::*;
 pub use query::*;

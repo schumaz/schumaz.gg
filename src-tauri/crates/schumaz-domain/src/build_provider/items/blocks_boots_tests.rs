@@ -228,6 +228,8 @@ fn test_starter_entries_with_boots_and_completed_items_are_not_filtered_from_oth
     assert_eq!(blocks[2].item_ids, vec![3006, 3008, 3111]);
     assert_eq!(blocks[3].item_ids, vec![3032, 6675, 3031, 3036, 3072, 6676]);
     assert!(blocks[4].item_ids.contains(&3153));
+
+    clear_dynamic_item_classifications();
 }
 
 #[test]

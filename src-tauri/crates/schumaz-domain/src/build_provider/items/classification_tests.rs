@@ -274,4 +274,37 @@ fn test_future_proof_dynamic_classification_and_opgg_context_trust() {
     // 3. New Legendary 9903 must be correctly integrated in Core and Final Build
     assert!(blocks[1].item_ids.contains(&9903));
     assert!(blocks[3].item_ids.contains(&9903));
+
+    clear_dynamic_item_classifications();
+}
+
+#[test]
+fn test_static_fallbacks_only_apply_when_ddragon_classification_sets_are_empty() {
+    let empty = ItemClassificationCache::default();
+    assert!(is_boot_in(&empty, 3006));
+    assert!(is_component_in(&empty, 1036));
+    assert!(is_starter_in(&empty, 1055));
+    assert!(is_arena_anvil_or_consumable_in(&empty, 2142));
+    assert!(is_arena_anvil_or_consumable_in(&empty, 220007));
+
+    // Once DataDragon populates a category set, static tables must NOT be unioned into it.
+    let mut populated = ItemClassificationCache::default();
+    populated.boots.insert(9901);
+    populated.components.insert(9902);
+    populated.starters.insert(9905);
+    populated.arena_consumables.insert(9906);
+
+    assert!(is_boot_in(&populated, 9901));
+    assert!(!is_boot_in(&populated, 3006));
+
+    assert!(is_component_in(&populated, 9902));
+    assert!(!is_component_in(&populated, 1036));
+
+    assert!(is_starter_in(&populated, 9905));
+    assert!(!is_starter_in(&populated, 1055));
+
+    assert!(is_arena_anvil_or_consumable_in(&populated, 9906));
+    assert!(!is_arena_anvil_or_consumable_in(&populated, 2142));
+    // Structural Arena anvil ID range remains recognized regardless of consumable set contents.
+    assert!(is_arena_anvil_or_consumable_in(&populated, 220007));
 }

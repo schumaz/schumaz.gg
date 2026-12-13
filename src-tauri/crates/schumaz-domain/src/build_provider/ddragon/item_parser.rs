@@ -1,6 +1,5 @@
 use super::super::items::{
-    ARENA_ANVIL_ID_RANGE, ARENA_PRISMATIC_GOLD, ARENA_PRISMATIC_ID_RANGE, is_boot_item,
-    is_tear_completed_item,
+    ARENA_ANVIL_ID_RANGE, ARENA_PRISMATIC_GOLD, ARENA_PRISMATIC_ID_RANGE, is_tear_completed_item,
 };
 use super::super::models::ItemClassificationCache;
 use std::collections::{HashMap, HashSet};
@@ -242,34 +241,8 @@ pub fn parse_ddragon_item_classifications(
     }
 }
 
-/// Parses DataDragon `item.json` to identify completed legendary/mythic items (gold >= 1600, no 'into' recipes).
+/// Parses DataDragon `item.json` to identify completed legendary/mythic items by delegating
+/// to `parse_ddragon_item_classifications` as the single source of truth.
 pub fn parse_ddragon_completed_items(items_json: &serde_json::Value) -> HashSet<i32> {
-    let mut completed = HashSet::new();
-    if let Some(data) = items_json.get("data").and_then(|d| d.as_object()) {
-        for (id_str, item_val) in data {
-            if let Ok(id) = id_str.parse::<i32>() {
-                let has_into = item_val
-                    .get("into")
-                    .and_then(|into_arr| into_arr.as_array())
-                    .map(|a| !a.is_empty())
-                    .unwrap_or(false);
-                let gold = item_val
-                    .pointer("/gold/total")
-                    .and_then(|g| g.as_i64())
-                    .unwrap_or(0);
-                let is_consumable = item_val
-                    .get("tags")
-                    .and_then(|t| t.as_array())
-                    .is_some_and(|arr| arr.iter().any(|x| x.as_str() == Some("Consumable")))
-                    || ARENA_ANVIL_ID_RANGE.contains(&id);
-                let is_prismatic =
-                    ARENA_PRISMATIC_ID_RANGE.contains(&id) && gold == ARENA_PRISMATIC_GOLD;
-                if !has_into && gold >= 1600 && !is_boot_item(id) && !is_consumable && !is_prismatic
-                {
-                    completed.insert(id);
-                }
-            }
-        }
-    }
-    completed
+    parse_ddragon_item_classifications(items_json).completed
 }

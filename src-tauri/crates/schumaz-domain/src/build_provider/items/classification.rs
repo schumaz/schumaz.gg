@@ -89,20 +89,38 @@ pub fn item_tags_in(cls: &ItemClassificationCache, id: i32) -> &[String] {
     cls.item_tags.get(&id).map(Vec::as_slice).unwrap_or(&[])
 }
 
+/// Returns `true` if `id` is a boot, trusting DataDragon's `boots` set exclusively once populated
+/// and falling back to the static catalog only when `cls.boots` is empty.
 pub fn is_boot_in(cls: &ItemClassificationCache, id: i32) -> bool {
-    cls.boots.contains(&id) || is_boot_item(id)
+    if cls.boots.is_empty() {
+        is_boot_item(id)
+    } else {
+        cls.boots.contains(&id)
+    }
 }
 
+/// Returns `true` if `id` is a recipe component, trusting DataDragon's `components` set
+/// exclusively once populated and falling back to the static catalog only when `cls.components` is empty.
 pub fn is_component_in(cls: &ItemClassificationCache, id: i32) -> bool {
-    cls.components.contains(&id) || is_component_item(id)
+    if cls.components.is_empty() {
+        is_component_item(id)
+    } else {
+        cls.components.contains(&id)
+    }
 }
 
 pub fn is_completed_in(cls: &ItemClassificationCache, id: i32) -> bool {
     cls.completed.contains(&id)
 }
 
+/// Returns `true` if `id` is a starter item, trusting DataDragon's `starters` set exclusively
+/// once populated and falling back to the static catalog only when `cls.starters` is empty.
 pub fn is_starter_in(cls: &ItemClassificationCache, id: i32) -> bool {
-    cls.starters.contains(&id) || is_starter_item(id)
+    if cls.starters.is_empty() {
+        is_starter_item(id)
+    } else {
+        cls.starters.contains(&id)
+    }
 }
 
 pub fn is_consumable_in(cls: &ItemClassificationCache, id: i32) -> bool {
@@ -117,10 +135,18 @@ pub fn is_map30_item_in(cls: &ItemClassificationCache, id: i32) -> bool {
     cls.map30_items.is_empty() || cls.map30_items.contains(&id)
 }
 
+/// Returns `true` for Arena anvils (`220000..=220012`) and Arena consumables, trusting
+/// DataDragon's `arena_consumables` set exclusively once populated and falling back to legacy
+/// static IDs only when `cls.arena_consumables` is empty.
 pub fn is_arena_anvil_or_consumable_in(cls: &ItemClassificationCache, id: i32) -> bool {
-    ARENA_ANVIL_ID_RANGE.contains(&id)
-        || cls.arena_consumables.contains(&id)
-        || matches!(id, 2142..=2146 | 222141 | 3400 | 3599 | 3600)
+    if ARENA_ANVIL_ID_RANGE.contains(&id) {
+        return true;
+    }
+    if cls.arena_consumables.is_empty() {
+        matches!(id, 2142..=2146 | 222141 | 3400 | 3599 | 3600)
+    } else {
+        cls.arena_consumables.contains(&id)
+    }
 }
 
 pub fn normalize_arena_item_id_in(cls: &ItemClassificationCache, id: i32) -> i32 {
@@ -218,7 +244,8 @@ pub fn normalize_tear_item_dynamic(id: i32) -> i32 {
     normalize_tear_item_in(&cls, id)
 }
 
-pub fn is_component_item(id: i32) -> bool {
+/// Static offline fallback for component items, used only when DataDragon's `components` set is empty.
+pub(crate) fn is_component_item(id: i32) -> bool {
     matches!(
         id,
         1001 | 1004
@@ -274,7 +301,8 @@ pub fn is_component_item(id: i32) -> bool {
     )
 }
 
-pub fn is_starter_item(id: i32) -> bool {
+/// Static offline fallback for starter items, used only when DataDragon's `starters` set is empty.
+pub(crate) fn is_starter_item(id: i32) -> bool {
     matches!(
         id,
         1054 | 1055 | 1056 | 1082 | 1083 | 1086 | 1101..=1103 | 2003 | 2031 | 2033 | 2051 | 2055
@@ -282,7 +310,8 @@ pub fn is_starter_item(id: i32) -> bool {
     )
 }
 
-pub fn is_boot_item(item_id: i32) -> bool {
+/// Static offline fallback for boots, used only when DataDragon's `boots` set is empty.
+pub(crate) fn is_boot_item(item_id: i32) -> bool {
     matches!(
         item_id,
         1001 | 2422 | 3006 | 3008 | 3009 | 3010 | 3013 | 3020 | 3047 | 3111 | 3117 | 3158 | 3170

@@ -132,6 +132,7 @@ fn test_parse_ddragon_item_classifications_handles_special_recipe_evolutions() {
     assert_eq!(cache.evolved_fallbacks.get(&9942), Some(&9904));
     set_dynamic_item_classifications(cache);
     assert_eq!(normalize_tear_item_dynamic(9942), 9904);
+    clear_dynamic_item_classifications();
 }
 
 #[test]
@@ -270,4 +271,30 @@ fn test_parse_ddragon_catalog_profiles_rune_trees_and_map_item_sets() {
     assert!(cls.consumables.contains(&2003));
     assert_eq!(cls.item_gold.get(&1056).copied(), Some(400));
     assert!(!cls.map11_items.contains(&3340) && !cls.map11_items.contains(&9001) && !cls.map11_items.contains(&9002));
+}
+
+#[test]
+fn test_parse_ddragon_completed_items_matches_classifications_without_static_boot_table() {
+    let items_json = serde_json::json!({
+        "data": {
+            "9901": { "tags": ["Boots"], "gold": { "total": 1800, "purchasable": true } },
+            "9903": { "tags": ["Damage"], "gold": { "total": 3100, "purchasable": true } },
+            "3004": { "tags": ["Damage", "Mana"], "into": ["3042"], "gold": { "total": 2900, "purchasable": true } },
+            "447111": { "tags": ["Damage", "Health"], "gold": { "total": 2500, "purchasable": true }, "maps": { "30": true } },
+            "443090": { "tags": ["SpellDamage"], "gold": { "total": 2750, "purchasable": false }, "inStore": false, "maps": { "30": true } },
+            "220007": { "tags": ["Consumable"], "gold": { "total": 4000, "purchasable": true }, "maps": { "30": true } },
+            "9910": { "tags": ["Damage"], "gold": { "total": 2500, "purchasable": false }, "inStore": false, "maps": { "30": true } }
+        }
+    });
+
+    let cls = parse_ddragon_item_classifications(&items_json);
+    let completed = parse_ddragon_completed_items(&items_json);
+    assert_eq!(completed, cls.completed);
+    assert!(completed.contains(&9903));
+    assert!(completed.contains(&3004));
+    assert!(completed.contains(&447111));
+    assert!(!completed.contains(&9901));
+    assert!(!completed.contains(&443090));
+    assert!(!completed.contains(&220007));
+    assert!(!completed.contains(&9910));
 }
