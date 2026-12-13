@@ -51,6 +51,8 @@ export function usePreferences(
     updateWallpaperVisible,
   } = useProfileAppearance();
 
+  const localeRef = useRef<AppLocale>(locale);
+  const preferencesRef = useRef<UserPreferences>(preferences);
   const gpuActiveAtStartupRef = useRef<boolean>(true);
   const onFlashKeyChangeRef = useRef(onFlashKeyChange);
   onFlashKeyChangeRef.current = onFlashKeyChange;
@@ -70,6 +72,8 @@ export function usePreferences(
         const settings = await fetchInitialIniSettings();
         if (active && settings) {
           const hydrated = extractHydratedIniSettings(settings);
+          localeRef.current = hydrated.resolvedLocale;
+          preferencesRef.current = hydrated.preferences;
           setLocale(hydrated.resolvedLocale);
           setNeedsLanguageOnboarding(hydrated.needsOnboarding);
           setNeedsFlashOnboarding(hydrated.needsFlashOnboarding);
@@ -105,19 +109,27 @@ export function usePreferences(
     settingsIpc.syncUserPreferences(next).catch(() => {});
   }, []);
 
+  const commitPreferences = useCallback(
+    (patch: Partial<UserPreferences>, persist = false) => {
+      const next: UserPreferences = { ...preferencesRef.current, ...patch };
+      preferencesRef.current = next;
+      setPreferences(next);
+      if (persist) persistPreferences(next);
+      return next;
+    },
+    [persistPreferences]
+  );
+
   const changeLanguage = useCallback(
     (nextLocale: AppLocale) => {
+      localeRef.current = nextLocale;
       setLocale(nextLocale);
       setNeedsLanguageOnboarding(false);
-      setPreferences((prev) => {
-        const next = { ...prev, language: nextLocale };
-        persistPreferences(next);
-        return next;
-      });
+      commitPreferences({ language: nextLocale }, true);
       const notify = () => onLocaleChangeRef.current?.(nextLocale);
       settingsIpc.setLocale(nextLocale).then(notify).catch(notify);
     },
-    [persistPreferences]
+    [commitPreferences]
   );
 
   const updatePreference = useCallback(
@@ -126,48 +138,44 @@ export function usePreferences(
         changeLanguage(value);
         return;
       }
-      setPreferences((prev) => {
-        const next = { ...prev, [key]: value };
-        persistPreferences(next);
-        if (key === "patch48hProtection") onPatchProtectionChangeRef.current?.(Boolean(value));
-        return next;
-      });
+      commitPreferences({ [key]: value } as Pick<UserPreferences, K>, true);
+      if (key === "patch48hProtection") onPatchProtectionChangeRef.current?.(Boolean(value));
       if (key === "flashKey") onFlashKeyChangeRef.current?.(value as FlashKeyPreference);
     },
-    [changeLanguage, persistPreferences]
+    [changeLanguage, commitPreferences]
   );
 
-  const previewOnboardingLocale = useCallback((nextLocale: AppLocale) => {
-    setLocale(nextLocale);
-    setPreferences((prev) => ({ ...prev, language: nextLocale }));
-  }, []);
+  const previewOnboardingLocale = useCallback(
+    (nextLocale: AppLocale) => {
+      localeRef.current = nextLocale;
+      setLocale(nextLocale);
+      commitPreferences({ language: nextLocale });
+    },
+    [commitPreferences]
+  );
 
   const confirmLanguageOnboarding = useCallback(() => {
+    const selectedLocale = localeRef.current;
     setNeedsLanguageOnboarding(false);
-    setPreferences((prev) => {
-      const next = { ...prev, language: locale };
-      persistPreferences(next);
-      return next;
-    });
-    const notify = () => onLocaleChangeRef.current?.(locale);
-    settingsIpc.completeLanguageOnboarding(locale).then(notify).catch(notify);
-  }, [locale, persistPreferences]);
+    commitPreferences({ language: selectedLocale }, true);
+    const notify = () => onLocaleChangeRef.current?.(selectedLocale);
+    settingsIpc.completeLanguageOnboarding(selectedLocale).then(notify).catch(notify);
+  }, [commitPreferences]);
 
-  const previewOnboardingFlashKey = useCallback((nextKey: FlashKeyPreference) => {
-    setPreferences((prev) => ({ ...prev, flashKey: nextKey }));
-  }, []);
+  const previewOnboardingFlashKey = useCallback(
+    (nextKey: FlashKeyPreference) => {
+      commitPreferences({ flashKey: nextKey });
+    },
+    [commitPreferences]
+  );
 
   const confirmFlashOnboarding = useCallback(() => {
-    const selectedFlashKey = preferences.flashKey;
+    const selectedFlashKey = preferencesRef.current.flashKey;
     setNeedsFlashOnboarding(false);
-    setPreferences((prev) => {
-      const next = { ...prev, flashKey: selectedFlashKey };
-      persistPreferences(next);
-      return next;
-    });
+    commitPreferences({ flashKey: selectedFlashKey }, true);
     settingsIpc.completeFlashOnboarding(selectedFlashKey).catch(() => {});
     onFlashKeyChangeRef.current?.(selectedFlashKey);
-  }, [preferences.flashKey, persistPreferences]);
+  }, [commitPreferences]);
 
   const updateCloseToTray = useCallback((enabled: boolean) => {
     setCloseToTray(enabled);
