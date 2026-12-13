@@ -5,6 +5,7 @@ import aramMayhemCss from "../features/aram/AramMayhem.css?raw";
 import settingsTabCss from "../features/settings/SettingsTab.css?raw";
 import profileTabCss from "../features/profile/ProfileTab.css?raw";
 import profileMatchesCss from "../features/profile/ProfileMatches.css?raw";
+import profileHeroCardCss from "../features/profile/ProfileHeroCard.css?raw";
 import matchScoreboardCss from "../features/profile/MatchScoreboard.css?raw";
 import champSelectCss from "../features/champ-select/ChampSelect.css?raw";
 import arenaPanelCss from "../components/ui/ArenaPanel.css?raw";
@@ -113,5 +114,17 @@ describe("Tab layout centering, grid track sizing, and block-only intrinsic sizi
         /contain-intrinsic-block-size\s*:/
       );
     }
+  });
+
+  it("adapts MatchScoreboard via @container queries and wraps ProfileHeroCard by 1080px", () => {
+    const drawerRule = extractRuleBlock(matchScoreboardCss, /\.match-scoreboard-drawer\s*\{[^}]*\}/);
+    expect(drawerRule).toMatch(/container-type:\s*inline-size\s*;/);
+    expect(matchScoreboardCss).toContain("@container scoreboard (max-width: 650px)");
+    expect(matchScoreboardCss).toContain("@container scoreboard (max-width: 550px)");
+    expect(matchScoreboardCss).not.toContain("@media (max-width: 1080px)");
+    expect(matchScoreboardCss).not.toContain("@media (max-width: 860px)");
+
+    expect(profileHeroCardCss).toContain("@media (max-width: 1080px)");
+    expect(profileHeroCardCss).not.toContain("@media (max-width: 860px)");
   });
 });

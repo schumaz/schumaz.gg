@@ -350,10 +350,13 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1080px) {
   .profile-hero-main {
     flex-wrap: wrap;
     gap: 12px;
+  }
+  .profile-identity {
+    flex: 1 1 100%;
   }
   .profile-hero-right {
     width: 100%;

@@ -7,6 +7,8 @@
 }
 
 .match-scoreboard-drawer {
+  container-type: inline-size;
+  container-name: scoreboard;
   --slot-size: clamp(19px, calc(19px + var(--ui-grow) * 1.0), 32px);
   --slot-radius: 4px;
   --trinket-size: clamp(19px, calc(19px + var(--ui-grow) * 1.0), 32px);
@@ -550,14 +552,14 @@
   overflow: hidden;
 }
 
-.sb-arena-card.is-local-duo {
-  border-color: var(--accent-border);
-}
+.sb-arena-card.is-local-duo { border-color: var(--accent-border); }
 
 .sb-arena-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   padding: 6px 10px;
   background-color: rgba(255, 255, 255, 0.025);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -592,39 +594,35 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.035);
 }
 
-.sb-arena-player-row:last-child {
-  border-bottom: none;
-}
+.sb-arena-player-row:last-child { border-bottom: none; }
 
-@media (max-width: 1080px) {
+@container scoreboard (max-width: 650px) {
   .sb-team-columns,
   .sb-player-row {
-    grid-template-columns: minmax(125px, 13fr) minmax(68px, 7fr) minmax(64px, 6.5fr) 3.25rem 3.45rem auto;
+    grid-template-columns: minmax(120px, 13fr) minmax(66px, 7fr) minmax(60px, 6.2fr) 3.1rem 3.3rem auto;
+    gap: 6px;
   }
   .sb-team-columns > .sb-col-vision,
-  .sb-player-row > .sb-col-vision {
-    display: none;
-  }
+  .sb-player-row > .sb-col-vision { display: none; }
 }
 
-@media (max-width: 860px) {
-  .sb-individual-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@container scoreboard (max-width: 550px) {
+  .sb-individual-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sb-team-columns { display: none; }
+  .sb-player-row {
+    grid-template-columns: minmax(3.25rem, auto) minmax(3.45rem, auto) minmax(3.8rem, auto) minmax(0, 1fr) auto auto;
+    gap: 6px 8px;
   }
-  .sb-player-row,
+  .sb-player-row > .sb-player-identity { grid-column: 1 / 5; }
+  .sb-player-row > .sb-dmg-cell,
+  .sb-arena-player-row > .sb-dmg-cell { min-width: 66px; }
+  .sb-player-row > .sb-metric-cell { align-items: flex-start; }
+  .sb-player-row > .sb-col-vision { display: flex; }
+  .sb-player-row > .sb-items-strip { grid-column: 4 / -1; justify-self: end; }
   .sb-arena-player-row {
-    grid-template-columns: 1fr auto;
-    row-gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px 8px;
   }
-  .sb-team-columns {
-    display: none;
-  }
-  .sb-team-columns > .sb-col-vision,
-  .sb-player-row > .sb-col-vision {
-    display: flex;
-  }
-  .sb-items-strip {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
+  .sb-arena-player-row > .match-augments-grid { grid-column: 1; justify-self: start; }
+  .sb-arena-player-row > .sb-items-strip { grid-column: 2 / -1; justify-self: end; }
 }
