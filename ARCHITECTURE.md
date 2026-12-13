@@ -135,7 +135,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
     │   ├── models.rs + models/events.rs        # Reexport de `schumaz-models` + wrappers `tauri_specta::Event`
     │   ├── profile_provider.rs                 # Adaptador `ProfileLcuClient` sobre `LcuConnection`
     │   ├── updater.rs                          # Adaptador Tauri/winreg (Portable + probe HTTP)
-    │   └── ws_listener.rs + ws_listener/       # `actor.rs`, `filter_reinject.rs`, `gameflow.rs`, `lobby_actions.rs`, `lobby_handler.rs`, `polling.rs`, `reconcile.rs`, `session_handler.rs`, `subscription.rs`, `ws_client.rs`
+    │   └── ws_listener.rs + ws_listener/       # `actor.rs`, `filter_reinject.rs` + `filter_reinject/`, `gameflow.rs`, `lobby_actions.rs`, `lobby_handler.rs`, `polling.rs`, `reconcile.rs`, `session_handler.rs`, `subscription.rs`, `ws_client.rs`
     └── tests/
         ├── fixtures/{arena,ranked}/            # Payloads reais sanitizados para regressão
         └── integration/                        # Testes de integração com `wiremock` (`main`, `analytics`, `arena_real_payloads`, `ddragon`, `ranked_matchups_real_payloads`, `updater_probe`)

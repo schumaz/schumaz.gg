@@ -1,4 +1,5 @@
 use super::*;
+use crate::lcu_injector::{AppliedInjectionState, InjectionReport};
 use crate::models::{
     ChampSelectedPayload, LobbyPreselectSlot, QUEUE_SOLO_DUO, QUEUE_SWIFTPLAY, QueueMode,
 };
