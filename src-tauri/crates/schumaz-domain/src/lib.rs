@@ -24,8 +24,8 @@ impl IdleMemoryTrimStats {
 }
 
 /// Evicts non-essential L1 RAM caches (tier lists, builds, augments, positions, inactive
-/// DataDragon locales, expired analytics cooldowns, and profile skin names) while keeping
-/// `.lz4` disk caches, active-locale DataDragon metadata, and lightweight version lists intact.
+/// DataDragon locales, expired analytics cooldowns, cached player profiles, and profile skin names)
+/// while keeping `.lz4` disk caches, active-locale DataDragon metadata, and lightweight version lists intact.
 pub fn trim_idle_memory_caches() -> IdleMemoryTrimStats {
     let build_entries = build_provider::build_provider_caches().trim_idle_ram();
     let ddragon_locales =
@@ -223,16 +223,50 @@ mod tests {
         skins.insert(999_001, "Trim Test Skin".to_string());
         let skin_path = profile_provider::skins_file_path(&dir, AppLocale::PtBr);
         storage::write_lz4_envelope(&skin_path, "16.24.1", &skins).unwrap();
-        profile_provider::clear_skins_ram_cache();
+        profile_provider::clear_profile_ram_caches();
         profile_provider::ensure_skins_hydrated_from_dir(&dir, AppLocale::PtBr);
         assert_eq!(
             profile_provider::lookup_cached_skin_name(AppLocale::PtBr, 999_001).as_deref(),
             Some("Trim Test Skin")
         );
+        let test_profile = models::PlayerProfile {
+            summoner: models::SummonerInfo {
+                summoner_id: 888_001,
+                ..Default::default()
+            },
+            profile_icon_url: String::new(),
+            background_skin_id: 0,
+            background_skin_name: String::new(),
+            background_splash_url: String::new(),
+            background_splash_fallback_url: String::new(),
+            ranked_stats: Vec::new(),
+            top_masteries: Vec::new(),
+            all_masteries: Vec::new(),
+            recent_matches: Vec::new(),
+            history_next_beg_index: 0,
+            history_has_more: false,
+            item_metadata: HashMap::new(),
+            rune_metadata: HashMap::new(),
+            spell_metadata: HashMap::new(),
+            augment_metadata: HashMap::new(),
+        };
+        let active_dd_version = get_ddragon_cache_store()
+            .read()
+            .ok()
+            .and_then(|g| g.get(&AppLocale::PtBr).map(|d| d.version.clone()))
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "16.24.1".to_string());
+        profile_provider::store_profile_in_ram(
+            test_profile,
+            storage::now_unix_secs(),
+            AppLocale::PtBr,
+            &active_dd_version,
+        );
+        assert!(profile_provider::lookup_cached_profile_ram(888_001, AppLocale::PtBr).is_some());
 
         let stats = trim_idle_memory_caches();
         assert!(stats.build_entries >= 3);
-        assert!(stats.profile_entries >= 1);
+        assert!(stats.profile_entries >= 2);
         if dd_inactive_inserted {
             assert!(stats.ddragon_locales >= 1);
         }
@@ -264,6 +298,7 @@ mod tests {
             profile_provider::lookup_cached_skin_name(AppLocale::PtBr, 999_001),
             None
         );
+        assert!(profile_provider::lookup_cached_profile_ram(888_001, AppLocale::PtBr).is_none());
 
         // Disk cache remains warm and rehydrates immediately on demand
         profile_provider::ensure_skins_hydrated_from_dir(&dir, AppLocale::PtBr);
@@ -279,7 +314,7 @@ mod tests {
             dd_guard.remove(&AppLocale::PtBr);
         }
         lcu_injector::set_active_locale(prev_locale);
-        profile_provider::clear_skins_ram_cache();
+        profile_provider::clear_profile_ram_caches();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

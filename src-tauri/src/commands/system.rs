@@ -251,7 +251,7 @@ pub async fn clear_local_cache(
         .map_err(|e| format!("Failed to clear local cache: {e}"))??;
     if matches!(scope, CacheClearScope::Builds | CacheClearScope::All) {
         crate::build_provider::clear_all_ram_caches();
-        crate::profile_provider::clear_skins_ram_cache();
+        crate::profile_provider::clear_profile_ram_caches();
     }
     let _ = tauri_specta::Event::emit(&crate::models::CacheCleared(scope), &app_handle);
     Ok(info)

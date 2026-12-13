@@ -1,7 +1,16 @@
+mod ram_cache;
+
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::build_provider;
 use crate::models::{AppLocale, CachedProfileResult, DataDragonCache, PlayerProfile};
+
+pub use ram_cache::MAX_PROFILE_RAM_ENTRIES;
+use ram_cache::{
+    ProfileRamCache, entry_needs_relocalization, global_profile_ram_cache,
+    to_cached_profile_result,
+};
 
 use super::masteries_parser::localized_unknown_champion_name;
 use super::match_metadata::{
@@ -140,21 +149,157 @@ pub fn relocalize_player_profile(
     }
 }
 
+fn lookup_ddragon_ram_only(locale: AppLocale) -> Option<Arc<DataDragonCache>> {
+    build_provider::get_ddragon_cache_store()
+        .read()
+        .ok()
+        .and_then(|g| g.get(&locale).cloned())
+}
+
+fn lookup_profile_ram_only(
+    ram_cache: &ProfileRamCache,
+    summoner_id: u64,
+    locale: AppLocale,
+    now_unix: u64,
+    dd_ram: Option<&DataDragonCache>,
+) -> Option<CachedProfileResult> {
+    let entry = ram_cache.get_raw(summoner_id, now_unix)?;
+    if entry.ddragon_version.is_empty() && dd_ram.is_none() {
+        return None;
+    }
+    let cached_skin_name = lookup_cached_skin_name(locale, entry.profile.background_skin_id);
+    if entry_needs_relocalization(&entry, locale, dd_ram, cached_skin_name.as_deref()) {
+        return None;
+    }
+    Some(to_cached_profile_result(
+        entry.profile,
+        entry.created_at_unix,
+        now_unix,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn get_or_load_profile_with_cache<FRam, FDisk>(
+    ram_cache: &ProfileRamCache,
+    profile_dir: &Path,
+    ddragon_dir: &Path,
+    summoner_id: u64,
+    locale: AppLocale,
+    now_unix: u64,
+    lookup_ddragon_ram: FRam,
+    load_ddragon_disk: FDisk,
+) -> Option<CachedProfileResult>
+where
+    FRam: FnOnce(AppLocale) -> Option<Arc<DataDragonCache>>,
+    FDisk: FnOnce(AppLocale) -> Option<Arc<DataDragonCache>>,
+{
+    if summoner_id == 0 {
+        return None;
+    }
+
+    if let Some(entry) = ram_cache.get_raw(summoner_id, now_unix) {
+        let dd_ram = lookup_ddragon_ram(locale);
+        let cached_skin_name = lookup_cached_skin_name(locale, entry.profile.background_skin_id);
+        let needs_disk_ddragon = entry.ddragon_version.is_empty() && dd_ram.is_none();
+        if !needs_disk_ddragon
+            && !entry_needs_relocalization(
+                &entry,
+                locale,
+                dd_ram.as_deref(),
+                cached_skin_name.as_deref(),
+            )
+        {
+            return Some(to_cached_profile_result(
+                entry.profile,
+                entry.created_at_unix,
+                now_unix,
+            ));
+        }
+
+        ensure_skins_hydrated_from_dir(ddragon_dir, locale);
+        let dd_cache = dd_ram.or_else(|| load_ddragon_disk(locale));
+        let mut profile = entry.profile;
+        relocalize_player_profile(&mut profile, locale, dd_cache.as_deref());
+        let dd_ver = dd_cache
+            .as_deref()
+            .map(|d| d.version.as_str())
+            .unwrap_or("");
+        ram_cache.insert(
+            profile.clone(),
+            entry.created_at_unix,
+            locale,
+            dd_ver,
+            now_unix,
+        );
+        return Some(to_cached_profile_result(
+            profile,
+            entry.created_at_unix,
+            now_unix,
+        ));
+    }
+
+    ensure_skins_hydrated_from_dir(ddragon_dir, locale);
+    let mut cached = load_profile_from_dir(profile_dir, summoner_id, now_unix)?;
+    let dd_cache = lookup_ddragon_ram(locale).or_else(|| load_ddragon_disk(locale));
+    relocalize_player_profile(&mut cached.profile, locale, dd_cache.as_deref());
+    let dd_ver = dd_cache
+        .as_deref()
+        .map(|d| d.version.as_str())
+        .unwrap_or("");
+    ram_cache.insert(
+        cached.profile.clone(),
+        cached.created_at_unix,
+        locale,
+        dd_ver,
+        now_unix,
+    );
+    Some(cached)
+}
+
+/// Non-blocking pure-RAM L1 lookup for `summoner_id` in `locale`.
+/// Returns `None` on L1 miss, expiry, or when disk-backed relocalization is required.
+pub fn lookup_cached_profile_ram(
+    summoner_id: u64,
+    locale: AppLocale,
+) -> Option<CachedProfileResult> {
+    let now = crate::storage::now_unix_secs();
+    let dd_ram = lookup_ddragon_ram_only(locale);
+    lookup_profile_ram_only(
+        global_profile_ram_cache(),
+        summoner_id,
+        locale,
+        now,
+        dd_ram.as_deref(),
+    )
+}
+
+/// Inserts or updates a localized `PlayerProfile` snapshot in the L1 RAM cache.
+pub fn store_profile_in_ram(
+    profile: PlayerProfile,
+    created_at_unix: u64,
+    locale: AppLocale,
+    ddragon_version: &str,
+) {
+    let now = crate::storage::now_unix_secs();
+    global_profile_ram_cache().insert(profile, created_at_unix, locale, ddragon_version, now);
+}
+
 pub fn get_cached_profile_for_summoner_id(
     summoner_id: u64,
     locale: AppLocale,
 ) -> Option<CachedProfileResult> {
     let paths = crate::storage::global_paths()?;
-    ensure_skins_hydrated_from_dir(&paths.ddragon_dir, locale);
     let now = crate::storage::now_unix_secs();
-    let mut cached = load_profile_from_dir(&paths.profile_dir, summoner_id, now)?;
-    let dd_cache = build_provider::get_ddragon_cache_store()
-        .read()
-        .ok()
-        .and_then(|g| g.get(&locale).cloned())
-        .or_else(|| build_provider::ddragon::prewarm_ddragon_from_disk(locale));
-    relocalize_player_profile(&mut cached.profile, locale, dd_cache.as_deref());
-    Some(cached)
+    get_or_load_profile_with_cache(
+        global_profile_ram_cache(),
+        &paths.profile_dir,
+        &paths.ddragon_dir,
+        summoner_id,
+        locale,
+        now,
+        lookup_ddragon_ram_only,
+        build_provider::ddragon::prewarm_ddragon_from_disk,
+    )
 }
 
 pub fn get_cached_profile_for_last_summoner(locale: AppLocale) -> Option<CachedProfileResult> {
@@ -164,11 +309,26 @@ pub fn get_cached_profile_for_last_summoner(locale: AppLocale) -> Option<CachedP
     get_cached_profile_for_summoner_id(last_id, locale)
 }
 
-/// Evicts profile-owned L1 RAM caches (localized skin names) while preserving `.lz4` disk caches.
+/// Prewarms the last known summoner's `.lz4` profile from disk into the L1 RAM cache.
+pub fn prewarm_last_profile_from_disk(locale: AppLocale) -> bool {
+    get_cached_profile_for_last_summoner(locale).is_some()
+}
+
+/// Evicts profile-owned L1 RAM caches (`PlayerProfile` snapshots and localized skin names)
+/// while preserving `.lz4` disk caches.
 pub fn trim_profile_ram_caches() -> usize {
-    super::skins::trim_skins_ram_cache()
+    global_profile_ram_cache().trim() + super::skins::trim_skins_ram_cache()
+}
+
+/// Clears all profile-owned L1 RAM caches (`PlayerProfile` snapshots and localized skin names).
+pub fn clear_profile_ram_caches() {
+    let _ = trim_profile_ram_caches();
 }
 
 #[cfg(test)]
 #[path = "cache_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cache/ram_cache_tests.rs"]
+mod ram_cache_tests;

@@ -24,7 +24,7 @@ fn spawn_prewarm_task(
             disk_bootstrap.update(&disk_app, "ddragon_disk", 40, false, false);
 
             profile_provider::prewarm_skins_from_disk(active_locale);
-            let _ = profile_provider::get_cached_profile_for_last_summoner(active_locale);
+            profile_provider::prewarm_last_profile_from_disk(active_locale);
             disk_bootstrap.update(&disk_app, "profile_disk", 60, false, false);
 
             if let Some(ref dd) = ddragon_opt {

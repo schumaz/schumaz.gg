@@ -30,6 +30,10 @@ pub async fn get_active_champ_select_snapshot(
 pub async fn get_cached_player_profile(
     summoner_id: Option<u64>,
 ) -> Option<models::CachedProfileResult> {
+    if let Some(cached) = profile_provider::lookup_cached_profile_ram_for_active_locale(summoner_id)
+    {
+        return Some(cached);
+    }
     tokio::task::spawn_blocking(move || {
         profile_provider::get_cached_profile_for_active_locale(summoner_id)
     })
