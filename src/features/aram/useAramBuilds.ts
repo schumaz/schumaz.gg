@@ -210,6 +210,8 @@ export function useAramBuilds({
       if (mayhemPanelRef.current === "build" && selectedMayhemChampionRef.current) {
         void fetchMayhemBuild(selectedMayhemChampionRef.current, true);
       }
+    } else {
+      staleClassicBuildRef.current = Boolean(selectedClassicChampionRef.current);
     }
   }, [isActive, fetchClassicBuild, fetchMayhemBuild]);
 

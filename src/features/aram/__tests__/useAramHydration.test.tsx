@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useAram } from "../useAram";
 import { aramIpc } from "../../../services/ipc";
 import type { AppLocale, AramMode } from "../../../types";
+import { mockAhriBuild } from "../../../__tests__/mockAhriBuildFixture";
 import { mockAhriAugments, mockAramChampions, mockMayhemChampions } from "./aramFixtures";
 
 describe("useAram INI hydration and deferred augments fetch", () => {
@@ -164,6 +165,37 @@ describe("useAram INI hydration and deferred augments fetch", () => {
     await waitFor(() => {
       expect(augSpy).toHaveBeenCalledWith("ahri");
       expect(result.current.augmentsByChampion.ahri).toEqual(mockAhriAugments);
+    });
+  });
+
+  it("marks Classic ARAM build stale when handlePatchProtectionChange occurs while inactive and refetches on return", async () => {
+    vi.spyOn(aramIpc, "getAramTierList").mockResolvedValue(mockAramChampions);
+    const buildSpy = vi.spyOn(aramIpc, "getAramChampionBuild").mockResolvedValue(mockAhriBuild);
+
+    const { result, rerender } = renderHook(
+      ({ isActive }: { isActive: boolean }) =>
+        useAram(isActive, null, "pt_BR", { savedAramMode: "aram" }),
+      { initialProps: { isActive: true } }
+    );
+
+    await waitFor(() => expect(result.current.tierLists.aram).toEqual(mockAramChampions));
+
+    act(() => {
+      result.current.handleClassicDetailFilterChange("patch", "16.22");
+      result.current.selectClassicChampion(mockAramChampions[0]);
+    });
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledWith(50, "aram", null, "global", "16.22"));
+
+    rerender({ isActive: false });
+    act(() => {
+      result.current.handlePatchProtectionChange();
+    });
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+
+    rerender({ isActive: true });
+    await waitFor(() => {
+      expect(buildSpy).toHaveBeenCalledTimes(2);
+      expect(buildSpy).toHaveBeenLastCalledWith(50, "aram", null, "global", null);
     });
   });
 });

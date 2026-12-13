@@ -41,19 +41,23 @@ export function useRanked(
   const latestStateRef = useRef({ selectedChampion, filters, tierData, championBuild });
   latestStateRef.current = { selectedChampion, filters, tierData, championBuild };
 
-  const persistFilters = useCallback(
-    (next: RankedFilters) => onNavigationPatch?.({
-      rankedFilterRegion: next.region, rankedFilterTier: next.tier,
-      rankedFilterLane: next.lane, rankedFilterPatch: next.patch ?? "",
-    }),
+  const commitFilters = useCallback(
+    (next: RankedFilters, persist = true) => {
+      latestStateRef.current.filters = next;
+      setFilters(next);
+      if (persist) onNavigationPatch?.({
+        rankedFilterRegion: next.region, rankedFilterTier: next.tier,
+        rankedFilterLane: next.lane, rankedFilterPatch: next.patch ?? "",
+      });
+    },
     [onNavigationPatch]
   );
 
   useEffect(() => {
     if (hydratedIniRef.current || !persistence?.savedFilters) return;
     hydratedIniRef.current = true;
-    setFilters(extractIniRankedFilters(persistence.savedFilters));
-  }, [persistence?.savedFilters]);
+    commitFilters(extractIniRankedFilters(persistence.savedFilters), false);
+  }, [persistence?.savedFilters, commitFilters]);
 
   const fetchTierList = useCallback(
     async (targetFilters: RankedFilters, force = false) => {
@@ -135,13 +139,9 @@ export function useRanked(
   const handleTierListFilterChange = useCallback(
     (filterType: "position" | "tier" | "region" | "patch", value: string) => {
       if (filterType !== "position") setTierError(null);
-      setFilters((prev) => {
-        const next = applyTierListFilterChange(prev, filterType, value);
-        persistFilters(next);
-        return next;
-      });
+      commitFilters(applyTierListFilterChange(latestStateRef.current.filters, filterType, value));
     },
-    [persistFilters]
+    [commitFilters]
   );
 
   const openChampionWithLane = useCallback(
@@ -183,9 +183,8 @@ export function useRanked(
     (filterType: "position" | "tier" | "region" | "patch", value: string) => {
       if (filterType === "position") autoLaneRef.current = false;
       const currentChamp = selectedChampion;
-      const { nextFilters, nextLane } = computeNextDetailRankedFilters(filters, championBuild, currentChamp, filterType, value);
-      persistFilters(nextFilters);
-      setFilters(nextFilters);
+      const { nextFilters, nextLane } = computeNextDetailRankedFilters(latestStateRef.current.filters, championBuild, currentChamp, filterType, value);
+      commitFilters(nextFilters);
       setTierError(null);
       if (currentChamp) {
         const updatedChamp = nextLane !== currentChamp.lane ? { ...currentChamp, lane: nextLane } : currentChamp;
@@ -193,7 +192,7 @@ export function useRanked(
         fetchChampionBuild(updatedChamp, autoLaneRef.current ? null : nextLane, nextFilters);
       }
     },
-    [selectedChampion, championBuild, filters, fetchChampionBuild, persistFilters]
+    [selectedChampion, championBuild, fetchChampionBuild, commitFilters]
   );
 
   const clearSelectedChampion = useCallback(() => {
@@ -224,15 +223,17 @@ export function useRanked(
   }, [selectedChampion, filters, fetchChampionBuild]);
 
   const handlePatchProtectionChange = useCallback(() => {
-    const nextFilters: RankedFilters = { ...filters, patch: null };
-    persistFilters(nextFilters);
-    setFilters(nextFilters);
+    const nextFilters: RankedFilters = { ...latestStateRef.current.filters, patch: null };
+    commitFilters(nextFilters);
     loadedCacheKeyRef.current = null;
     setTierError(null);
-    if (!isActive) return;
+    if (!isActive) {
+      staleBuildRef.current = Boolean(latestStateRef.current.selectedChampion);
+      return;
+    }
     fetchTierList(nextFilters, true);
     if (selectedChampion) fetchChampionBuild(selectedChampion, autoLaneRef.current ? null : selectedChampion.lane, nextFilters);
-  }, [filters, isActive, selectedChampion, fetchTierList, fetchChampionBuild, persistFilters]);
+  }, [isActive, selectedChampion, fetchTierList, fetchChampionBuild, commitFilters]);
 
   const orderedSpells = useMemo(
     () => computeOrderedSpells(championBuild?.spells, 0, championBuild?.spell_options, flashKey, false),

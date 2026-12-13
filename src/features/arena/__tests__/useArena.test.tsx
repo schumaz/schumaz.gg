@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, renderHook, act, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import App from "../../../App";
+import { arenaIpc } from "../../../services/ipc";
+import { useArena } from "../useArena";
 import { defaultAppInvokeMock, resetMockAppSettings } from "../../../__tests__/appTestFixtures";
 import {
   mockArenaLuluBuild,
@@ -136,5 +138,37 @@ describe("ArenaTab App integration & repeated dock click", () => {
 
     expect(window.localStorage.getItem("schumaz.arena.filterPatch")).toBeNull();
     expect(window.localStorage.getItem("schumaz.arena.championTierFilter")).toBeNull();
+  });
+
+  it("marks Arena champion build stale when handlePatchProtectionChange occurs while inactive and refetches on return", async () => {
+    const tierSpy = vi.spyOn(arenaIpc, "getArenaTierList").mockResolvedValue(mockArenaTierResponse);
+    const buildSpy = vi.spyOn(arenaIpc, "getArenaChampionBuild").mockResolvedValue(mockArenaMasterYiBuild);
+
+    const { result, rerender } = renderHook(
+      ({ isActive, protection }: { isActive: boolean; protection: boolean }) =>
+        useArena(isActive, protection, "pt_BR"),
+      { initialProps: { isActive: true, protection: true } }
+    );
+
+    await waitFor(() => expect(tierSpy).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      result.current.handlePatchChange("16.22");
+      result.current.selectChampion(mockArenaTierResponse.champions[0]);
+    });
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledWith(11, "16.22"));
+
+    rerender({ isActive: false, protection: true });
+    act(() => {
+      result.current.handlePatchProtectionChange();
+    });
+    rerender({ isActive: false, protection: false });
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+
+    rerender({ isActive: true, protection: false });
+    await waitFor(() => {
+      expect(buildSpy).toHaveBeenCalledTimes(2);
+      expect(buildSpy).toHaveBeenLastCalledWith(11, null);
+    });
   });
 });

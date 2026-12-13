@@ -50,6 +50,7 @@ export function useArena(
   const applyPatchFilter = useCallback(
     (rawPatch: string): ArenaFilters => {
       const next: ArenaFilters = { patch: rawPatch.trim() || null };
+      latestRef.current.filters = next;
       onNavigationPatch?.({ arenaFilterPatch: next.patch ?? "" });
       setFilters(next);
       setTierError(null);
@@ -234,6 +235,8 @@ export function useArena(
       if (latestRef.current.selectedChampion) {
         void fetchChampionBuild(latestRef.current.selectedChampion, nextFilters);
       }
+    } else {
+      staleBuildRef.current = Boolean(latestRef.current.selectedChampion);
     }
   }, [applyPatchFilter, isActive, fetchTierList, fetchChampionBuild]);
 

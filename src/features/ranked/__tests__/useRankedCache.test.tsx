@@ -1,9 +1,10 @@
+import { StrictMode, type ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { buildRankedCacheKey, DEFAULT_RANKED_FILTERS, useRanked } from "../useRanked";
 import { rankedIpc } from "../../../services/ipc";
 import type { AppLocale, RankedTierListResponse } from "../../../types";
-import { mockTierResponse } from "./rankedFixtures";
+import { mockAhriBuild, mockRankedChampions, mockTierResponse } from "./rankedFixtures";
 
 describe("useRanked RAM cache locale scoping and sequence guards", () => {
   beforeEach(() => {
@@ -86,5 +87,46 @@ describe("useRanked RAM cache locale scoping and sequence guards", () => {
 
     expect(result.current.tierError).toBeNull();
     expect(result.current.tierData).toEqual(mockTierResponse);
+  });
+
+  it("persists filter changes once under StrictMode and refetches stale build after off-tab patch protection change", async () => {
+    const tierSpy = vi.spyOn(rankedIpc, "getRankedTierList").mockResolvedValue(mockTierResponse);
+    const buildSpy = vi.spyOn(rankedIpc, "getRankedChampionBuild").mockResolvedValue(mockAhriBuild);
+    const onNavigationPatch = vi.fn();
+
+    const wrapper = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
+    const { result, rerender } = renderHook(
+      ({ isActive, protection }: { isActive: boolean; protection: boolean }) =>
+        useRanked(isActive, "D", protection, "pt_BR", { onNavigationPatch }),
+      { initialProps: { isActive: true, protection: true }, wrapper }
+    );
+
+    await waitFor(() => expect(tierSpy).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      result.current.handleTierListFilterChange("region", "br");
+      result.current.handleTierListFilterChange("patch", "16.22");
+    });
+    expect(onNavigationPatch).toHaveBeenCalledTimes(2);
+    expect(onNavigationPatch).toHaveBeenNthCalledWith(1, expect.objectContaining({ rankedFilterRegion: "br" }));
+    expect(onNavigationPatch).toHaveBeenNthCalledWith(2, expect.objectContaining({ rankedFilterRegion: "br", rankedFilterPatch: "16.22" }));
+
+    act(() => {
+      result.current.selectChampion(mockRankedChampions[2]);
+    });
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(1));
+
+    rerender({ isActive: false, protection: true });
+    act(() => {
+      result.current.handlePatchProtectionChange();
+    });
+    rerender({ isActive: false, protection: false });
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+
+    rerender({ isActive: true, protection: false });
+    await waitFor(() => {
+      expect(buildSpy).toHaveBeenCalledTimes(2);
+      expect(buildSpy).toHaveBeenLastCalledWith(103, "mid", "emerald_plus", "br", null);
+    });
   });
 });
