@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 use tauri_specta::Event as SpectaEvent;
@@ -30,33 +31,29 @@ pub enum FinalReconcileOutcome {
 
 /// Gateway abstraction for querying LCU and applying safety re-injection (mockable in tests).
 pub trait FinalReconcileGateway: Send + Sync {
-    fn get_champ_select_session(
-        &self,
-    ) -> impl std::future::Future<Output = Result<Option<serde_json::Value>, String>> + Send;
-
-    fn get_current_queue_id(&self)
-    -> impl std::future::Future<Output = Result<i32, String>> + Send;
-
-    fn get_summoner_id(&self) -> impl std::future::Future<Output = Result<u64, String>> + Send;
-
+    fn get_champ_select_session(&self) -> impl Future<Output = Result<Option<serde_json::Value>, String>> + Send;
+    fn get_current_queue_id(&self) -> impl Future<Output = Result<i32, String>> + Send;
+    fn get_summoner_id(&self) -> impl Future<Output = Result<u64, String>> + Send;
     fn fetch_build(
         &self,
         champion_id: i32,
         queue_id: i32,
         assigned_position: Option<&str>,
-    ) -> impl std::future::Future<Output = Result<ChampionBuild, String>> + Send;
-
+    ) -> impl Future<Output = Result<ChampionBuild, String>> + Send;
+    /// Acquires the shared injection lock so post-lock re-evaluation, injection, and commit stay atomic.
+    fn lock_injection(&self) -> impl Future<Output = Option<tokio::sync::OwnedMutexGuard<()>>> + Send {
+        async { None }
+    }
+    /// Performs safety re-injection; callers must hold the guard returned by `lock_injection`.
     fn safety_reinject(
         &self,
         summoner_id: u64,
         queue_id: i32,
         build: &ChampionBuild,
         skip_runes: bool,
-    ) -> impl std::future::Future<Output = (InjectionReport, AppliedInjectionState)> + Send;
-
+    ) -> impl Future<Output = (InjectionReport, AppliedInjectionState)> + Send;
     fn clear_selections(&self);
-
-    fn cancel_pending_tasks(&self) -> impl std::future::Future<Output = ()> + Send;
+    fn cancel_pending_tasks(&self) -> impl Future<Output = ()> + Send;
 }
 
 /// Event emitter abstraction for decoupling Tauri IPC emission from unit tests.
@@ -77,23 +74,18 @@ impl ReconcileEventEmitter for TauriReconcileEmitter {
     fn emit_champ_selected(&self, payload: ChampSelectedPayload) {
         let _ = models::ChampSelected(payload).emit(&self.handle);
     }
-
     fn emit_recommended_build(&self, build: ChampionBuild) {
         let _ = models::RecommendedBuild(build).emit(&self.handle);
     }
-
     fn emit_champ_select_reconciled(&self, payload: ChampSelectReconciledPayload) {
         let _ = models::ChampSelectReconciled(payload).emit(&self.handle);
     }
-
     fn emit_build_injected(&self, report: InjectionReport) {
         let _ = models::BuildInjected(report).emit(&self.handle);
     }
-
     fn emit_champ_select_ended(&self) {
         let _ = models::ChampSelectEnded.emit(&self.handle);
     }
-
     fn request_lock_in_attention(&self) {
         crate::request_taskbar_attention(&self.handle);
     }
@@ -108,18 +100,15 @@ impl FinalReconcileGateway for LiveLcuReconcileGateway {
     async fn get_champ_select_session(&self) -> Result<Option<serde_json::Value>, String> {
         self.conn.get_champ_select_session().await
     }
-
     async fn get_current_queue_id(&self) -> Result<i32, String> {
         self.conn.get_current_queue_id().await
     }
-
     async fn get_summoner_id(&self) -> Result<u64, String> {
         self.conn
             .get_current_summoner()
             .await
             .map(|s| s.summoner_id)
     }
-
     async fn fetch_build(
         &self,
         champion_id: i32,
@@ -128,17 +117,13 @@ impl FinalReconcileGateway for LiveLcuReconcileGateway {
     ) -> Result<ChampionBuild, String> {
         let http_client = crate::build_provider::shared_http_client();
         crate::build_provider::get_recommended_build_with_filters(
-            http_client,
-            champion_id,
-            queue_id,
-            assigned_position,
-            None,
-            None,
-            None,
+            http_client, champion_id, queue_id, assigned_position, None, None, None,
         )
         .await
     }
-
+    async fn lock_injection(&self) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        Some(self.coordinator.lock_injection_owned().await)
+    }
     async fn safety_reinject(
         &self,
         summoner_id: u64,
@@ -146,21 +131,14 @@ impl FinalReconcileGateway for LiveLcuReconcileGateway {
         build: &ChampionBuild,
         skip_runes: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
-        let _inject_guard = self.coordinator.lock_injection().await;
         crate::lcu_injector::safety_reinject_build_with_options(
-            &self.conn,
-            summoner_id,
-            queue_id,
-            build,
-            skip_runes,
+            &self.conn, summoner_id, queue_id, build, skip_runes,
         )
         .await
     }
-
     fn clear_selections(&self) {
         crate::lcu_injector::clear_champion_selections();
     }
-
     async fn cancel_pending_tasks(&self) {
         self.coordinator.cancel_pending().await;
     }
@@ -219,42 +197,36 @@ where
     let build_q_id = resolve_effective_build_queue_id(&actual);
     let effective_pos = resolve_effective_build_position(&actual, build_q_id);
 
-    let (decision, cached_build) = {
+    let (initial_decision, cached_build) = {
         let guard = state_ref.lock().await;
         let decision = evaluate_reconciliation_decision(&guard, &actual, prefs, build_q_id);
         (decision, guard.last_build.clone())
     };
 
-    let (champion_diverged, clear_previous_selections, need_build_fetch, skip_runes) =
-        match decision {
+    let (initial_diverged, clear_previous_selections, initial_need_build_fetch) =
+        match initial_decision {
             ReconciliationDecision::AlreadyReconciled => {
                 return Ok(FinalReconcileOutcome::AlreadyReconciled);
             }
             ReconciliationDecision::Diverged {
                 clear_previous_selections,
                 need_build_fetch,
-                skip_runes,
-            } => (true, clear_previous_selections, need_build_fetch, skip_runes),
+                ..
+            } => (true, clear_previous_selections, need_build_fetch),
             ReconciliationDecision::SafetyReinject {
-                need_build_fetch,
-                skip_runes,
-            } => (false, false, need_build_fetch, skip_runes),
+                need_build_fetch, ..
+            } => (false, false, need_build_fetch),
         };
 
-    if champion_diverged {
-        if clear_previous_selections {
-            gateway.clear_selections();
-        }
-        gateway.cancel_pending_tasks().await;
-    } else if need_build_fetch {
+    if clear_previous_selections {
+        gateway.clear_selections();
+    }
+    if initial_diverged || initial_need_build_fetch {
         gateway.cancel_pending_tasks().await;
     }
 
-    let build = if need_build_fetch {
-        gateway
-            .fetch_build(actual.champion_id, build_q_id, effective_pos.as_deref())
-            .await?
-    } else if let Some(existing) = cached_build
+    let fetched_build = if !initial_need_build_fetch
+        && let Some(existing) = cached_build
         && build_matches_payload(&existing, &actual, build_q_id)
     {
         existing
@@ -263,6 +235,48 @@ where
             .fetch_build(actual.champion_id, build_q_id, effective_pos.as_deref())
             .await?
     };
+
+    let inject_guard = gateway.lock_injection().await;
+
+    let (champion_diverged, need_build_emit, skip_runes, latest_cached_build) = {
+        let mut guard = state_ref.lock().await;
+        if !initial_diverged
+            && guard.last_payload.as_ref().is_none_or(|p| {
+                p.champion_id != actual.champion_id
+                    || resolve_effective_build_queue_id(p) != build_q_id
+            })
+        {
+            return Ok(if guard.last_payload.is_none() {
+                FinalReconcileOutcome::SessionEnded
+            } else {
+                FinalReconcileOutcome::SkippedNoLockedChampion
+            });
+        }
+        let (diverged, need_emit, skip_runes) =
+            match evaluate_reconciliation_decision(&guard, &actual, prefs, build_q_id) {
+                ReconciliationDecision::AlreadyReconciled => {
+                    guard.reconciled_champion_id = Some(actual.champion_id);
+                    return Ok(FinalReconcileOutcome::AlreadyReconciled);
+                }
+                ReconciliationDecision::Diverged {
+                    need_build_fetch,
+                    skip_runes,
+                    ..
+                } => (true, need_build_fetch, skip_runes),
+                ReconciliationDecision::SafetyReinject {
+                    need_build_fetch,
+                    skip_runes,
+                } => (false, need_build_fetch, skip_runes),
+            };
+        let matching_build = guard
+            .last_build
+            .as_ref()
+            .filter(|b| build_matches_payload(b, &actual, build_q_id))
+            .cloned();
+        (diverged, need_emit, skip_runes, matching_build)
+    };
+
+    let build = latest_cached_build.unwrap_or(fetched_build);
 
     let needs_lcu_inject = (!skip_runes && prefs.auto_inject_runes && build.supports_runes)
         || (prefs.auto_inject_spells && build.supports_spells)
@@ -289,11 +303,12 @@ where
         guard.reconciled_champion_id = Some(actual.champion_id);
         notify
     };
+    drop(inject_guard);
 
     if champion_diverged {
         emitter.emit_champ_selected(actual.clone());
         emitter.emit_recommended_build(build.clone());
-    } else if need_build_fetch {
+    } else if need_build_emit {
         emitter.emit_recommended_build(build.clone());
     }
     if should_notify_lock {

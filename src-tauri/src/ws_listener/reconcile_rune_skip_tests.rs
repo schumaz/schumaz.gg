@@ -8,6 +8,8 @@ struct SpyGateway {
     build: ChampionBuild,
     reinject_calls: tokio::sync::Mutex<Vec<(i32, bool)>>,
     summoner_calls: AtomicUsize,
+    coordinator: Option<ChampSelectCoordinator>,
+    lock_wait_entered: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl FinalReconcileGateway for SpyGateway {
@@ -23,6 +25,15 @@ impl FinalReconcileGateway for SpyGateway {
     }
     async fn fetch_build(&self, _: i32, _: i32, _: Option<&str>) -> Result<ChampionBuild, String> {
         Ok(self.build.clone())
+    }
+    async fn lock_injection(&self) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        if let Some(notify) = &self.lock_wait_entered {
+            notify.notify_one();
+        }
+        match &self.coordinator {
+            Some(coord) => Some(coord.lock_injection_owned().await),
+            None => None,
+        }
     }
     async fn safety_reinject(
         &self,
@@ -70,54 +81,27 @@ impl ReconcileEventEmitter for NoopEmitter {
 
 #[tokio::test]
 async fn test_reconcile_skips_rune_reapplication_when_already_injected() {
-    let session = serde_json::json!({
-        "localPlayerCellId": 0,
-        "actions": [[{ "actorCellId": 0, "type": "pick", "championId": 157, "completed": true }]],
-        "myTeam": [{ "cellId": 0, "championId": 157, "assignedPosition": "middle" }],
-        "timer": {
-            "phase": "FINALIZATION",
-            "adjustedTimeLeftInPhase": 2500,
-            "isInfinite": false
-        }
-    });
-    let yasuo_build = ChampionBuild {
+    let (session, yasuo_build, mut initial_state) = yasuo_finalization_fixture();
+    initial_state.last_applied = Some(AppliedInjectionState {
         champion_id: 157,
-        champion_name: "Yasuo".to_string(),
+        queue_id: QUEUE_SOLO_DUO,
         supports_runes: true,
         supports_spells: true,
-        ..Default::default()
-    };
+        runes_injected: true,
+        spells_injected: true,
+        items_injected: true,
+    });
     let gw = SpyGateway {
         session,
         queue_id: QUEUE_SOLO_DUO,
-        build: yasuo_build.clone(),
+        build: yasuo_build,
         reinject_calls: tokio::sync::Mutex::new(Vec::new()),
         summoner_calls: AtomicUsize::new(0),
+        coordinator: None,
+        lock_wait_entered: None,
     };
     let emitter = NoopEmitter::default();
-    let state = Arc::new(tokio::sync::Mutex::new(ChampSelectSessionState {
-        last_payload: Some(ChampSelectedPayload {
-            champion_id: 157,
-            queue_id: QUEUE_SOLO_DUO,
-            queue_mode: QueueMode::SummonersRift,
-            locked_in: true,
-            assigned_position: Some("mid".to_string()),
-            ..Default::default()
-        }),
-        last_build: Some(yasuo_build),
-        last_applied: Some(AppliedInjectionState {
-            champion_id: 157,
-            queue_id: QUEUE_SOLO_DUO,
-            supports_runes: true,
-            supports_spells: true,
-            runes_injected: true,
-            spells_injected: true,
-            items_injected: true,
-        }),
-        ui_displayed_champion_id: Some(157),
-        reconciled_champion_id: None,
-        ..Default::default()
-    }));
+    let state = Arc::new(tokio::sync::Mutex::new(initial_state));
     let lock = Arc::new(tokio::sync::Mutex::new(()));
     let q_ref = Arc::new(AtomicI32::new(QUEUE_SOLO_DUO));
 
@@ -183,6 +167,8 @@ async fn test_reconcile_still_applies_runes_on_late_startup_or_champion_swap() {
         build: jinx_build,
         reinject_calls: tokio::sync::Mutex::new(Vec::new()),
         summoner_calls: AtomicUsize::new(0),
+        coordinator: None,
+        lock_wait_entered: None,
     };
     let emitter = NoopEmitter::default();
     let state = Arc::new(tokio::sync::Mutex::new(ChampSelectSessionState::default()));
@@ -209,4 +195,132 @@ async fn test_reconcile_still_applies_runes_on_late_startup_or_champion_swap() {
     );
     assert_eq!(gw.reinject_calls.lock().await.as_slice(), &[(222, false)]);
     assert_eq!(emitter.injected_count.load(Ordering::SeqCst), 1);
+}
+
+fn yasuo_finalization_fixture() -> (serde_json::Value, ChampionBuild, ChampSelectSessionState) {
+    let session = serde_json::json!({
+        "localPlayerCellId": 0,
+        "actions": [[{ "actorCellId": 0, "type": "pick", "championId": 157, "completed": true }]],
+        "myTeam": [{ "cellId": 0, "championId": 157, "assignedPosition": "middle" }],
+        "timer": { "phase": "FINALIZATION", "adjustedTimeLeftInPhase": 2400, "isInfinite": false }
+    });
+    let build = ChampionBuild {
+        champion_id: 157,
+        champion_name: "Yasuo".to_string(),
+        supports_runes: true,
+        supports_spells: true,
+        ..Default::default()
+    };
+    let state = ChampSelectSessionState {
+        last_payload: Some(ChampSelectedPayload {
+            champion_id: 157,
+            queue_id: QUEUE_SOLO_DUO,
+            queue_mode: QueueMode::SummonersRift,
+            locked_in: true,
+            assigned_position: Some("mid".to_string()),
+            ..Default::default()
+        }),
+        last_build: Some(build.clone()),
+        last_applied: None,
+        ui_displayed_champion_id: Some(157),
+        reconciled_champion_id: None,
+        ..Default::default()
+    };
+    (session, build, state)
+}
+
+async fn run_locked_reconcile_race(
+    prefs: UserPreferences,
+    applied: AppliedInjectionState,
+) -> (FinalReconcileOutcome, Vec<(i32, bool)>, usize, Option<i32>) {
+    let (session, build, initial_state) = yasuo_finalization_fixture();
+    let coordinator = ChampSelectCoordinator::default();
+    let lock_wait_entered = Arc::new(tokio::sync::Notify::new());
+    let gw = Arc::new(SpyGateway {
+        session,
+        queue_id: QUEUE_SOLO_DUO,
+        build: build.clone(),
+        reinject_calls: tokio::sync::Mutex::new(Vec::new()),
+        summoner_calls: AtomicUsize::new(0),
+        coordinator: Some(coordinator.clone()),
+        lock_wait_entered: Some(Arc::clone(&lock_wait_entered)),
+    });
+    let emitter = Arc::new(NoopEmitter::default());
+    let state = Arc::new(tokio::sync::Mutex::new(initial_state));
+    let lock = Arc::new(tokio::sync::Mutex::new(()));
+    let q_ref = Arc::new(AtomicI32::new(QUEUE_SOLO_DUO));
+
+    let in_flight_guard = coordinator.lock_injection_owned().await;
+    let task = {
+        let gw = Arc::clone(&gw);
+        let emitter = Arc::clone(&emitter);
+        let state = Arc::clone(&state);
+        tokio::spawn(async move {
+            reconcile_final_session(&*gw, &*emitter, &state, &lock, &q_ref, &prefs).await
+        })
+    };
+
+    lock_wait_entered.notified().await;
+    state.lock().await.record_build_and_applied(build, applied);
+    drop(in_flight_guard);
+
+    let outcome = task.await.unwrap().unwrap();
+    let calls = gw.reinject_calls.lock().await.clone();
+    let summoner_calls = gw.summoner_calls.load(Ordering::SeqCst);
+    let reconciled_id = state.lock().await.reconciled_champion_id;
+    (outcome, calls, summoner_calls, reconciled_id)
+}
+
+#[tokio::test]
+async fn test_reconcile_reevaluates_last_applied_and_skip_runes_after_acquiring_inject_lock() {
+    let (outcome, calls, _, reconciled_id) = run_locked_reconcile_race(
+        UserPreferences::default(),
+        AppliedInjectionState {
+            champion_id: 157,
+            queue_id: QUEUE_SOLO_DUO,
+            supports_runes: true,
+            supports_spells: true,
+            runes_injected: true,
+            spells_injected: true,
+            items_injected: true,
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        FinalReconcileOutcome::Reconciled {
+            champion_id: 157,
+            champion_diverged: false,
+            cleared_selections: false,
+        }
+    );
+    assert_eq!(calls.as_slice(), &[(157, true)]);
+    assert_eq!(reconciled_id, Some(157));
+}
+
+#[tokio::test]
+async fn test_reconcile_returns_already_reconciled_when_runes_only_commits_before_inject_lock() {
+    let runes_only_prefs = UserPreferences {
+        auto_inject_runes: true,
+        auto_inject_spells: false,
+        auto_inject_items: false,
+        ..Default::default()
+    };
+    let (outcome, calls, summoner_calls, reconciled_id) = run_locked_reconcile_race(
+        runes_only_prefs,
+        AppliedInjectionState {
+            champion_id: 157,
+            queue_id: QUEUE_SOLO_DUO,
+            supports_runes: true,
+            supports_spells: true,
+            runes_injected: true,
+            spells_injected: false,
+            items_injected: false,
+        },
+    )
+    .await;
+    assert_eq!(outcome, FinalReconcileOutcome::AlreadyReconciled);
+    assert!(calls.is_empty());
+    assert_eq!(summoner_calls, 0);
+    assert_eq!(reconciled_id, Some(157));
 }

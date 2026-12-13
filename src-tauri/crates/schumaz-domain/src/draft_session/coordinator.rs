@@ -41,6 +41,10 @@ impl ChampSelectCoordinator {
         self.inject_lock.lock().await
     }
 
+    pub async fn lock_injection_owned(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        Arc::clone(&self.inject_lock).lock_owned().await
+    }
+
     pub async fn cancel_pending(&self) {
         self.selection_seq.fetch_add(1, Ordering::SeqCst);
         let mut guard = self.active_inject_task.lock().await;

@@ -102,6 +102,21 @@ pub(crate) async fn process_session_timer(
     }
 }
 
+/// Returns `true` when an automatic Champ Select build/injection task still targets the
+/// active non-lobby session and has not been superseded by finalization reconciliation.
+pub(crate) fn can_proceed_initial_injection(
+    state: &ChampSelectSessionState,
+    champion_id: i32,
+    build_queue_id: i32,
+) -> bool {
+    state.reconciled_champion_id != Some(champion_id)
+        && state.last_payload.as_ref().is_some_and(|payload| {
+            !payload.is_lobby_preselect
+                && payload.champion_id == champion_id
+                && resolve_effective_build_queue_id(payload) == build_queue_id
+        })
+}
+
 async fn run_champ_select_build_and_inject(
     handle: tauri::AppHandle,
     state_ref: Arc<tokio::sync::Mutex<ChampSelectSessionState>>,
@@ -130,6 +145,7 @@ async fn run_champ_select_build_and_inject(
 
     let spell_conn = Arc::clone(&conn);
     let spell_seq_guard = seq_guard.clone();
+    let spell_state_ref = Arc::clone(&state_ref);
     let fast_spell_fut = async move {
         if !supports_spells {
             return false;
@@ -147,6 +163,12 @@ async fn run_champ_select_build_and_inject(
         let _spell_inject_guard = spell_seq_guard.lock_injection().await;
         if !spell_seq_guard.is_current(my_seq) {
             return false;
+        }
+        {
+            let guard = spell_state_ref.lock().await;
+            if !can_proceed_initial_injection(&guard, champ_id, q_id) {
+                return false;
+            }
         }
         crate::lcu_injector::inject_spells_pair_for_queue(
             &spell_conn,
@@ -172,7 +194,7 @@ async fn run_champ_select_build_and_inject(
     let (summoner_opt, spells_already_injected, build_res) =
         tokio::join!(summoner_fut, fast_spell_fut, build_fut);
 
-    let _inject_guard = seq_guard.lock_injection().await;
+    let inject_guard = seq_guard.lock_injection().await;
     if !seq_guard.is_current(my_seq) {
         return;
     }
@@ -181,11 +203,17 @@ async fn run_champ_select_build_and_inject(
         return;
     };
 
-    {
+    let can_proceed = {
         let mut guard = state_ref.lock().await;
-        if seq_guard.is_current(my_seq) {
+        if seq_guard.is_current(my_seq) && can_proceed_initial_injection(&guard, champ_id, q_id) {
             guard.last_build = Some(build.clone());
+            true
+        } else {
+            false
         }
+    };
+    if !can_proceed {
+        return;
     }
 
     let _ = models::RecommendedBuild(build.clone()).emit(&handle);
@@ -207,14 +235,21 @@ async fn run_champ_select_build_and_inject(
     )
     .await;
 
-    if seq_guard.is_current(my_seq) {
+    let recorded = if seq_guard.is_current(my_seq) {
         let applied = AppliedInjectionState::from_report(q_id, &build, &report);
-        {
-            let mut guard = state_ref.lock().await;
-            if seq_guard.is_current(my_seq) {
-                guard.record_build_and_applied(build.clone(), applied);
-            }
+        let mut guard = state_ref.lock().await;
+        if seq_guard.is_current(my_seq) && can_proceed_initial_injection(&guard, champ_id, q_id) {
+            guard.record_build_and_applied(build.clone(), applied);
+            true
+        } else {
+            false
         }
+    } else {
+        false
+    };
+    drop(inject_guard);
+
+    if recorded {
         let _ = models::BuildInjected(report).emit(&handle);
     }
 }
@@ -301,3 +336,7 @@ pub(crate) async fn handle_session_transition(
         WsSessionTransition::NoChampionSelected => {}
     }
 }
+
+#[cfg(test)]
+#[path = "session_handler_tests.rs"]
+mod tests;
