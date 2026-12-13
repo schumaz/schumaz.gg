@@ -1,5 +1,6 @@
 use super::build_item_sets_endpoint;
 use crate::lcu_connector::client::LcuConnection;
+use crate::lcu_connector::discovery;
 
 impl LcuConnection {
     /// Fetches the current rune page via GET /lol-perks/v1/currentpage.
@@ -73,6 +74,7 @@ impl LcuConnection {
                     if Self::is_eof_error(&err_str) {
                         return Ok(());
                     }
+                    discovery::maybe_invalidate_on_error(&err);
                     last_err = format!("Error patching summoner spells: {}", err_str);
                     if attempt < 5 && (err_str.contains("404") || err_str.contains("NotFound")) {
                         tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;

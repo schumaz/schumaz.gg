@@ -1,4 +1,5 @@
 use crate::lcu_connector::client::LcuConnection;
+use crate::lcu_connector::discovery;
 
 pub const OBJECTIVES_READY_ENDPOINT: &str = "/lol-objectives/v1/ready";
 pub const LOL_OBJECTIVES_ENDPOINT: &str = "/lol-objectives/v1/objectives/lol";
@@ -28,11 +29,11 @@ impl LcuConnection {
         &self,
         endpoint: &str,
     ) -> Result<serde_json::Value, String> {
-        let response: Option<serde_json::Value> = self
-            .raw_client()
-            .get(endpoint)
-            .await
-            .map_err(|err| format!("Error requesting objectives ({}): {:?}", endpoint, err))?;
+        let response: Option<serde_json::Value> =
+            self.raw_client().get(endpoint).await.map_err(|err| {
+                discovery::maybe_invalidate_on_error(&err);
+                format!("Error requesting objectives ({}): {:?}", endpoint, err)
+            })?;
 
         response.ok_or_else(|| format!("LCU returned an empty response for {}", endpoint))
     }

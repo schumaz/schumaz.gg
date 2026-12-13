@@ -1,5 +1,6 @@
 use super::is_lcu_error_payload;
 use crate::lcu_connector::client::LcuConnection;
+use crate::lcu_connector::discovery;
 use crate::models::SummonerInfo;
 pub use schumaz_domain::lcu_parsers::summoner::*;
 
@@ -70,36 +71,43 @@ impl LcuConnection {
         let mut fallback_valid: Option<serde_json::Value> = None;
 
         for ep in endpoints {
-            if let Ok(Some(val)) = self
+            let val = match self
                 .raw_client()
                 .get::<Option<serde_json::Value>>(&ep)
                 .await
             {
-                if is_lcu_error_payload(&val) {
+                Ok(Some(val)) => val,
+                Ok(None) => continue,
+                Err(err) => {
+                    discovery::maybe_invalidate_on_error(&err);
                     continue;
                 }
+            };
 
-                let has_entries = val.as_array().is_some_and(|a| !a.is_empty())
-                    || val
-                        .get("masteries")
-                        .and_then(|v| v.as_array())
-                        .is_some_and(|a| !a.is_empty())
-                    || val
-                        .get("championMasteries")
-                        .and_then(|v| v.as_array())
-                        .is_some_and(|a| !a.is_empty())
-                    || val
-                        .get("data")
-                        .and_then(|v| v.as_array())
-                        .is_some_and(|a| !a.is_empty());
+            if is_lcu_error_payload(&val) {
+                continue;
+            }
 
-                if has_entries {
-                    return Ok(val);
-                }
+            let has_entries = val.as_array().is_some_and(|a| !a.is_empty())
+                || val
+                    .get("masteries")
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|a| !a.is_empty())
+                || val
+                    .get("championMasteries")
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|a| !a.is_empty())
+                || val
+                    .get("data")
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|a| !a.is_empty());
 
-                if fallback_valid.is_none() {
-                    fallback_valid = Some(val);
-                }
+            if has_entries {
+                return Ok(val);
+            }
+
+            if fallback_valid.is_none() {
+                fallback_valid = Some(val);
             }
         }
 
