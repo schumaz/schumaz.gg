@@ -107,11 +107,12 @@ pub(crate) fn aram_disk_ttl_secs(mode: AramMode) -> u64 {
     }
 }
 
-/// Returns `true` when `cached_patch` is still valid against `known_latest` (invalidating immediately on patch change).
+/// Returns `true` when `cached_patch` is still valid against `known_latest`
+/// (invalidating on patch change or unversioned `patch == ""` caches once `known_latest` exists).
 pub(crate) fn is_aram_patch_compatible(cached_patch: &str, known_latest: Option<&str>) -> bool {
-    match known_latest {
-        Some(latest) if !cached_patch.is_empty() => cached_patch == latest,
-        _ => true,
+    match known_latest.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(latest) => cached_patch == latest,
+        None => true,
     }
 }
 

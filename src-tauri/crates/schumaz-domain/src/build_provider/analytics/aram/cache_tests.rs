@@ -72,7 +72,8 @@ fn test_aram_mode_ttl_constants_and_patch_compatibility() {
 
     assert!(is_aram_patch_compatible("16.25", Some("16.25")));
     assert!(!is_aram_patch_compatible("16.24", Some("16.25")));
-    assert!(is_aram_patch_compatible("", Some("16.25")));
+    assert!(!is_aram_patch_compatible("", Some("16.25")));
+    assert!(is_aram_patch_compatible("", None));
     assert!(is_aram_patch_compatible("16.24", None));
 }
 
@@ -285,5 +286,55 @@ async fn test_shared_rest_cache_between_classic_and_mayhem_and_html_isolation() 
     assert_eq!((fb[0].id, fb[0].win_rate), (4, None));
     assert!(fetch_aram_tier_list_internal(&client, &q_fb_classic, &dd).await.is_err());
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_empty_patch_lz4_invalidated_when_known_latest_exists() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_aram_empty_patch_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (dd, client, now) = (make_cache_test_dd(), reqwest::Client::new(), crate::storage::now_unix_secs());
+
+    // 1. Fresh `.lz4` with `patch == ""` is accepted only when `known_latest` is `None`.
+    let classic_path = aram_tier_file_path(&dir, AramMode::Aram, AppLocale::PtBr);
+    crate::storage::write_lz4_envelope_at(&classic_path, "", &sample_rank(), now).unwrap();
+    assert_eq!(prewarm_aram_tier_lists_from_dir_at(&dir, AppLocale::PtBr, &dd, now, Some("16.25")), 0);
+    assert_eq!(prewarm_aram_tier_lists_from_dir_at(&dir, AppLocale::PtBr, &dd, now, None), 1);
+
+    // 2. Once `known_latest` exists, both tier list and augments `.lz4` with `patch == ""` refresh from network.
+    let server = MockServer::start().await;
+    let rest_body = serde_json::json!({ "data": [{ "id": 4, "average_stats": { "win_rate": 0.55, "pick_rate": 0.07, "tier": 0, "rank": 1 } }] });
+    Mock::given(method("GET")).and(path("/empty_patch_rest"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(rest_body)).expect(1).mount(&server).await;
+    let live_rest = format!("{}/empty_patch_rest", server.uri());
+    let unused_html = format!("{}/empty_patch_unused_html", server.uri());
+    let q_tier = AramTierQuery {
+        mode: AramMode::Aram, aram_rest_url: &live_rest, mayhem_web_url: &unused_html,
+        locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"), html_fallback_enabled: true,
+    };
+    assert_eq!(fetch_aram_tier_list_internal(&client, &q_tier, &dd).await.unwrap()[0].id, 4);
+    assert_eq!(crate::storage::read_lz4_envelope::<Vec<AramChampionRank>>(&classic_path).unwrap().patch, "16.25");
+
+    let aug_path = aram_augments_file_path(&dir, AppLocale::PtBr, "twistedfate");
+    let unversioned_augs = vec![AramAugmentEntry {
+        id: 3075, name: "Coice".to_string(), tier: 0, rarity: Some(4), performance: 90.0, popular: 2.0,
+        icon_url: "https://raw.communitydragon.org/latest/recoil.png".to_string(), desc: "Dano antigo.".to_string(),
+    }];
+    crate::storage::write_lz4_envelope_at(&aug_path, "", &unversioned_augs, now).unwrap();
+
+    let html_aug = format!(
+        r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
+        serde_json::to_string(r#"6c:["$","$L6d",null,{"data":[{"id":3075,"name":"Coice","tier":0,"performance":99.6,"popular":3.8,"desc":"Dano novo."}]}]"#).unwrap()
+    );
+    Mock::given(method("GET")).and(path("/empty_patch_aug/twistedfate/augments"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(html_aug)).expect(1).mount(&server).await;
+    let (mcp_url, web_base) = (format!("{}/empty_patch_mcp", server.uri()), format!("{}/empty_patch_aug", server.uri()));
+    let q_aug = AramAugmentsQuery {
+        champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &web_base, meta_base: None,
+        locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"), html_fallback_enabled: true,
+    };
+    assert_eq!(fetch_aram_mayhem_augments_internal(&client, &q_aug, &dd).await.unwrap()[0].desc, "Dano novo.");
+    assert_eq!(crate::storage::read_lz4_envelope::<Vec<AramAugmentEntry>>(&aug_path).unwrap().patch, "16.25");
     let _ = std::fs::remove_dir_all(&dir);
 }
