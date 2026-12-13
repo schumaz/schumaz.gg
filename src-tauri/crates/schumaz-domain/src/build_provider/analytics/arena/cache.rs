@@ -94,6 +94,48 @@ pub(crate) fn rehydrate_arena_tier_list_names(
     }
 }
 
+/// Validates a fresh L2 `.lz4` Arena tier-list envelope against TTL and patch rules, rehydrates
+/// champion names/icons, and computes any 48h patch-protection RAM TTL bound.
+pub(crate) fn try_validate_fresh_arena_disk_envelope(
+    env: &crate::storage::CacheEnvelope<ArenaTierListResponse>,
+    manual_patch: Option<&str>,
+    now_unix: u64,
+    ddragon: &DataDragonCache,
+) -> Option<crate::storage::DiskCacheHit<ArenaTierListResponse>> {
+    if env.payload.champions.is_empty()
+        || !crate::storage::is_envelope_fresh(
+            env.created_at_unix,
+            crate::storage::OPGG_CACHE_TTL_SECS,
+            now_unix,
+        )
+    {
+        return None;
+    }
+    let known_latest = peek_latest_cached_arena_version();
+    if !crate::build_provider::cache::is_disk_envelope_patch_valid(
+        &env.patch,
+        manual_patch,
+        known_latest.as_deref(),
+        env.payload.patch_fallback_applied,
+        &env.payload.available_patches,
+    ) {
+        return None;
+    }
+    let mut payload = env.payload.clone();
+    let ram_max_ttl = crate::build_provider::cache::disk_hit_fallback_ram_ttl(
+        env.created_at_unix,
+        now_unix,
+        payload.patch_fallback_applied,
+        &mut payload.patch_protection_remaining_hours,
+    );
+    rehydrate_arena_tier_list_names(&mut payload, ddragon);
+    Some(crate::storage::DiskCacheHit {
+        payload,
+        patch: env.patch.clone(),
+        ram_max_ttl,
+    })
+}
+
 /// Pre-warms a valid (< 48h) Arena Tier List from `.lz4` disk into RAM on startup.
 pub fn prewarm_arena_tier_list_from_dir(
     dir: &Path,
@@ -103,42 +145,23 @@ pub fn prewarm_arena_tier_list_from_dir(
 ) -> bool {
     let path = arena_tier_list_file_path(dir, None, patch_48h_protection, locale);
     let cache = &build_provider_caches().arena_tiers;
-    let Some(mut env) = cache.read_disk(&path) else {
+    let Some(env) = cache.read_disk(&path) else {
         return false;
     };
-    let now = crate::storage::now_unix_secs();
-    if !crate::storage::is_envelope_fresh(
-        env.created_at_unix,
-        crate::storage::OPGG_CACHE_TTL_SECS,
-        now,
-    ) {
-        return false;
-    }
-    let known_latest = peek_latest_cached_arena_version();
-    if !crate::build_provider::cache::is_disk_envelope_patch_valid(
-        &env.patch,
+    let Some(hit) = try_validate_fresh_arena_disk_envelope(
+        &env,
         None,
-        known_latest.as_deref(),
-        env.payload.patch_fallback_applied,
-        &env.payload.available_patches,
-    ) {
+        crate::storage::now_unix_secs(),
+        ddragon,
+    ) else {
         return false;
-    }
-
-    let ram_max_ttl = crate::build_provider::cache::disk_hit_fallback_ram_ttl(
-        env.created_at_unix,
-        now,
-        env.payload.patch_fallback_applied,
-        &mut env.payload.patch_protection_remaining_hours,
-    );
-    rehydrate_arena_tier_list_names(&mut env.payload, ddragon);
+    };
     let cache_key = format!(
         "{}::{}:{}",
         OPGG_REST_API_BASE,
         patch_48h_protection,
         locale.as_str()
     );
-    let patch = env.patch.clone();
-    cache.insert_ram_with_ttl(cache_key, patch, env.payload, ram_max_ttl);
+    cache.insert_ram_with_ttl(cache_key, hit.patch, hit.payload, hit.ram_max_ttl);
     true
 }

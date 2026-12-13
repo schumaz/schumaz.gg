@@ -18,6 +18,7 @@ use super::cooldown::send_analytics_request;
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramChampionRank, AramMode};
+use crate::storage::TieredResolutionSource;
 use std::path::Path;
 use std::time::Instant;
 
@@ -79,7 +80,7 @@ async fn fetch_mayhem_champions_html_fallback(
     parsers::parse_aram_mayhem_champions_html(&html, ddragon)
 }
 
-fn persist_aram_tier_list_for_mode(
+async fn persist_aram_tier_list_for_mode(
     list: &[AramChampionRank],
     mode: AramMode,
     query: &AramTierQuery<'_>,
@@ -92,7 +93,7 @@ fn persist_aram_tier_list_for_mode(
     let cache = &build_provider_caches().aram_tiers;
     if let Some(dir) = query.aram_dir {
         let path = cache::aram_tier_file_path(dir, mode, query.locale);
-        let _ = cache.write_disk(&path, patch, &list.to_vec());
+        let _ = cache.write_disk_async(&path, patch, &list.to_vec()).await;
     }
     cache.insert_ram(cache_key, patch, list.to_vec());
 }
@@ -126,7 +127,7 @@ fn try_get_ram_tier_list_for_query(
     })
 }
 
-fn probe_aram_disk_cache(
+async fn probe_aram_disk_cache(
     query: &AramTierQuery<'_>,
     rest_key: &str,
     mayhem_key: &str,
@@ -140,7 +141,9 @@ fn probe_aram_disk_cache(
     let classic_ttl = cache::aram_disk_ttl_secs(AramMode::Aram);
     let mayhem_ttl = cache::aram_disk_ttl_secs(AramMode::AramMayhem);
 
-    let rest_env = cache.read_disk(&cache::aram_tier_file_path(dir, AramMode::Aram, query.locale));
+    let rest_env = cache
+        .read_disk_async(&cache::aram_tier_file_path(dir, AramMode::Aram, query.locale))
+        .await;
     if let Some(ref env) = rest_env
         && !env.payload.is_empty()
         && cache::is_aram_patch_compatible(&env.patch, query.known_latest)
@@ -155,9 +158,11 @@ fn probe_aram_disk_cache(
         }
     }
 
-    let mayhem_env = (query.mode == AramMode::AramMayhem)
-        .then(|| cache.read_disk(&cache::aram_tier_file_path(dir, AramMode::AramMayhem, query.locale)))
-        .flatten();
+    let mayhem_env = if query.mode == AramMode::AramMayhem {
+        cache.read_disk_async(&cache::aram_tier_file_path(dir, AramMode::AramMayhem, query.locale)).await
+    } else {
+        None
+    };
     if let Some(ref env) = mayhem_env
         && !env.payload.is_empty()
         && crate::storage::is_envelope_fresh(env.created_at_unix, mayhem_ttl, now)
@@ -193,76 +198,63 @@ pub(crate) async fn fetch_aram_tier_list_internal(
     );
     let ram_ttl = cache::aram_ram_ttl(query.mode);
     let cache = &build_provider_caches().aram_tiers;
-
-    if let Some(list) = try_get_ram_tier_list_for_query(query, &rest_key, &mayhem_key, ram_ttl, ddragon) {
-        crate::logging::record_data_resolution(kind, "ram_hit", started.elapsed().as_millis(), "");
-        return Ok(list);
-    }
-
     let primary_label = match query.mode {
         AramMode::Aram => "ARAM tier list",
         AramMode::AramMayhem => "ARAM Mayhem champion list",
     };
+    let record = |source: TieredResolutionSource, net_detail: &str| {
+        let detail = if source == TieredResolutionSource::Network { net_detail } else { "" };
+        crate::logging::record_data_resolution(kind, source.as_metric_str(), started.elapsed().as_millis(), detail);
+    };
+
     let rest_res = cache
-        .coalesce(rest_key.clone(), || async {
-            if let Some(list) =
-                try_get_ram_tier_list_for_query(query, &rest_key, &mayhem_key, ram_ttl, ddragon)
-            {
-                crate::logging::record_data_resolution(kind, "ram_hit", started.elapsed().as_millis(), "");
-                return Ok(list);
-            }
-            let (fresh_disk, stale_disk) = probe_aram_disk_cache(query, &rest_key, &mayhem_key, ddragon);
-            if let Some(list) = fresh_disk {
-                crate::logging::record_data_resolution(kind, "disk_hit", started.elapsed().as_millis(), "");
-                return Ok(list);
-            }
-            match fetch_aram_rest_champions(client, query.aram_rest_url, ddragon, primary_label).await {
-                Ok(list) => {
-                    persist_aram_tier_list_for_mode(&list, AramMode::Aram, query, rest_key.clone());
-                    crate::logging::record_data_resolution(kind, "network", started.elapsed().as_millis(), "source=rest");
-                    Ok(list)
+        .resolve_with_ram(
+            rest_key.clone(),
+            || try_get_ram_tier_list_for_query(query, &rest_key, &mayhem_key, ram_ttl, ddragon),
+            || async {
+                let (fresh_disk, stale_disk) = probe_aram_disk_cache(query, &rest_key, &mayhem_key, ddragon).await;
+                if let Some(list) = fresh_disk {
+                    return Ok((list, TieredResolutionSource::DiskHit));
                 }
-                Err(primary_err) => {
-                    if let Some(mut rescued) = stale_disk {
-                        cache::rehydrate_aram_names(&mut rescued, ddragon);
-                        crate::logging::record_data_resolution(kind, "stale_fallback", started.elapsed().as_millis(), "");
-                        return Ok(rescued);
+                match fetch_aram_rest_champions(client, query.aram_rest_url, ddragon, primary_label).await {
+                    Ok(list) => {
+                        persist_aram_tier_list_for_mode(&list, AramMode::Aram, query, rest_key.clone()).await;
+                        Ok((list, TieredResolutionSource::Network))
                     }
-                    Err(primary_err)
+                    Err(primary_err) => {
+                        if let Some(mut rescued) = stale_disk {
+                            cache::rehydrate_aram_names(&mut rescued, ddragon);
+                            return Ok((rescued, TieredResolutionSource::StaleFallback));
+                        }
+                        Err(primary_err)
+                    }
                 }
-            }
-        })
+            },
+            |source| record(source, "source=rest"),
+        )
         .await;
 
-    match rest_res {
-        Ok(mut list) => {
-            cache::rehydrate_aram_names(&mut list, ddragon);
-            Ok(list)
-        }
-        Err(primary_err) => {
-            if query.mode == AramMode::AramMayhem && query.html_fallback_enabled {
-                let html_res = cache
-                    .coalesce(mayhem_key.clone(), || async {
-                        if let Some(list) = try_get_ram_tier_list(&mayhem_key, ram_ttl, query.known_latest, ddragon) {
-                            return Ok(list);
-                        }
-                        let list = fetch_mayhem_champions_html_fallback(client, query.mayhem_web_url, ddragon).await?;
-                        persist_aram_tier_list_for_mode(&list, AramMode::AramMayhem, query, mayhem_key.clone());
-                        Ok(list)
-                    })
-                    .await;
-                match html_res {
-                    Ok(list) => {
-                        crate::logging::record_data_resolution(kind, "network", started.elapsed().as_millis(), "source=html_fallback");
-                        Ok(list)
-                    }
-                    Err(_) => Err(primary_err),
-                }
-            } else {
-                Err(primary_err)
-            }
-        }
+    let primary_err = match rest_res {
+        Ok(list) => return Ok(list),
+        Err(err) => err,
+    };
+    if query.mode != AramMode::AramMayhem || !query.html_fallback_enabled {
+        return Err(primary_err);
     }
+
+    cache
+        .resolve_with_ram(
+            mayhem_key.clone(),
+            || try_get_ram_tier_list(&mayhem_key, ram_ttl, query.known_latest, ddragon),
+            || async {
+                let list = fetch_mayhem_champions_html_fallback(client, query.mayhem_web_url, ddragon).await?;
+                persist_aram_tier_list_for_mode(&list, AramMode::AramMayhem, query, mayhem_key.clone()).await;
+                Ok((list, TieredResolutionSource::Network))
+            },
+            |source| record(source, "source=html_fallback"),
+        )
+        .await
+        .map_err(|_| primary_err)
 }
 
 pub async fn fetch_aram_tier_list_with_urls_and_dir(
