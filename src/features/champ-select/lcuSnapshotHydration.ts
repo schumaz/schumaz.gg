@@ -35,6 +35,7 @@ export async function applyChampSelectReconciledPayload(
     deps.invalidateLobbySlotSeq();
     ctx.setSpellsInverted(false);
     deps.resetBuildSelections();
+    ctx.champSelectRef.current = champ_selected;
     ctx.setChampSelect(champ_selected);
     if (reconciledBuild && reconciledBuild.champion_id === champ_selected.champion_id) {
       ctx.buildRef.current = reconciledBuild;
@@ -46,6 +47,7 @@ export async function applyChampSelectReconciledPayload(
     return;
   }
 
+  ctx.champSelectRef.current = champ_selected;
   ctx.setChampSelect(champ_selected);
   if (
     reconciledBuild &&
@@ -97,18 +99,23 @@ export async function hydrateActiveChampSelectSnapshot(
   }
 
   const sameLiveChamp = liveSessionChanged && ctx.activeChampIdRef.current === payload.champion_id;
+  const prevChampSelect = ctx.champSelectRef.current;
   const prevChampId = ctx.activeChampIdRef.current ?? ctx.buildRef.current?.champion_id ?? null;
+  const champSelectChanged =
+    prevChampSelect !== null && prevChampSelect.champion_id !== payload.champion_id;
   ctx.activeChampIdRef.current = payload.champion_id;
-  ctx.setChampSelect((prev) => {
-    if (prev && prev.champion_id !== payload.champion_id) {
-      ctx.setSpellsInverted(false);
-      deps.resetBuildSelections();
-    }
-    return payload;
-  });
+  ctx.champSelectRef.current = payload;
+  if (champSelectChanged) {
+    ctx.setSpellsInverted(false);
+    deps.resetBuildSelections();
+  }
+  ctx.setChampSelect(payload);
 
   if (snapshot.build && snapshot.build.champion_id === payload.champion_id) {
-    if (ctx.buildRef.current?.champion_id !== snapshot.build.champion_id) {
+    if (
+      !champSelectChanged &&
+      ctx.buildRef.current?.champion_id !== snapshot.build.champion_id
+    ) {
       if (prevChampId !== null && prevChampId !== snapshot.build.champion_id) {
         ctx.setSpellsInverted(false);
       }

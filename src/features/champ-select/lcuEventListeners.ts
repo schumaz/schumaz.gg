@@ -20,6 +20,7 @@ export { isInGamePhase, isSpellsLockedPhase };
 
 export interface LcuListenersContext {
   activeChampIdRef: MutableRefObject<number | null>;
+  champSelectRef: MutableRefObject<ChampSelectedPayload | null>;
   buildRef: MutableRefObject<ChampionBuild | null>;
   latestFetchSeqRef: MutableRefObject<number>;
   activeLoadingSeqRef: MutableRefObject<number>;
@@ -81,6 +82,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
 
   const clearSessionState = () => {
     ctx.activeChampIdRef.current = null;
+    ctx.champSelectRef.current = null;
     ctx.buildRef.current = null;
     ctx.latestFetchSeqRef.current += 1;
     ctx.hasAutoNavigatedRef.current = false;
@@ -99,6 +101,16 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     }
   };
 
+  const applyBuild = (nextBuild: ChampionBuild) => {
+    const prevBuildChampId = ctx.buildRef.current?.champion_id;
+    ctx.buildRef.current = nextBuild;
+    if (prevBuildChampId !== nextBuild.champion_id) {
+      resetBuildSelections();
+    }
+    ctx.setBuild(nextBuild);
+    notifyChampionPulledOnce();
+  };
+
   const fetchBuildForPayload = async (payload: ChampSelectedPayload, fetchSeq: number) => {
     try {
       const recommended = await fetchRecommendedPayloadBuild(payload);
@@ -107,12 +119,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
         ctx.latestFetchSeqRef.current === fetchSeq &&
         ctx.activeChampIdRef.current === payload.champion_id
       ) {
-        ctx.buildRef.current = recommended;
-        ctx.setBuild((prev) => {
-          if (prev?.champion_id !== recommended.champion_id) resetBuildSelections();
-          return recommended;
-        });
-        notifyChampionPulledOnce();
+        applyBuild(recommended);
       }
     } catch {
       // Ignore background fetch error; ws_listener will emit recommended-build
@@ -149,6 +156,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
         ctx.setSpellsInverted(false);
         resetBuildSelections();
       }
+      ctx.champSelectRef.current = payload;
       ctx.setChampSelect(payload);
       if (payload.is_lobby_preselect) return;
       await fetchBuildForPayload(payload, fetchSeq);
@@ -170,12 +178,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
       }
       ctx.latestFetchSeqRef.current += 1;
       cancelActiveLoading();
-      ctx.buildRef.current = payload;
-      ctx.setBuild((prev) => {
-        if (prev?.champion_id !== payload.champion_id) resetBuildSelections();
-        return payload;
-      });
-      notifyChampionPulledOnce();
+      applyBuild(payload);
     }),
     lcuIpc.onChampSelectReconciled(async (payload) => {
       liveSessionEventSeq += 1;

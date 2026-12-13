@@ -150,7 +150,7 @@ export function useLcuEvents(
   useEffect(() => {
     let active = true;
     const subscription = subscribeToLcuEvents({
-      activeChampIdRef, buildRef, latestFetchSeqRef, activeLoadingSeqRef,
+      activeChampIdRef, champSelectRef, buildRef, latestFetchSeqRef, activeLoadingSeqRef,
       lobbySlotSeqRef, expectedLobbySlotRef, hasAutoNavigatedRef, gameflowPhaseRef,
       onChampionPulledRef, onMatchEndedRef, setSummoner, setChampSelect, setBuild,
       setGameflowPhase, setSpellsInverted, setSelectedSpellPairIndex,
