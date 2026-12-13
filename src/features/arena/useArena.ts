@@ -69,6 +69,7 @@ export function useArena(
     async (targetFilters: ArenaFilters, force = false) => {
       const cacheKey = buildArenaCacheKey(targetFilters, patch48hProtection, locale);
       if (!force && tierCacheRef.current[cacheKey]) {
+        tierSeqRef.current += 1;
         loadedCacheKeyRef.current = cacheKey;
         setTierData(tierCacheRef.current[cacheKey]);
         setTierError(null);
@@ -77,20 +78,19 @@ export function useArena(
       }
 
       const seq = ++tierSeqRef.current;
+      loadedCacheKeyRef.current = cacheKey;
       setTierLoading(true);
       setTierError(null);
       try {
         const res = await arenaIpc.getArenaTierList(targetFilters.patch);
-        tierCacheRef.current[cacheKey] = res;
         if (tierSeqRef.current === seq) {
-          loadedCacheKeyRef.current = cacheKey;
+          tierCacheRef.current[cacheKey] = res;
           setTierData(res);
         }
       } catch (err: unknown) {
         if (tierSeqRef.current === seq) {
-          setTierError(
-            typeof err === "string" ? err : translate(locale, "arenaTab.fetchTierListError")
-          );
+          loadedCacheKeyRef.current = null;
+          setTierError(typeof err === "string" ? err : translate(locale, "arenaTab.fetchTierListError"));
         }
       } finally {
         if (tierSeqRef.current === seq) setTierLoading(false);
@@ -126,10 +126,9 @@ export function useArena(
   useEffect(() => {
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
+    setTierError(null);
     const { selectedChampion: sc, filters: f } = latestRef.current;
-    if (sc) {
-      void fetchChampionBuild(sc, f);
-    }
+    if (sc) void fetchChampionBuild(sc, f);
   }, [locale, fetchChampionBuild]);
 
   useEffect(() => {
@@ -144,12 +143,7 @@ export function useArena(
     }
   }, [isActive, filters, patch48hProtection, locale, tierError, fetchTierList, fetchChampionBuild]);
 
-  const handlePatchChange = useCallback(
-    (value: string) => {
-      applyPatchFilter(value);
-    },
-    [applyPatchFilter]
-  );
+  const handlePatchChange = useCallback((value: string) => { applyPatchFilter(value); }, [applyPatchFilter]);
 
   const selectChampion = useCallback(
     (entry: ArenaChampionEntry) => {
@@ -215,8 +209,10 @@ export function useArena(
     staleBuildRef.current = Boolean(latestRef.current.selectedChampion);
     setTierData(null);
     setTierError(null);
+    setTierLoading(false);
     setChampionBuild(null);
     setBuildError(null);
+    setBuildLoading(false);
   }, []);
 
   const retryTierList = useCallback(() => fetchTierList(filters, true), [filters, fetchTierList]);

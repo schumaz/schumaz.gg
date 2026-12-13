@@ -163,8 +163,10 @@ export function useAramBuilds({
     staleClassicBuildRef.current = Boolean(selectedClassicChampionRef.current);
     setClassicBuild(null);
     setClassicBuildError(null);
+    setClassicBuildLoading(false);
     setMayhemBuildsByChampion({});
     setMayhemBuildError(null);
+    setMayhemBuildLoading(false);
   }, []);
 
   const handleClassicDetailFilterChange = useCallback(

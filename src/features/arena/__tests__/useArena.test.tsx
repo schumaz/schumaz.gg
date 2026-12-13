@@ -3,6 +3,7 @@ import { render, renderHook, act, screen, fireEvent, waitFor, within } from "@te
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import App from "../../../App";
+import type { AppLocale, ArenaTierListResponse, ChampionBuild } from "../../../types";
 import { arenaIpc } from "../../../services/ipc";
 import { useArena } from "../useArena";
 import { defaultAppInvokeMock, resetMockAppSettings } from "../../../__tests__/appTestFixtures";
@@ -169,6 +170,75 @@ describe("ArenaTab App integration & repeated dock click", () => {
     await waitFor(() => {
       expect(buildSpy).toHaveBeenCalledTimes(2);
       expect(buildSpy).toHaveBeenLastCalledWith(11, null);
+    });
+  });
+
+  it("guards stale tier list responses after cache hit, resets tierError on locale switch, and resets loading on invalidateCache", async () => {
+    let rejectPatchB!: (reason?: unknown) => void;
+    let resolveStaleTier!: (value: ArenaTierListResponse) => void;
+    let resolveStaleBuild!: (value: ChampionBuild) => void;
+    const tierSpy = vi
+      .spyOn(arenaIpc, "getArenaTierList")
+      .mockResolvedValueOnce(mockArenaTierResponse)
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectPatchB = reject; }))
+      .mockRejectedValueOnce("Patch 16.20 failed")
+      .mockResolvedValueOnce(mockArenaTierResponse)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveStaleTier = resolve; }))
+      .mockResolvedValueOnce(mockArenaTierResponse);
+    const buildSpy = vi
+      .spyOn(arenaIpc, "getArenaChampionBuild")
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveStaleBuild = resolve; }))
+      .mockResolvedValueOnce(mockArenaMasterYiBuild);
+
+    const { result, rerender } = renderHook(
+      ({ isActive, locale }: { isActive: boolean; locale: AppLocale }) => useArena(isActive, true, locale),
+      { initialProps: { isActive: true, locale: "pt_BR" as AppLocale } }
+    );
+    await waitFor(() => expect(result.current.tierData).toEqual(mockArenaTierResponse));
+
+    act(() => { result.current.handlePatchChange("16.21"); });
+    await waitFor(() => expect(result.current.tierLoading).toBe(true));
+
+    act(() => { result.current.handlePatchChange(""); });
+    await waitFor(() => expect(result.current.tierLoading).toBe(false));
+    await act(async () => { rejectPatchB("Stale 16.21 error"); await Promise.resolve(); });
+    expect(result.current.tierError).toBeNull();
+
+    act(() => { result.current.handlePatchChange("16.20"); });
+    await waitFor(() => expect(result.current.tierError).toBe("Patch 16.20 failed"));
+
+    rerender({ isActive: true, locale: "en_US" });
+    await waitFor(() => {
+      expect(result.current.tierError).toBeNull();
+      expect(tierSpy).toHaveBeenCalledTimes(4);
+    });
+
+    act(() => {
+      result.current.handlePatchChange("16.19");
+      result.current.selectChampion(mockArenaTierResponse.champions[0]);
+    });
+    await waitFor(() => {
+      expect(result.current.tierLoading).toBe(true);
+      expect(result.current.buildLoading).toBe(true);
+    });
+
+    rerender({ isActive: false, locale: "en_US" });
+    act(() => { result.current.invalidateCache(); });
+    expect(result.current.tierLoading).toBe(false);
+    expect(result.current.buildLoading).toBe(false);
+
+    await act(async () => {
+      resolveStaleTier(mockArenaTierResponse);
+      resolveStaleBuild(mockArenaMasterYiBuild);
+      await Promise.resolve();
+    });
+    expect(result.current.tierData).toBeNull();
+    expect(result.current.championBuild).toBeNull();
+
+    rerender({ isActive: true, locale: "en_US" });
+    await waitFor(() => {
+      expect(tierSpy).toHaveBeenCalledTimes(6);
+      expect(buildSpy).toHaveBeenCalledTimes(2);
     });
   });
 });

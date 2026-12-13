@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, renderHook, screen, waitFor, within, act } from "@testing-library/react";
 import { useAram } from "../useAram";
+import { useAramBuilds } from "../useAramBuilds";
 import { aramIpc, buildIpc, injectorIpc } from "../../../services/ipc";
 import { mockAhriBuild } from "../../../__tests__/mockAhriBuildFixture";
 import { mockAhriAugments, mockAramChampions, mockMayhemChampions } from "./aramFixtures";
@@ -203,5 +204,43 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("resets classicBuildLoading and mayhemBuildLoading when invalidateBuildsCache runs with in-flight requests", async () => {
+    let resolveClassic!: (value: ChampionBuild) => void;
+    let resolveMayhem!: (value: ChampionBuild) => void;
+    vi.spyOn(aramIpc, "getAramChampionBuild").mockImplementation((_id, mode) =>
+      new Promise((resolve) => { if (mode === "aram") resolveClassic = resolve; else resolveMayhem = resolve; })
+    );
+
+    const { result, rerender } = renderHook(
+      ({ isActive }: { isActive: boolean }) => useAramBuilds({
+        isActive, savedMode: "aram_mayhem", showChooser: false,
+        selectedMayhemChampion: mockMayhemChampions[0], flashKey: "D", locale: "pt_BR",
+      }),
+      { initialProps: { isActive: true } }
+    );
+
+    act(() => {
+      result.current.selectClassicChampion(mockAramChampions[0]);
+      result.current.setMayhemPanel("build");
+    });
+    await waitFor(() => {
+      expect(result.current.classicBuildLoading).toBe(true);
+      expect(result.current.mayhemBuildLoading).toBe(true);
+    });
+
+    rerender({ isActive: false });
+    act(() => { result.current.invalidateBuildsCache(); });
+    expect(result.current.classicBuildLoading).toBe(false);
+    expect(result.current.mayhemBuildLoading).toBe(false);
+
+    await act(async () => {
+      resolveClassic(aramClassicAhriBuild);
+      resolveMayhem(aramMayhemAhriBuild);
+      await Promise.resolve();
+    });
+    expect(result.current.classicBuild).toBeNull();
+    expect(result.current.mayhemBuildsByChampion).toEqual({});
   });
 });

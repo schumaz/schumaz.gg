@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { buildRankedCacheKey, DEFAULT_RANKED_FILTERS, useRanked } from "../useRanked";
 import { rankedIpc } from "../../../services/ipc";
-import type { AppLocale, RankedTierListResponse } from "../../../types";
+import type { AppLocale, ChampionBuild, RankedTierListResponse } from "../../../types";
 import { mockAhriBuild, mockRankedChampions, mockTierResponse } from "./rankedFixtures";
 
 describe("useRanked RAM cache locale scoping and sequence guards", () => {
@@ -128,5 +128,40 @@ describe("useRanked RAM cache locale scoping and sequence guards", () => {
       expect(buildSpy).toHaveBeenCalledTimes(2);
       expect(buildSpy).toHaveBeenLastCalledWith(103, "mid", "emerald_plus", "br", null);
     });
+  });
+
+  it("resets tierLoading and buildLoading immediately when invalidateCache supersedes in-flight requests", async () => {
+    let resolveTier!: (value: RankedTierListResponse) => void;
+    let resolveBuild!: (value: ChampionBuild) => void;
+    vi.spyOn(rankedIpc, "getRankedTierList").mockImplementationOnce(
+      () => new Promise((resolve) => { resolveTier = resolve; })
+    );
+    vi.spyOn(rankedIpc, "getRankedChampionBuild").mockImplementationOnce(
+      () => new Promise((resolve) => { resolveBuild = resolve; })
+    );
+
+    const { result, rerender } = renderHook(
+      ({ isActive }: { isActive: boolean }) => useRanked(isActive, "D", true, "pt_BR"),
+      { initialProps: { isActive: true } }
+    );
+    await waitFor(() => expect(result.current.tierLoading).toBe(true));
+
+    act(() => { result.current.selectChampion(mockRankedChampions[2]); });
+    expect(result.current.buildLoading).toBe(true);
+
+    rerender({ isActive: false });
+    act(() => { result.current.invalidateCache(); });
+    expect(result.current.tierLoading).toBe(false);
+    expect(result.current.buildLoading).toBe(false);
+
+    await act(async () => {
+      resolveTier(mockTierResponse);
+      resolveBuild(mockAhriBuild);
+      await Promise.resolve();
+    });
+    expect(result.current.tierData).toBeNull();
+    expect(result.current.championBuild).toBeNull();
+    expect(result.current.tierLoading).toBe(false);
+    expect(result.current.buildLoading).toBe(false);
   });
 });

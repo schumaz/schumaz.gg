@@ -157,10 +157,7 @@ export function useRanked(
     [fetchChampionBuild]
   );
 
-  const selectChampion = useCallback(
-    (entry: RankedChampionEntry) => openChampionWithLane(entry, entry.lane, filters),
-    [filters, openChampionWithLane]
-  );
+  const selectChampion = useCallback((entry: RankedChampionEntry) => openChampionWithLane(entry, entry.lane, filters), [filters, openChampionWithLane]);
 
   const openChampionShortcut = useCallback(
     (shortcut: RankedChampionShortcut) => {
@@ -213,8 +210,10 @@ export function useRanked(
     staleBuildRef.current = Boolean(latestStateRef.current.selectedChampion);
     setTierData(null);
     setTierError(null);
+    setTierLoading(false);
     setChampionBuild(null);
     setBuildError(null);
+    setBuildLoading(false);
   }, []);
 
   const retryTierList = useCallback(() => fetchTierList(filters, true), [filters, fetchTierList]);
