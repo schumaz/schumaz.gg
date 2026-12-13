@@ -10,7 +10,7 @@ import { useCacheClearInvalidation } from "./hooks/useCacheClearInvalidation";
 import { useWindowGraphicsMode } from "./hooks/useWindowMinimized";
 import { resolveCachedAssetUrl } from "./utils/assets";
 import { computeOrderedSpells } from "./utils/spells";
-import { ARAM_DOCK_ICON_URL, ErrorBoundary, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock, TooltipProvider } from "./components/ui";
+import { ARAM_DOCK_ICON_URL, ErrorBoundary, isArenaBuildContext, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock, TooltipProvider } from "./components/ui";
 import { FlashOnboardingModal, LanguageOnboardingModal, profileBlurPercentToPx, usePreferences } from "./features/settings";
 import { ProfileWallpaperBackdrop, usePlayerProfile } from "./features/profile";
 import { isSpellsLockedPhase, useLcuEvents } from "./features/champ-select";
@@ -36,9 +36,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
   const handleFlashKeyChange = useCallback((newFlashKey: FlashKeyPreference) => {
     const cur = lcuRef.current;
-    if (!cur || isSpellsLockedPhase(cur.gameflowPhase, cur.champSelect?.is_lobby_preselect) || cur.build?.supports_spells === false || cur.champSelect?.queue_mode === "Arena") return;
+    if (!cur || isSpellsLockedPhase(cur.gameflowPhase, cur.champSelect?.is_lobby_preselect) || isArenaBuildContext(cur.build, cur.champSelect)) return;
     const reordered = computeOrderedSpells(cur.build?.spells, cur.selectedSpellPairIndex, cur.build?.spell_options, newFlashKey, cur.spellsInverted);
-    if (reordered.length >= 2) injectorIpc.injectSummonerSpells(reordered[0].id, reordered[1].id, null).catch(() => {});
+    if (reordered.length >= 2) injectorIpc.injectSummonerSpells(reordered[0].id, reordered[1].id, cur.build?.champion_id ?? null).catch(() => {});
   }, []);
 
   const handlePatchProtectionChange = useCallback(() => {

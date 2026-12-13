@@ -186,4 +186,47 @@ describe("App Component", () => {
     });
     expect(localStorage.getItem("schumaz_user_preferences")).toBeNull();
   });
+
+  it("passes build champion_id when injecting summoner spells on flash key change and skips Arena contexts", async () => {
+    vi.mocked(invoke).mockClear();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(eventListeners["recommended-build"]).toBeDefined();
+      expect(eventListeners["champ-selected"]).toBeDefined();
+    });
+
+    act(() => {
+      eventListeners["champ-selected"]({
+        payload: { champion_id: 103, queue_id: 420, is_lobby_preselect: false },
+      });
+      eventListeners["recommended-build"]({ payload: mockAhriBuild });
+    });
+
+    const settingsBtn = await screen.findByRole("button", { name: /^configurações$/i });
+    fireEvent.click(settingsBtn);
+
+    fireEvent.click(screen.getByRole("button", { name: "F" }));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("inject_summoner_spells", {
+        spell1Id: 14,
+        spell2Id: 4,
+        championId: mockAhriBuild.champion_id,
+      });
+    });
+
+    vi.mocked(invoke).mockClear();
+    act(() => {
+      eventListeners["champ-selected"]({
+        payload: { champion_id: 103, queue_id: 1700, is_lobby_preselect: false },
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "D" }));
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("sync_user_preferences", expect.anything());
+    });
+    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything());
+  });
 });
