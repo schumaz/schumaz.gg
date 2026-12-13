@@ -12,6 +12,7 @@ use super::gameflow::{log_champ_select_change, sync_gameflow_phase_before_champ_
 use super::reconcile::{LiveLcuReconcileGateway, TauriReconcileEmitter, reconcile_final_session};
 use super::reconcile_state::{
     ChampSelectSessionState, resolve_effective_build_position, resolve_effective_build_queue_id,
+    selection_scope_changed,
 };
 use crate::lcu_injector::AppliedInjectionState;
 use crate::{logging, models};
@@ -100,6 +101,16 @@ pub(crate) async fn process_session_timer(
             guard.reconciled_champion_id = None;
         }
     }
+}
+
+/// Returns `true` when transitioning from `prev` to `next` changes the active build scope
+/// (champion, effective build queue, or effective assigned lane/position) and must
+/// invalidate pending tasks and manual champion selections.
+pub(crate) fn should_invalidate_selection_scope(
+    prev: Option<&ChampSelectedPayload>,
+    next: &ChampSelectedPayload,
+) -> bool {
+    prev.is_some_and(|prev_payload| selection_scope_changed(prev_payload, next))
 }
 
 /// Returns `true` when an automatic Champ Select build/injection task still targets the
@@ -275,12 +286,7 @@ pub(crate) async fn handle_session_transition(
                         state_guard.last_payload.as_ref(),
                         &payload,
                     );
-                    let selection_scope_changed = state_guard.last_payload.as_ref().is_some_and(|prev| {
-                        prev.champion_id != payload.champion_id
-                            || resolve_effective_build_queue_id(prev)
-                                != resolve_effective_build_queue_id(&payload)
-                    });
-                    if selection_scope_changed {
+                    if should_invalidate_selection_scope(state_guard.last_payload.as_ref(), &payload) {
                         crate::lcu_injector::clear_champion_selections();
                         coordinator.cancel_pending().await;
                     }

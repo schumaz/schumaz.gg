@@ -183,7 +183,7 @@ pub(crate) async fn process_actor_message<D: WsActorDriver>(
         LcuEventActorMsg::WsChampSelect { event_type, data } => {
             let mut current_q = active_queue_id.load(Ordering::Relaxed);
             if event_type != "Delete"
-                && current_q <= 0
+                && current_q == 0
                 && let Some(fetched_q) = driver.fetch_current_queue_id().await
             {
                 active_queue_id.store(fetched_q, Ordering::Relaxed);

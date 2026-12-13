@@ -176,7 +176,7 @@ pub(crate) async fn poll_lcu_session_with_gateway<G, S>(
 
     let existing_q = active_queue_id.load(Ordering::Relaxed);
     let (session_res, fetched_q_opt) = tokio::join!(gateway.get_champ_select_session(), async {
-        if existing_q <= 0 {
+        if existing_q == 0 {
             gateway.get_current_queue_id().await.ok()
         } else {
             None
@@ -186,7 +186,7 @@ pub(crate) async fn poll_lcu_session_with_gateway<G, S>(
     match session_res {
         Ok(Some(session_json)) => {
             let mut current_q = existing_q;
-            if existing_q <= 0
+            if existing_q == 0
                 && let Some(fetched_q) = fetched_q_opt
             {
                 active_queue_id.store(fetched_q, Ordering::Relaxed);

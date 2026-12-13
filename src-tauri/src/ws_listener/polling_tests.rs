@@ -1,7 +1,8 @@
 use super::*;
 use crate::build_provider::ChampionBuild;
 use crate::models::{
-    ChampSelectedPayload, QUEUE_ARAM, QUEUE_ARAM_MAYHEM, QUEUE_ARENA, QUEUE_SOLO_DUO, QueueMode,
+    ChampSelectedPayload, QUEUE_ARAM, QUEUE_ARAM_MAYHEM, QUEUE_ARENA, QUEUE_PRACTICE_TOOL,
+    QUEUE_SOLO_DUO, QueueMode,
 };
 use std::sync::atomic::AtomicUsize;
 
@@ -302,4 +303,16 @@ async fn test_mid_champ_select_bootstrap_poll_across_sr_aram_mayhem_and_arena() 
         h.session.lock().await.last_build = Some(incompatible);
         assert!(h.snapshot().await.build.is_none());
     }
+}
+
+#[tokio::test]
+async fn test_practice_tool_poll_caches_negative_queue_id_without_redundant_fetches() {
+    let h = PollHarness::new(make_session(103, None, 18000), QUEUE_PRACTICE_TOOL);
+    h.poll_once().await;
+    h.poll_once().await;
+
+    assert_eq!(h.queue_id.load(Ordering::SeqCst), QUEUE_PRACTICE_TOOL);
+    assert_eq!(h.counts(), (2, 1, 2, 0));
+    let sel = h.snapshot().await.champ_selected.unwrap();
+    assert_eq!((sel.queue_id, sel.queue_mode), (QUEUE_PRACTICE_TOOL, QueueMode::PracticeTool));
 }

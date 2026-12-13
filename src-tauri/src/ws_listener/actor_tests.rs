@@ -3,7 +3,7 @@ use crate::lcu_injector::{
     TEST_SELECTIONS_LOCK, clear_champion_selections, get_champion_selections,
     set_selected_spell_pair,
 };
-use crate::models::QUEUE_SOLO_DUO;
+use crate::models::{QUEUE_PRACTICE_TOOL, QUEUE_SOLO_DUO};
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
@@ -15,6 +15,7 @@ struct MockActorDriver {
     session_state: Arc<tokio::sync::Mutex<ChampSelectSessionState>>,
     events_order: tokio::sync::Mutex<Vec<String>>,
     poll_calls: AtomicUsize,
+    queue_fetch_calls: AtomicUsize,
 }
 
 impl MockActorDriver {
@@ -27,12 +28,14 @@ impl MockActorDriver {
             session_state: Arc::new(tokio::sync::Mutex::new(ChampSelectSessionState::default())),
             events_order: tokio::sync::Mutex::new(Vec::new()),
             poll_calls: AtomicUsize::new(0),
+            queue_fetch_calls: AtomicUsize::new(0),
         }
     }
 }
 
 impl WsActorDriver for MockActorDriver {
     async fn fetch_current_queue_id(&self) -> Option<i32> {
+        self.queue_fetch_calls.fetch_add(1, Ordering::SeqCst);
         if self.queue_delay_ms > 0 {
             tokio::time::sleep(Duration::from_millis(self.queue_delay_ms)).await;
         }
@@ -193,4 +196,44 @@ async fn test_fifo_actor_processes_probe_and_disconnect_in_order() {
     );
     assert_eq!(driver.poll_calls.load(Ordering::SeqCst), 1);
     assert!(driver.last_gameflow_phase.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn test_practice_tool_negative_queue_id_does_not_refetch_queue_per_ws_event() {
+    let driver = Arc::new(MockActorDriver::new(0, QUEUE_PRACTICE_TOOL));
+    driver
+        .active_queue_id
+        .store(QUEUE_PRACTICE_TOOL, Ordering::Relaxed);
+    let poll_lock = Arc::new(tokio::sync::Mutex::new(()));
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+
+    let driver_task = Arc::clone(&driver);
+    let q_ref = Arc::clone(&driver.active_queue_id);
+    let p_ref = Arc::clone(&driver.last_gameflow_phase);
+    let s_ref = Arc::clone(&driver.session_state);
+    let l_ref = Arc::clone(&poll_lock);
+
+    let handle = tokio::spawn(async move {
+        run_lcu_event_actor_with_driver(driver_task.as_ref(), &q_ref, &p_ref, &s_ref, &l_ref, rx)
+            .await;
+    });
+
+    let payload = serde_json::json!({
+        "localPlayerCellId": 0,
+        "actions": [],
+        "myTeam": [{ "cellId": 0, "championId": 103 }]
+    });
+    tx.send(LcuEventActorMsg::WsChampSelect {
+        event_type: "Update".to_string(),
+        data: payload,
+    })
+    .unwrap();
+    drop(tx);
+    handle.await.unwrap();
+
+    assert_eq!(driver.queue_fetch_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        driver.events_order.lock().await.as_slice(),
+        &["active:103:-1"]
+    );
 }

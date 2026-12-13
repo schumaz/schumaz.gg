@@ -11,7 +11,7 @@ use super::extract::{
 use super::reconcile_state::{
     ChampSelectSessionState, ReconciliationDecision, build_matches_payload,
     evaluate_reconciliation_decision, resolve_effective_build_position,
-    resolve_effective_build_queue_id,
+    resolve_effective_build_queue_id, selection_scope_changed_for_queue,
 };
 use crate::build_provider::ChampionBuild;
 use crate::lcu_injector::{AppliedInjectionState, InjectionReport, UserPreferences};
@@ -178,7 +178,7 @@ where
     };
 
     let mut current_q = q_ref.load(Ordering::Relaxed);
-    if current_q <= 0
+    if current_q == 0
         && let Ok(fetched_q) = gateway.get_current_queue_id().await
     {
         q_ref.store(fetched_q, Ordering::Relaxed);
@@ -241,10 +241,10 @@ where
     let (champion_diverged, need_build_emit, skip_runes, latest_cached_build) = {
         let mut guard = state_ref.lock().await;
         if !initial_diverged
-            && guard.last_payload.as_ref().is_none_or(|p| {
-                p.champion_id != actual.champion_id
-                    || resolve_effective_build_queue_id(p) != build_q_id
-            })
+            && guard
+                .last_payload
+                .as_ref()
+                .is_none_or(|p| selection_scope_changed_for_queue(p, &actual, build_q_id))
         {
             return Ok(if guard.last_payload.is_none() {
                 FinalReconcileOutcome::SessionEnded
@@ -337,3 +337,7 @@ mod tests;
 #[cfg(test)]
 #[path = "reconcile_rune_skip_tests.rs"]
 mod rune_skip_tests;
+
+#[cfg(test)]
+#[path = "reconcile_scope_tests.rs"]
+mod scope_tests;
