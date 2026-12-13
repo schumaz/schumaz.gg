@@ -1,4 +1,5 @@
 import {
+  AriaRole,
   ReactNode,
   useCallback,
   useContext,
@@ -39,6 +40,10 @@ export interface TooltipProps {
   focusable?: boolean;
   /** Optional wrapper class applied to the inline trigger element. */
   triggerClassName?: string;
+  /** Optional ARIA role applied to the trigger element (e.g. `"img"`). */
+  triggerRole?: AriaRole;
+  /** Optional test ID on the trigger element. */
+  triggerTestId?: string;
   /** Optional accessible label on the trigger when `focusable` is enabled. */
   ariaLabel?: string;
   /** Optional test ID on the rendered tooltip portal. */
@@ -56,6 +61,8 @@ export function Tooltip({
   preferredPlacement = "top",
   focusable = true,
   triggerClassName,
+  triggerRole,
+  triggerTestId,
   ariaLabel,
   tooltipTestId,
 }: TooltipProps) {
@@ -165,6 +172,8 @@ export function Tooltip({
     <>
       <span
         ref={triggerRef}
+        role={triggerRole}
+        data-testid={triggerTestId}
         className={`ui-tooltip-trigger${triggerClassName ? ` ${triggerClassName}` : ""}`}
         tabIndex={focusable ? 0 : undefined}
         aria-label={focusable ? ariaLabel : undefined}

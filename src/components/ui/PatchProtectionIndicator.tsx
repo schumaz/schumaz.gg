@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { Tooltip } from "./Tooltip";
 
 interface PatchProtectionIndicatorProps {
   remainingHoursShort: string | null;
@@ -14,43 +14,23 @@ export function PatchProtectionIndicator({
   tooltipText,
   idPrefix = "",
 }: PatchProtectionIndicatorProps) {
-  const [showTooltip, setShowTooltip] = useState(false);
-  const instanceId = useId();
-  const tooltipTestId = `${idPrefix}patch-protection-tooltip`;
-  const tooltipId = `${tooltipTestId}-${instanceId}`;
-
   return (
-    <div
-      className="patch-protection-wrap"
-      onMouseEnter={() => setShowTooltip(true)}
-      onMouseLeave={() => setShowTooltip(false)}
-    >
-      <span
-        role="img"
-        tabIndex={0}
-        className="patch-protection-indicator"
-        data-testid={`${idPrefix}patch-protection-indicator`}
-        aria-label={tooltipText}
-        aria-describedby={showTooltip ? tooltipId : undefined}
-        onFocus={() => setShowTooltip(true)}
-        onBlur={() => setShowTooltip(false)}
+    <div className="patch-protection-wrap">
+      <Tooltip
+        content={tooltipText}
+        preferredPlacement="bottom"
+        triggerClassName="patch-protection-indicator"
+        triggerRole="img"
+        triggerTestId={`${idPrefix}patch-protection-indicator`}
+        ariaLabel={tooltipText}
+        tooltipTestId={`${idPrefix}patch-protection-tooltip`}
       >
         !
-      </span>
+      </Tooltip>
       {remainingHoursShort && (
         <span className="patch-protection-hours" data-testid={`${idPrefix}patch-protection-hours`}>
           {remainingHoursShort}
         </span>
-      )}
-      {showTooltip && (
-        <div
-          id={tooltipId}
-          role="tooltip"
-          className="patch-protection-tooltip"
-          data-testid={tooltipTestId}
-        >
-          {tooltipText}
-        </div>
       )}
     </div>
   );

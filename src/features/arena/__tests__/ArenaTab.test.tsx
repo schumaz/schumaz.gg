@@ -114,7 +114,7 @@ describe("ArenaTab UI", () => {
     expect(screen.getByTestId("arena-champ-volibear")).toBeInTheDocument();
   });
 
-  it("renders Patch dropdown with 48h patch protection badge, tooltip, and manual patch selection", () => {
+  it("renders Patch dropdown with 48h patch protection badge, tooltip, and manual patch selection", async () => {
     const onPatchChange = vi.fn();
     render(
       <ArenaTab
@@ -128,7 +128,7 @@ describe("ArenaTab UI", () => {
       /Volume Protegido \(16\.21\).*Faltam 34h/i
     );
     fireEvent.mouseEnter(screen.getByTestId("arena-patch-protection-indicator"));
-    expect(screen.getByTestId("arena-patch-protection-tooltip")).toHaveTextContent(/34 horas/i);
+    expect(await screen.findByTestId("arena-patch-protection-tooltip")).toHaveTextContent(/34 horas/i);
 
     const patchTrigger = screen.getByTestId("arena-filter-patch");
     fireEvent.click(patchTrigger);

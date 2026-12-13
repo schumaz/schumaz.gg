@@ -197,7 +197,7 @@ describe("RankedTab UI", () => {
     ]);
   });
 
-  it("displays Patch dropdown with 48h protection indicator, tooltip, and manual override", () => {
+  it("displays Patch dropdown with 48h protection indicator, tooltip, and manual override", async () => {
     const onTierListFilterChange = vi.fn();
     render(
       <RankedTab
@@ -229,7 +229,7 @@ describe("RankedTab UI", () => {
     );
     const indicator = screen.getByTestId("ranked-patch-protection-indicator");
     fireEvent.mouseEnter(indicator);
-    const tooltip = screen.getByTestId("ranked-patch-protection-tooltip");
+    const tooltip = await screen.findByTestId("ranked-patch-protection-tooltip");
     expect(tooltip).toHaveTextContent(/48h/i);
     expect(tooltip).toHaveTextContent(/Faltam 38 horas/i);
 

@@ -127,7 +127,7 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     expect(screen.queryByTestId("patch-fallback-badge")).not.toBeInTheDocument();
   });
 
-  it("shows red '!' indicator, remaining hours, and tooltip on hover when 48h patch protection is active", () => {
+  it("shows red '!' indicator, remaining hours, and tooltip on hover when 48h patch protection is active", async () => {
     const onFilterChange = vi.fn();
     render(
       <FiltersHeader
@@ -157,7 +157,7 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     expect(screen.queryByTestId("patch-protection-tooltip")).not.toBeInTheDocument();
     fireEvent.mouseEnter(indicator);
 
-    const tooltip = screen.getByTestId("patch-protection-tooltip");
+    const tooltip = await screen.findByTestId("patch-protection-tooltip");
     expect(tooltip).toBeInTheDocument();
     expect(tooltip).toHaveAttribute("role", "tooltip");
     expect(tooltip).toHaveTextContent(/48h/i);
@@ -168,6 +168,11 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     fireEvent.mouseLeave(indicator);
     expect(screen.queryByTestId("patch-protection-tooltip")).not.toBeInTheDocument();
 
+    fireEvent.focus(indicator);
+    expect(screen.getByTestId("patch-protection-tooltip")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("patch-protection-tooltip")).not.toBeInTheDocument();
+
     const patchTrigger = screen.getByTestId("filter-patch");
     expect(patchTrigger).toHaveAttribute("data-value", "16.21");
     fireEvent.click(patchTrigger);
@@ -176,7 +181,7 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     expect(onFilterChange).toHaveBeenCalledWith("patch", "16.22");
   });
 
-  it("assigns unique DOM IDs across simultaneously mounted FiltersHeader and PatchProtectionIndicator instances", () => {
+  it("assigns unique DOM IDs across simultaneously mounted FiltersHeader and PatchProtectionIndicator instances", async () => {
     const protectedBuild: ChampionBuild = {
       ...mockBuild,
       active_patch: "16.21",
@@ -185,7 +190,7 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
       patch_protection_remaining_hours: 38,
     };
 
-    const { container } = render(
+    render(
       <>
         <FiltersHeader
           build={protectedBuild}
@@ -206,13 +211,13 @@ describe("FiltersHeader — Keyboard, Loading, and Patch Protection", () => {
     expect(indicators).toHaveLength(2);
     indicators.forEach((el) => fireEvent.mouseEnter(el));
 
-    const tooltips = screen.getAllByTestId("patch-protection-tooltip");
+    const tooltips = await screen.findAllByTestId("patch-protection-tooltip");
     expect(tooltips).toHaveLength(2);
     expect(tooltips[0].id).not.toBe(tooltips[1].id);
     expect(indicators[0]).toHaveAttribute("aria-describedby", tooltips[0].id);
     expect(indicators[1]).toHaveAttribute("aria-describedby", tooltips[1].id);
 
-    const allIds = Array.from(container.querySelectorAll("[id]")).map((el) => el.id);
+    const allIds = Array.from(document.querySelectorAll("[id]")).map((el) => el.id);
     expect(allIds.length).toBeGreaterThanOrEqual(18);
     expect(new Set(allIds).size).toBe(allIds.length);
   });
