@@ -38,8 +38,8 @@ export function useRanked(
   const prevLocaleRef = useRef<AppLocale>(locale);
   const autoLaneRef = useRef(false);
   const hydratedIniRef = useRef(Boolean(persistence?.savedFilters));
-  const latestStateRef = useRef({ selectedChampion, filters, tierData, championBuild });
-  latestStateRef.current = { selectedChampion, filters, tierData, championBuild };
+  const latestStateRef = useRef({ isActive, selectedChampion, filters, tierData, championBuild });
+  latestStateRef.current = { isActive, selectedChampion, filters, tierData, championBuild };
 
   const commitFilters = useCallback((next: RankedFilters, persist = true) => {
     latestStateRef.current.filters = next;
@@ -121,8 +121,10 @@ export function useRanked(
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
     setTierError(null);
-    const { selectedChampion: sc, filters: f } = latestStateRef.current;
-    if (sc) fetchChampionBuild(sc, autoLaneRef.current ? null : sc.lane, f);
+    const { isActive: active, selectedChampion: sc, filters: f } = latestStateRef.current;
+    if (!sc) return;
+    if (active) fetchChampionBuild(sc, autoLaneRef.current ? null : sc.lane, f);
+    else { buildSeqRef.current += 1; staleBuildRef.current = true; setBuildLoading(false); }
   }, [locale, fetchChampionBuild]);
 
   useEffect(() => {

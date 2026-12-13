@@ -44,8 +44,8 @@ export function useArena(
   const staleBuildRef = useRef(false);
   const prevLocaleRef = useRef<AppLocale>(locale);
   const hydratedIniRef = useRef(Boolean(persistence?.savedFilters));
-  const latestRef = useRef({ selectedChampion, filters, tierData, championBuild });
-  latestRef.current = { selectedChampion, filters, tierData, championBuild };
+  const latestRef = useRef({ isActive, selectedChampion, filters, tierData, championBuild });
+  latestRef.current = { isActive, selectedChampion, filters, tierData, championBuild };
 
   const applyPatchFilter = useCallback(
     (rawPatch: string): ArenaFilters => {
@@ -128,8 +128,10 @@ export function useArena(
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
     setTierError(null);
-    const { selectedChampion: sc, filters: f } = latestRef.current;
-    if (sc) void fetchChampionBuild(sc, f);
+    const { isActive: active, selectedChampion: sc, filters: f } = latestRef.current;
+    if (!sc) return;
+    if (active) void fetchChampionBuild(sc, f);
+    else { buildSeqRef.current += 1; staleBuildRef.current = true; setBuildLoading(false); }
   }, [locale, fetchChampionBuild]);
 
   useEffect(() => {
