@@ -7,7 +7,7 @@ use super::query::BuildQuery;
 use crate::models::{
     AramAugmentEntry, AramChampionRank, ArenaTierListResponse, RankedTierListResponse,
 };
-use crate::storage::{CacheEnvelope, TieredCache};
+use crate::storage::{CacheEnvelope, DiskCacheHit, TieredCache};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -90,6 +90,21 @@ pub fn build_cache_file_path_for(dir: &Path, query: &BuildQuery<'_>) -> PathBuf 
     ))
 }
 
+pub(crate) fn enrich_cached_build(
+    build: &mut ChampionBuild,
+    query: &BuildQuery<'_>,
+    ddragon_cache: &DataDragonCache,
+) {
+    enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
+        build,
+        ddragon_cache,
+        query.flash_key,
+        query.locale,
+        Some(query.canonical_queue_id()),
+    );
+}
+
+#[cfg(test)]
 pub(crate) fn try_get_ram_cached_build(
     cache_key: &str,
     query: &BuildQuery<'_>,
@@ -100,23 +115,8 @@ pub(crate) fn try_get_ram_cached_build(
         .builds
         .get_ram(&key, Some(BUILD_CACHE_TTL))?;
     let mut build = entry.payload;
-    enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
-        &mut build,
-        ddragon_cache,
-        query.flash_key,
-        query.locale,
-        Some(query.canonical_queue_id()),
-    );
+    enrich_cached_build(&mut build, query, ddragon_cache);
     Some(build)
-}
-
-pub(crate) fn load_disk_build_envelope(
-    query: &BuildQuery<'_>,
-) -> Option<CacheEnvelope<ChampionBuild>> {
-    query.builds_dir.and_then(|dir| {
-        let path = build_cache_file_path_for(dir, query);
-        build_provider_caches().builds.read_disk(&path)
-    })
 }
 
 /// Computes `(disk_created_at_unix, ram_max_ttl)` for an OP.GG payload so that envelopes written
@@ -192,7 +192,7 @@ pub(crate) fn try_get_fresh_disk_build(
     env: &CacheEnvelope<ChampionBuild>,
     query: &BuildQuery<'_>,
     ddragon_cache: &DataDragonCache,
-) -> Option<(ChampionBuild, Option<Duration>)> {
+) -> Option<DiskCacheHit<ChampionBuild>> {
     let now_unix = query.effective_now_unix();
     if !crate::storage::is_envelope_fresh(
         env.created_at_unix,
@@ -221,38 +221,13 @@ pub(crate) fn try_get_fresh_disk_build(
         build.patch_fallback_applied,
         &mut build.patch_protection_remaining_hours,
     );
-    enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
-        &mut build,
-        ddragon_cache,
-        query.flash_key,
-        query.locale,
-        Some(query.canonical_queue_id()),
-    );
-    Some((build, ram_max_ttl))
-}
-
-pub(crate) fn store_ram_cached_build(
-    cache_key: String,
-    patch: &str,
-    build: &ChampionBuild,
-    max_ttl: Option<Duration>,
-) {
-    build_provider_caches()
-        .builds
-        .insert_ram_with_ttl(cache_key, patch, build.clone(), max_ttl);
-}
-
-pub(crate) fn store_disk_build(
-    dir: &Path,
-    query: &BuildQuery<'_>,
-    effective_patch: &str,
-    build: &ChampionBuild,
-    created_at_unix: u64,
-) {
-    let cache_file_path = build_cache_file_path_for(dir, query);
-    let _ = build_provider_caches()
-        .builds
-        .write_disk_at(&cache_file_path, effective_patch, build, created_at_unix);
+    enrich_cached_build(&mut build, query, ddragon_cache);
+    let patch = build.active_patch.clone();
+    Some(DiskCacheHit {
+        payload: build,
+        patch,
+        ram_max_ttl,
+    })
 }
 
 #[cfg(test)]

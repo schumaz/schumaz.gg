@@ -6,16 +6,13 @@ pub use parser::*;
 
 use super::client::{
     OPGG_REST_API_BASE, fetch_opgg_rest_champion_analysis_req, fetch_opgg_versions_from_base,
-    peek_latest_cached_opgg_version,
 };
-use crate::build_provider::cache::{
-    build_provider_caches, disk_hit_fallback_ram_ttl, fallback_aware_cache_timing,
-    is_disk_envelope_patch_valid,
-};
+use crate::build_provider::cache::{build_provider_caches, fallback_aware_cache_timing};
 use crate::build_provider::models::DataDragonCache;
 use crate::build_provider::patch::{extract_patch_trend_timestamps, resolve_effective_patch};
 use crate::build_provider::query::RestAnalysisRequest;
 use crate::models::{AppLocale, RankedTierListResponse};
+use crate::storage::{TieredDiskLookup, TieredFetchOutcome};
 use std::path::Path;
 use std::time::Instant;
 
@@ -58,259 +55,217 @@ pub async fn fetch_ranked_tier_list_with_query(
         query.patch_48h_protection,
         query.locale.as_str()
     );
+    let disk_path = query.ranked_dir.map(|dir| {
+        cache::ranked_tier_list_file_path(
+            dir,
+            target_region,
+            target_tier,
+            manual_patch,
+            query.patch_48h_protection,
+            query.locale,
+        )
+    });
     let cache = &build_provider_caches().ranked_tiers;
 
-    if let Some(entry) = cache.get_ram(&cache_key, Some(cache::RANKED_CACHE_TTL)) {
-        let mut resp = entry.payload;
-        cache::rehydrate_ranked_names(&mut resp, ddragon);
-        crate::logging::record_data_resolution(
-            "ranked_tier_list",
-            "ram_hit",
-            started.elapsed().as_millis(),
-            "",
-        );
-        return Ok(resp);
-    }
-
     cache
-        .coalesce(cache_key.clone(), || async {
-            if let Some(entry) = cache.get_ram(&cache_key, Some(cache::RANKED_CACHE_TTL)) {
-                let mut resp = entry.payload;
-                cache::rehydrate_ranked_names(&mut resp, ddragon);
-                return Ok(resp);
-            }
-
-            let disk_env = query.ranked_dir.and_then(|dir| {
-                let path = cache::ranked_tier_list_file_path(
-                    dir,
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: cache_key,
+                ram_ttl: Some(cache::RANKED_CACHE_TTL),
+                disk_path: disk_path.as_deref(),
+            },
+            |mut entry| {
+                cache::rehydrate_ranked_names(&mut entry.payload, ddragon);
+                Some(entry.payload)
+            },
+            |env| {
+                cache::try_validate_fresh_ranked_disk_envelope(
+                    env,
                     target_region,
-                    target_tier,
                     manual_patch,
-                    query.patch_48h_protection,
-                    query.locale,
-                );
-                cache.read_disk(&path)
-            });
-
-            if let Some(ref env) = disk_env
-                && !env.payload.champions.is_empty()
-                && crate::storage::is_envelope_fresh(
-                    env.created_at_unix,
-                    crate::storage::OPGG_CACHE_TTL_SECS,
                     query.now_unix,
+                    ddragon,
                 )
-            {
-                let known_latest = peek_latest_cached_opgg_version(target_region);
-                if is_disk_envelope_patch_valid(
-                    &env.patch,
-                    manual_patch,
-                    known_latest.as_deref(),
-                    env.payload.patch_fallback_applied,
-                    &env.payload.available_patches,
-                ) {
-                    let mut resp = env.payload.clone();
-                    let ram_max_ttl = disk_hit_fallback_ram_ttl(
-                        env.created_at_unix,
-                        query.now_unix,
-                        resp.patch_fallback_applied,
-                        &mut resp.patch_protection_remaining_hours,
-                    );
-                    cache::rehydrate_ranked_names(&mut resp, ddragon);
-                    cache.insert_ram_with_ttl(cache_key.clone(), env.patch.clone(), resp.clone(), ram_max_ttl);
-                    crate::logging::record_data_resolution(
-                        "ranked_tier_list",
-                        "disk_hit",
-                        started.elapsed().as_millis(),
-                        "",
-                    );
-                    return Ok(resp);
-                }
-            }
+            },
+            |disk_env| async move {
+                let available_versions =
+                    fetch_opgg_versions_from_base(client, query.rest_base, target_region).await;
+                let mut effective_patch = manual_patch
+                    .map(str::to_string)
+                    .unwrap_or_else(|| available_versions.first().cloned().unwrap_or_default());
+                let mut patch_fallback_applied = false;
+                let mut patch_protection_remaining_hours: Option<u32> = None;
+                let mut patch_protection_remaining_seconds: Option<u64> = None;
 
-            let available_versions =
-                fetch_opgg_versions_from_base(client, query.rest_base, target_region).await;
-            let mut effective_patch = manual_patch
-                .map(str::to_string)
-                .unwrap_or_else(|| available_versions.first().cloned().unwrap_or_default());
-            let mut patch_fallback_applied = false;
-            let mut patch_protection_remaining_hours: Option<u32> = None;
-            let mut patch_protection_remaining_seconds: Option<u64> = None;
+                let fetch_res: Result<parser::RestRankedResponse, String> = async {
+                    if let Some(user_patch) = manual_patch {
+                        effective_patch = user_patch.to_string();
+                        cache::fetch_ranked_response(
+                            client,
+                            query.rest_base,
+                            target_region,
+                            target_tier,
+                            Some(user_patch),
+                        )
+                        .await
+                    } else {
+                        let probe_version =
+                            (!effective_patch.is_empty()).then_some(effective_patch.as_str());
+                        let probe_resp = cache::fetch_ranked_response(
+                            client,
+                            query.rest_base,
+                            target_region,
+                            target_tier,
+                            probe_version,
+                        )
+                        .await?;
 
-            let fetch_res: Result<parser::RestRankedResponse, String> = async {
-                if let Some(user_patch) = manual_patch {
-                    effective_patch = user_patch.to_string();
-                    cache::fetch_ranked_response(
-                        client,
-                        query.rest_base,
-                        target_region,
-                        target_tier,
-                        Some(user_patch),
-                    )
-                    .await
-                } else {
-                    let probe_version =
-                        (!effective_patch.is_empty()).then_some(effective_patch.as_str());
-                    let probe_resp = cache::fetch_ranked_response(
-                        client,
-                        query.rest_base,
-                        target_region,
-                        target_tier,
-                        probe_version,
-                    )
-                    .await?;
-
-                    let (meta_version, match_count) =
-                        parser::extract_ranked_meta_from_resp(&probe_resp);
-                    if effective_patch.is_empty()
-                        && let Some(v) = meta_version
-                    {
-                        effective_patch = v;
-                    }
-
-                    if query.patch_48h_protection
-                        && available_versions.len() >= 2
-                        && match_count.unwrap_or(0) < 1000
-                    {
-                        let cached = disk_env.as_ref().map(|e| e.payload.champions.as_slice());
-                        if let Some((champion_id, position)) =
-                            parser::select_trend_probe_target(&probe_resp, cached, ddragon)
-                            && let Ok(analysis_json) = fetch_opgg_rest_champion_analysis_req(
-                                client,
-                                &RestAnalysisRequest {
-                                    rest_base: query.rest_base,
-                                    region: target_region,
-                                    mode: "ranked",
-                                    champion_id,
-                                    position: Some(position),
-                                    tier: target_tier,
-                                    version: Some(&effective_patch),
-                                },
-                            )
-                            .await
+                        let (meta_version, match_count) =
+                            parser::extract_ranked_meta_from_resp(&probe_resp);
+                        if effective_patch.is_empty()
+                            && let Some(v) = meta_version
                         {
-                            let latest_patch = available_versions
-                                .first()
-                                .map(String::as_str)
-                                .unwrap_or(&effective_patch);
-                            let prev_patch = available_versions.get(1).map(String::as_str);
-                            let (created_at_iso, prev_patch_created_at_iso) =
-                                extract_patch_trend_timestamps(
-                                    &analysis_json,
-                                    latest_patch,
-                                    prev_patch,
+                            effective_patch = v;
+                        }
+
+                        if query.patch_48h_protection
+                            && available_versions.len() >= 2
+                            && match_count.unwrap_or(0) < 1000
+                        {
+                            let cached =
+                                disk_env.as_ref().map(|e| e.payload.champions.as_slice());
+                            if let Some((champion_id, position)) =
+                                parser::select_trend_probe_target(&probe_resp, cached, ddragon)
+                                && let Ok(analysis_json) =
+                                    fetch_opgg_rest_champion_analysis_req(
+                                        client,
+                                        &RestAnalysisRequest {
+                                            rest_base: query.rest_base,
+                                            region: target_region,
+                                            mode: "ranked",
+                                            champion_id,
+                                            position: Some(position),
+                                            tier: target_tier,
+                                            version: Some(&effective_patch),
+                                        },
+                                    )
+                                    .await
+                            {
+                                let latest_patch = available_versions
+                                    .first()
+                                    .map(String::as_str)
+                                    .unwrap_or(&effective_patch);
+                                let prev_patch = available_versions.get(1).map(String::as_str);
+                                let (created_at_iso, prev_patch_created_at_iso) =
+                                    extract_patch_trend_timestamps(
+                                        &analysis_json,
+                                        latest_patch,
+                                        prev_patch,
+                                    );
+
+                                let selection = resolve_effective_patch(
+                                    &available_versions,
+                                    created_at_iso,
+                                    prev_patch_created_at_iso,
+                                    match_count,
+                                    query.now_unix,
+                                    None,
+                                    query.patch_48h_protection,
                                 );
+                                effective_patch = selection.effective_patch;
+                                patch_fallback_applied = selection.fallback_applied;
+                                patch_protection_remaining_hours = selection.remaining_hours;
+                                patch_protection_remaining_seconds = selection.remaining_seconds;
 
-                            let selection = resolve_effective_patch(
-                                &available_versions,
-                                created_at_iso,
-                                prev_patch_created_at_iso,
-                                match_count,
-                                query.now_unix,
-                                None,
-                                query.patch_48h_protection,
-                            );
-                            effective_patch = selection.effective_patch;
-                            patch_fallback_applied = selection.fallback_applied;
-                            patch_protection_remaining_hours = selection.remaining_hours;
-                            patch_protection_remaining_seconds = selection.remaining_seconds;
-
-                            if patch_fallback_applied {
-                                cache::fetch_ranked_response(
-                                    client,
-                                    query.rest_base,
-                                    target_region,
-                                    target_tier,
-                                    Some(&effective_patch),
-                                )
-                                .await
+                                if patch_fallback_applied {
+                                    cache::fetch_ranked_response(
+                                        client,
+                                        query.rest_base,
+                                        target_region,
+                                        target_tier,
+                                        Some(&effective_patch),
+                                    )
+                                    .await
+                                } else {
+                                    Ok(probe_resp)
+                                }
                             } else {
                                 Ok(probe_resp)
                             }
                         } else {
                             Ok(probe_resp)
                         }
-                    } else {
-                        Ok(probe_resp)
                     }
                 }
-            }
-            .await;
+                .await;
 
-            let final_resp = match fetch_res {
-                Ok(resp) => resp,
-                Err(err) => {
-                    if let Some(env) = disk_env
-                        && !env.payload.champions.is_empty()
-                    {
-                        let mut resp = env.payload;
-                        cache::rehydrate_ranked_names(&mut resp, ddragon);
-                        crate::logging::record_data_resolution(
-                            "ranked_tier_list",
-                            "stale_fallback",
-                            started.elapsed().as_millis(),
-                            "",
-                        );
-                        return Ok(resp);
+                let final_resp = match fetch_res {
+                    Ok(resp) => resp,
+                    Err(err) => {
+                        if let Some(env) = disk_env
+                            && !env.payload.champions.is_empty()
+                        {
+                            let mut resp = env.payload;
+                            cache::rehydrate_ranked_names(&mut resp, ddragon);
+                            return Ok(TieredFetchOutcome::stale_fallback(resp));
+                        }
+                        return Err(err);
                     }
-                    return Err(err);
-                }
-            };
+                };
 
-            let champions = parser::parse_ranked_tier_list_from_resp(&final_resp, ddragon);
-            let response = RankedTierListResponse {
-                region: target_region.to_string(),
-                tier: target_tier.to_string(),
-                active_patch: effective_patch.clone(),
-                available_patches: available_versions,
-                patch_fallback_applied,
-                patch_protection_remaining_hours,
-                champions,
-            };
-
-            if !response.champions.is_empty() {
-                let positions_dir = (query.rest_base == OPGG_REST_API_BASE)
-                    .then(|| {
-                        crate::storage::global_paths().map(|p| p.opgg_positions_dir.as_path())
-                    })
-                    .flatten();
-                let pos_patch =
-                    (!effective_patch.is_empty()).then_some(effective_patch.as_str());
-                let positions_map = parser::extract_positions_map_from_ranked_resp(&final_resp);
-                super::positions::seed_champion_positions_map(
-                    query.rest_base,
-                    target_region,
-                    target_tier,
-                    pos_patch,
-                    positions_map,
-                    positions_dir,
-                );
-                let (disk_created_at, ram_max_ttl) = fallback_aware_cache_timing(
-                    query.now_unix,
+                let champions = parser::parse_ranked_tier_list_from_resp(&final_resp, ddragon);
+                let response = RankedTierListResponse {
+                    region: target_region.to_string(),
+                    tier: target_tier.to_string(),
+                    active_patch: effective_patch.clone(),
+                    available_patches: available_versions,
                     patch_fallback_applied,
-                    patch_protection_remaining_seconds,
-                );
-                if let Some(dir) = query.ranked_dir {
-                    let path = cache::ranked_tier_list_file_path(
-                        dir,
+                    patch_protection_remaining_hours,
+                    champions,
+                };
+
+                if !response.champions.is_empty() {
+                    let positions_dir = (query.rest_base == OPGG_REST_API_BASE)
+                        .then(|| {
+                            crate::storage::global_paths().map(|p| p.opgg_positions_dir.as_path())
+                        })
+                        .flatten();
+                    let pos_patch =
+                        (!effective_patch.is_empty()).then_some(effective_patch.as_str());
+                    let positions_map =
+                        parser::extract_positions_map_from_ranked_resp(&final_resp);
+                    super::positions::seed_champion_positions_map(
+                        query.rest_base,
                         target_region,
                         target_tier,
-                        manual_patch,
-                        query.patch_48h_protection,
-                        query.locale,
+                        pos_patch,
+                        positions_map,
+                        positions_dir,
                     );
-                    let _ = cache.write_disk_at(&path, &effective_patch, &response, disk_created_at);
+                    let (disk_created_at, ram_max_ttl) = fallback_aware_cache_timing(
+                        query.now_unix,
+                        patch_fallback_applied,
+                        patch_protection_remaining_seconds,
+                    );
+                    return Ok(TieredFetchOutcome::network_persisted(
+                        response,
+                        effective_patch,
+                        disk_created_at,
+                        ram_max_ttl,
+                    ));
                 }
-                cache.insert_ram_with_ttl(cache_key.clone(), &effective_patch, response.clone(), ram_max_ttl);
-            }
 
-            crate::logging::record_data_resolution(
-                "ranked_tier_list",
-                "network",
-                started.elapsed().as_millis(),
-                "",
-            );
-            Ok(response)
-        })
+                Ok(TieredFetchOutcome::network_uncached(response))
+            },
+            |source| {
+                crate::logging::record_data_resolution(
+                    "ranked_tier_list",
+                    source.as_metric_str(),
+                    started.elapsed().as_millis(),
+                    "",
+                );
+            },
+        )
         .await
 }
 

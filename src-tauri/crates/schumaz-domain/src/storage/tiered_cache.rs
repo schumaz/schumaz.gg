@@ -1,4 +1,7 @@
 mod disk;
+mod pipeline;
+
+pub use pipeline::*;
 
 use std::collections::HashMap;
 use std::future::Future;
