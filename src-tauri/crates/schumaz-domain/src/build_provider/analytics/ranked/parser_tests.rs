@@ -130,3 +130,139 @@ fn test_parse_ranked_tier_list_normalizes_tiers_and_assigns_cross_lane_overall_r
     assert_eq!(list[3].tier, 2);
     assert_eq!(list[3].overall_rank, 4);
 }
+
+#[test]
+fn test_select_trend_probe_target_from_live_tier_list_ranks_by_play_then_pick_rate() {
+    use crate::models::ChampionProfile;
+    use serde::Deserialize;
+
+    let with_play = parser::RestRankedResponse::deserialize(&serde_json::json!({
+        "data": [
+            {
+                "id": 86,
+                "positions": [{ "name": "TOP", "stats": { "play": 40, "pick_rate": 0.04 } }]
+            },
+            {
+                "id": 222,
+                "positions": [{ "name": "ADC", "stats": { "play": 120, "pick_rate": 0.14 } }]
+            },
+            {
+                "id": 245,
+                "positions": [{ "name": "JUNGLE", "stats": { "play": 90, "pick_rate": 0.08 } }]
+            }
+        ]
+    }))
+    .unwrap();
+    assert_eq!(
+        parser::select_trend_probe_target(&with_play, None, &test_ddragon()),
+        Some((222, "adc"))
+    );
+
+    let without_play = parser::RestRankedResponse::deserialize(&serde_json::json!({
+        "data": [
+            {
+                "id": 86,
+                "positions": [{ "name": "TOP", "stats": { "pick_rate": 0.04 } }]
+            },
+            {
+                "id": 245,
+                "positions": [{ "name": "JUNGLE", "stats": { "pick_rate": 0.09 } }]
+            }
+        ]
+    }))
+    .unwrap();
+    assert_eq!(
+        parser::select_trend_probe_target(&without_play, None, &test_ddragon()),
+        Some((245, "jungle"))
+    );
+
+    let without_positions = parser::RestRankedResponse::deserialize(&serde_json::json!({
+        "data": [
+            { "id": 86, "average_stats": { "play": 20 }, "positions": [] },
+            { "id": 222, "average_stats": { "play": 75 }, "positions": [] }
+        ]
+    }))
+    .unwrap();
+    let mut dd = test_ddragon();
+    dd.champion_profiles.insert(
+        222,
+        ChampionProfile {
+            tags: vec!["Marksman".to_string()],
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        parser::select_trend_probe_target(&without_positions, None, &dd),
+        Some((222, "adc"))
+    );
+}
+
+#[test]
+fn test_select_trend_probe_target_falls_back_to_cached_tier_list_then_ddragon_then_none() {
+    use crate::models::{ChampionProfile, RankedChampionEntry};
+    use serde::Deserialize;
+
+    let empty_live = parser::RestRankedResponse::deserialize(&serde_json::json!({
+        "data": []
+    }))
+    .unwrap();
+
+    let cached = vec![
+        RankedChampionEntry {
+            id: 86,
+            key: "garen".to_string(),
+            name: "Garen".to_string(),
+            icon_url: String::new(),
+            lane: RankedLane::Top,
+            tier: 1,
+            rank: 4,
+            overall_rank: 5,
+            win_rate: Some(50.5),
+            pick_rate: Some(0.8),
+            ban_rate: None,
+            role_rate: Some(90.0),
+        },
+        RankedChampionEntry {
+            id: 222,
+            key: "jinx".to_string(),
+            name: "Jinx".to_string(),
+            icon_url: String::new(),
+            lane: RankedLane::Adc,
+            tier: 0,
+            rank: 1,
+            overall_rank: 1,
+            win_rate: Some(52.1),
+            pick_rate: Some(11.5),
+            ban_rate: None,
+            role_rate: Some(98.0),
+        },
+    ];
+    assert_eq!(
+        parser::select_trend_probe_target(&empty_live, Some(&cached), &test_ddragon()),
+        Some((222, "adc"))
+    );
+
+    let mut dd = test_ddragon();
+    assert_eq!(
+        parser::select_trend_probe_target(&empty_live, None, &dd),
+        Some((86, "mid"))
+    );
+
+    dd.champion_profiles.insert(
+        86,
+        ChampionProfile {
+            tags: vec!["Fighter".to_string()],
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        parser::select_trend_probe_target(&empty_live, None, &dd),
+        Some((86, "top"))
+    );
+
+    let empty_dd = DataDragonCache::default();
+    assert_eq!(
+        parser::select_trend_probe_target(&empty_live, None, &empty_dd),
+        None
+    );
+}

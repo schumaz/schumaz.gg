@@ -19,8 +19,6 @@ use crate::models::{AppLocale, RankedTierListResponse};
 use std::path::Path;
 use std::time::Instant;
 
-const TREND_PROBE_CHAMPION_ID: i32 = 103; // Ahri (high play-rate reference for patch release timestamp)
-
 #[derive(Debug, Clone, Copy)]
 pub struct RankedTierQuery<'a> {
     pub rest_base: &'a str,
@@ -173,21 +171,23 @@ pub async fn fetch_ranked_tier_list_with_query(
                         && available_versions.len() >= 2
                         && match_count.unwrap_or(0) < 1000
                     {
-                        let probe_analysis = fetch_opgg_rest_champion_analysis_req(
-                            client,
-                            &RestAnalysisRequest {
-                                rest_base: query.rest_base,
-                                region: target_region,
-                                mode: "ranked",
-                                champion_id: TREND_PROBE_CHAMPION_ID,
-                                position: Some("mid"),
-                                tier: target_tier,
-                                version: Some(&effective_patch),
-                            },
-                        )
-                        .await;
-
-                        if let Ok(analysis_json) = probe_analysis {
+                        let cached = disk_env.as_ref().map(|e| e.payload.champions.as_slice());
+                        if let Some((champion_id, position)) =
+                            parser::select_trend_probe_target(&probe_resp, cached, ddragon)
+                            && let Ok(analysis_json) = fetch_opgg_rest_champion_analysis_req(
+                                client,
+                                &RestAnalysisRequest {
+                                    rest_base: query.rest_base,
+                                    region: target_region,
+                                    mode: "ranked",
+                                    champion_id,
+                                    position: Some(position),
+                                    tier: target_tier,
+                                    version: Some(&effective_patch),
+                                },
+                            )
+                            .await
+                        {
                             let latest_patch = available_versions
                                 .first()
                                 .map(String::as_str)

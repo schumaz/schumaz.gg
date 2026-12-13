@@ -46,9 +46,9 @@ async fn test_fetch_ranked_tier_list_applies_48h_patch_protection_and_manual_ove
             "meta": { "version": "16.22", "match_count": 150 },
             "data": [
                 {
-                    "id": 103,
+                    "id": 222,
                     "positions": [
-                        { "name": "MID", "stats": { "win_rate": 0.49, "pick_rate": 0.05, "tier_data": { "tier": 2, "rank": 5 } } }
+                        { "name": "ADC", "stats": { "win_rate": 0.49, "pick_rate": 0.14, "tier_data": { "tier": 2, "rank": 5 } } }
                     ]
                 }
             ]
@@ -59,7 +59,7 @@ async fn test_fetch_ranked_tier_list_applies_48h_patch_protection_and_manual_ove
     let created_at = "2026-11-14T08:00:00Z";
     let now_unix = parse_iso8601_to_unix(created_at).unwrap() + 10 * 3600;
     Mock::given(method("GET"))
-        .and(path("/ranked_48h/global/champions/ranked/103/mid"))
+        .and(path("/ranked_48h/global/champions/ranked/222/adc"))
         .and(query_param("tier", "emerald_plus"))
         .and(query_param("version", "16.22"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({

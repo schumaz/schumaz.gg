@@ -249,3 +249,98 @@ pub(super) fn extract_ranked_meta_from_resp(
     });
     (version, match_count)
 }
+
+fn ranked_lane_to_opgg_position(lane: RankedLane) -> &'static str {
+    match lane {
+        RankedLane::Top => "top",
+        RankedLane::Jungle => "jungle",
+        RankedLane::Mid => "mid",
+        RankedLane::Adc => "adc",
+        RankedLane::Support => "support",
+    }
+}
+
+fn infer_probe_lane_from_ddragon(ddragon: &DataDragonCache, champion_id: i32) -> &'static str {
+    match ddragon
+        .champion_profiles
+        .get(&champion_id)
+        .and_then(|p| p.tags.first())
+        .map(String::as_str)
+    {
+        Some("Marksman") => "adc",
+        Some("Support") => "support",
+        Some("Fighter" | "Tank") => "top",
+        _ => "mid",
+    }
+}
+
+/// Derives a deterministic `(champion_id, opgg_position)` target for the 48h patch-age trend probe
+/// from the live ranked response, falling back to a cached tier list or the DataDragon catalog
+/// without relying on any hardcoded champion ID.
+pub(super) fn select_trend_probe_target(
+    live_resp: &RestRankedResponse,
+    cached_champions: Option<&[RankedChampionEntry]>,
+    ddragon: &DataDragonCache,
+) -> Option<(i32, &'static str)> {
+    let live_lane = live_resp
+        .data
+        .iter()
+        .filter(|c| c.id > 0)
+        .flat_map(|c| {
+            let avg_play = c.average_stats.as_ref().and_then(|s| s.play);
+            c.positions.iter().filter_map(move |pos| {
+                let lane = parse_ranked_lane(&pos.name)?;
+                let stats = pos.stats.as_ref();
+                let play = stats.and_then(|s| s.play).or(avg_play).unwrap_or(0);
+                let pick = normalize_raw_pct(stats.and_then(|s| s.pick_rate));
+                let role = normalize_raw_pct(stats.and_then(|s| s.role_rate));
+                Some((c.id, lane, play, pick, role))
+            })
+        })
+        .min_by(|a, b| {
+            b.2.cmp(&a.2)
+                .then_with(|| b.3.total_cmp(&a.3))
+                .then_with(|| b.4.total_cmp(&a.4))
+                .then_with(|| a.0.cmp(&b.0))
+                .then_with(|| lane_sort_order(a.1).cmp(&lane_sort_order(b.1)))
+        });
+    if let Some((champ_id, lane, _, _, _)) = live_lane {
+        return Some((champ_id, ranked_lane_to_opgg_position(lane)));
+    }
+
+    if let Some(champ) = live_resp.data.iter().filter(|c| c.id > 0).min_by(|a, b| {
+        let a_play = a.average_stats.as_ref().and_then(|s| s.play).unwrap_or(0);
+        let b_play = b.average_stats.as_ref().and_then(|s| s.play).unwrap_or(0);
+        b_play.cmp(&a_play).then_with(|| a.id.cmp(&b.id))
+    }) {
+        return Some((champ.id, infer_probe_lane_from_ddragon(ddragon, champ.id)));
+    }
+
+    if let Some(entry) = cached_champions
+        .unwrap_or(&[])
+        .iter()
+        .filter(|e| e.id > 0)
+        .min_by(|a, b| {
+            let a_pick = a.pick_rate.filter(|v| v.is_finite()).unwrap_or(-1.0);
+            let b_pick = b.pick_rate.filter(|v| v.is_finite()).unwrap_or(-1.0);
+            let a_ord = if a.overall_rank > 0 { a.overall_rank } else { i32::MAX };
+            let b_ord = if b.overall_rank > 0 { b.overall_rank } else { i32::MAX };
+            b_pick
+                .total_cmp(&a_pick)
+                .then_with(|| a_ord.cmp(&b_ord))
+                .then_with(|| a.tier.cmp(&b.tier))
+                .then_with(|| a.id.cmp(&b.id))
+                .then_with(|| lane_sort_order(a.lane).cmp(&lane_sort_order(b.lane)))
+        })
+    {
+        return Some((entry.id, ranked_lane_to_opgg_position(entry.lane)));
+    }
+
+    ddragon
+        .champions
+        .keys()
+        .copied()
+        .filter(|&id| id > 0)
+        .min()
+        .map(|id| (id, infer_probe_lane_from_ddragon(ddragon, id)))
+}
