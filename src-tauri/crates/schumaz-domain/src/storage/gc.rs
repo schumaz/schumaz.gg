@@ -260,6 +260,9 @@ pub fn clear_local_cache_at(
     paths: &AppPaths,
     scope: CacheClearScope,
 ) -> Result<LocalCacheInfo, String> {
+    if matches!(scope, CacheClearScope::Images | CacheClearScope::All) {
+        super::assets::invalidate_pending_asset_writes(&paths.assets_dir);
+    }
     let mut files = Vec::new();
     collect_files_recursive(&paths.cache_dir, &mut files);
     for path in files {

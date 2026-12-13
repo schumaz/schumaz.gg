@@ -1,16 +1,20 @@
 #[path = "assets/fetcher.rs"]
 mod fetcher;
+#[path = "assets/persist.rs"]
+mod persist;
 #[path = "assets/singleflight.rs"]
 mod singleflight;
 
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use bytes::Bytes;
 
-use self::fetcher::fetch_and_cache_asset;
+use self::fetcher::fetch_remote_asset;
+use self::persist::{PendingAssetWrites, global_pending_writes};
 pub use self::singleflight::AssetSingleflight;
 use self::singleflight::{FlightStep, global_singleflight};
 use super::paths::{force_touch_mtime_at, should_touch_mtime};
@@ -223,6 +227,26 @@ async fn read_cached_asset_async(
         .flatten()
 }
 
+async fn lookup_cached_asset(
+    pending: &PendingAssetWrites,
+    cache_path: &Path,
+    ext: &'static str,
+) -> Option<(Vec<u8>, &'static str)> {
+    if let Some((bytes, mime)) = pending.get(cache_path) {
+        crate::logging::metrics::record_cache_ram_hit();
+        return Some((bytes.to_vec(), mime));
+    }
+    if let Some((bytes, mime)) = read_cached_asset_async(cache_path.to_path_buf(), ext).await {
+        crate::logging::metrics::record_cache_disk_hit();
+        return Some((bytes, mime));
+    }
+    None
+}
+
+pub(crate) fn invalidate_pending_asset_writes(assets_dir: &Path) {
+    global_pending_writes().invalidate_dir(assets_dir);
+}
+
 pub async fn serve_cached_or_fetch_asset(
     paths: &AppPaths,
     client: &reqwest::Client,
@@ -237,23 +261,32 @@ async fn serve_cached_or_fetch_asset_with_policy(
     url: &str,
     allow_unlisted_for_tests: bool,
 ) -> Result<(Vec<u8>, &'static str), u16> {
-    serve_cached_or_fetch_asset_internal(
+    serve_cached_or_fetch_asset_with_scheduler(
         global_singleflight(),
+        global_pending_writes(),
         paths,
         client,
         url,
         allow_unlisted_for_tests,
+        |pending_store, cache_path, bytes, mime| {
+            pending_store.schedule_write(cache_path, bytes, mime);
+        },
     )
     .await
 }
 
-async fn serve_cached_or_fetch_asset_internal(
+async fn serve_cached_or_fetch_asset_with_scheduler<S>(
     flight: &AssetSingleflight,
+    pending: &Arc<PendingAssetWrites>,
     paths: &AppPaths,
     client: &reqwest::Client,
     url: &str,
     allow_unlisted_for_tests: bool,
-) -> Result<(Vec<u8>, &'static str), u16> {
+    mut schedule_persist: S,
+) -> Result<(Vec<u8>, &'static str), u16>
+where
+    S: FnMut(&Arc<PendingAssetWrites>, PathBuf, Bytes, &'static str),
+{
     if !allow_unlisted_for_tests && !is_allowed_asset_url(url) {
         return Err(403);
     }
@@ -261,9 +294,8 @@ async fn serve_cached_or_fetch_asset_internal(
     let ext = extract_asset_extension(url);
     let cache_path = asset_cache_path(paths, url);
 
-    if let Some((bytes, mime)) = read_cached_asset_async(cache_path.clone(), ext).await {
-        crate::logging::metrics::record_cache_disk_hit();
-        return Ok((bytes, mime));
+    if let Some(hit) = lookup_cached_asset(pending, &cache_path, ext).await {
+        return Ok(hit);
     }
 
     let key = (cache_path.clone(), url.to_string());
@@ -285,19 +317,20 @@ async fn serve_cached_or_fetch_asset_internal(
                         break;
                     }
                 }
-                if let Some((bytes, mime)) = read_cached_asset_async(cache_path.clone(), ext).await {
-                    crate::logging::metrics::record_cache_disk_hit();
-                    return Ok((bytes, mime));
+                if let Some(hit) = lookup_cached_asset(pending, &cache_path, ext).await {
+                    return Ok(hit);
                 }
             }
             FlightStep::Lead(guard) => {
-                if let Some((bytes, mime)) = read_cached_asset_async(cache_path.clone(), ext).await {
-                    crate::logging::metrics::record_cache_disk_hit();
+                if let Some((bytes, mime)) = lookup_cached_asset(pending, &cache_path, ext).await {
                     guard.complete(Ok((Bytes::from(bytes.clone()), mime)));
                     return Ok((bytes, mime));
                 }
 
-                let result = fetch_and_cache_asset(client, url, &cache_path, ext).await;
+                let result = fetch_remote_asset(client, url, ext).await;
+                if let Ok((bytes, mime)) = &result {
+                    schedule_persist(pending, cache_path.clone(), bytes.clone(), mime);
+                }
                 guard.complete(result.clone());
                 return result.map(|(bytes, mime)| (bytes.to_vec(), mime));
             }

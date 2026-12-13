@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -7,7 +6,6 @@ use tokio::sync::Semaphore;
 
 use super::mime_type_for_ext_or_bytes;
 use super::singleflight::AssetSharedResult;
-use crate::storage::atomic_write;
 
 const MAX_CONCURRENT_ASSET_FETCHES: usize = 8;
 const MAX_ASSET_FETCH_ATTEMPTS: usize = 3;
@@ -56,12 +54,11 @@ async fn try_fetch_asset_once(
     Ok((bytes, code))
 }
 
-/// Downloads a remote asset with bounded concurrency and transient-failure retries, writing
-/// non-empty payloads atomically into the disk cache.
-pub(super) async fn fetch_and_cache_asset(
+/// Downloads a remote asset with bounded concurrency and transient-failure retries without
+/// blocking delivery on disk cache persistence.
+pub(super) async fn fetch_remote_asset(
     client: &reqwest::Client,
     url: &str,
-    cache_path: &Path,
     ext: &str,
 ) -> AssetSharedResult {
     crate::logging::metrics::record_cache_miss();
@@ -70,27 +67,6 @@ pub(super) async fn fetch_and_cache_asset(
         match try_fetch_asset_once(client, url).await {
             Ok((bytes, code)) => {
                 crate::logging::metrics::record_http_status(code);
-                let path_buf = cache_path.to_path_buf();
-                let bytes_for_write = bytes.clone();
-                let write_res = tokio::task::spawn_blocking(move || {
-                    atomic_write(&path_buf, &bytes_for_write)
-                })
-                .await;
-                match write_res {
-                    Ok(Ok(())) => {}
-                    Ok(Err(err)) => {
-                        crate::logging::log_warn(
-                            "storage.assets",
-                            format!("event=asset_io_error err={err}"),
-                        );
-                    }
-                    Err(err) => {
-                        crate::logging::log_warn(
-                            "storage.assets",
-                            format!("event=asset_io_error err={err}"),
-                        );
-                    }
-                }
                 let mime = mime_type_for_ext_or_bytes(ext, &bytes);
                 return Ok((bytes, mime));
             }
