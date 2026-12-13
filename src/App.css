@@ -9,6 +9,8 @@
 @import "./components/ui/LobbySlotsBar.css";
 @import "./components/ui/ArenaPanel.css";
 @import "./components/ui/RuneTree.css";
+@import "./components/ui/RunePagesSelector.css";
+@import "./components/ui/RuneMayhemNotice.css";
 @import "./components/ui/SpellsBar.css";
 @import "./components/ui/ItemBlocks.css";
 @import "./components/ui/SkillOrderCard.css";
@@ -29,6 +31,7 @@
 @import "./features/profile/MatchLoadoutSlots.css";
 @import "./features/profile/ProfileMatches.css";
 @import "./features/profile/ProfileMasteriesModal.css";
+@import "./features/profile/MatchScoreboardCells.css";
 @import "./features/profile/MatchScoreboard.css";
 @import "./features/ranked/RankedTab.css";
 @import "./features/arena/ArenaTab.css";

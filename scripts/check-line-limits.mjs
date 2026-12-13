@@ -16,8 +16,6 @@ export const LEGACY_BASELINE = {
   "scripts/build-desktop.mjs": 436,
   "scripts/generate-release-notes.mjs": 401,
   "scripts/sweep-cargo-target.mjs": 487,
-  "src/components/ui/RuneTree.css": 507,
-  "src/features/profile/MatchScoreboard.css": 630,
   "src/styles/TierListShared.css": 457,
   "src/styles/cards-controls.css": 470,
   "src/styles/tokens-shell.css": 554,

@@ -185,7 +185,11 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
 
   it("replaces dead <840px breakpoints in RuneTree and ProfileMasteriesModal, wraps rune pills, and scales scoreboard badge and masteries modal", () => {
     const runeTreeCss = readFileSync("src/components/ui/RuneTree.css", "utf8") as string;
-    const scoreboardCss = readFileSync("src/features/profile/MatchScoreboard.css", "utf8") as string;
+    const runePagesCss = readFileSync("src/components/ui/RunePagesSelector.css", "utf8") as string;
+    const scoreboardCellsCss = readFileSync(
+      "src/features/profile/MatchScoreboardCells.css",
+      "utf8"
+    ) as string;
     const masteriesModalCss = readFileSync(
       "src/features/profile/ProfileMasteriesModal.css",
       "utf8"
@@ -194,10 +198,10 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(runeTreeCss).not.toContain("@media (max-width: 600px)");
     expect(runeTreeCss).toMatch(/\.card\.runes-tree-card\s*\{[^}]*container-type:\s*inline-size;/);
     expect(runeTreeCss).toContain("@container runes-tree (max-width: 490px)");
-    expect(runeTreeCss).toMatch(/\.rune-pages-options\s*\{[^}]*flex-wrap:\s*wrap;/);
-    expect(runeTreeCss).toMatch(/\.rune-page-btn\s*\{[^}]*flex:\s*1\s+1\s+[0-9.]+rem;/);
+    expect(runePagesCss).toMatch(/\.rune-pages-options\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(runePagesCss).toMatch(/\.rune-page-btn\s*\{[^}]*flex:\s*1\s+1\s+[0-9.]+rem;/);
 
-    expect(scoreboardCss).toMatch(
+    expect(scoreboardCellsCss).toMatch(
       /\.sb-level-badge\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/
     );
 
