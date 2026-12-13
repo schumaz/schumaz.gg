@@ -113,8 +113,6 @@
   padding: 8px 12px;
   border-radius: 10px;
   background: rgba(19, 20, 26, 0.94);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-highlight);
 }
 

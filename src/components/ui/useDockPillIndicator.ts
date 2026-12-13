@@ -1,5 +1,7 @@
-import { RefObject, useLayoutEffect, useRef, useState } from "react";
+import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActiveTab } from "../../types";
+
+const PILL_TRANSITION_FALLBACK_MS = 300;
 
 export interface DockPillRect {
   left: number;
@@ -113,6 +115,44 @@ export function useDockPillIndicator(
     observer.observe(nav);
     return () => observer.disconnect();
   }, [navRef]);
+
+  useEffect(() => {
+    if (!rect.animated) {
+      return;
+    }
+
+    const nav = navRef.current;
+    if (!nav) {
+      return;
+    }
+
+    const stopAnimation = () => {
+      setRect((prev) => (prev.animated ? { ...prev, animated: false } : prev));
+    };
+
+    const handleTransitionEnd = (event: TransitionEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.classList.contains("dock-active-pill")) {
+        return;
+      }
+      if (
+        event.propertyName &&
+        event.propertyName !== "transform" &&
+        event.propertyName !== "width"
+      ) {
+        return;
+      }
+      stopAnimation();
+    };
+
+    nav.addEventListener("transitionend", handleTransitionEnd);
+    const fallbackTimer = window.setTimeout(stopAnimation, PILL_TRANSITION_FALLBACK_MS);
+
+    return () => {
+      nav.removeEventListener("transitionend", handleTransitionEnd);
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [navRef, rect.animated, rect.left, rect.top, rect.width, rect.height]);
 
   return rect;
 }

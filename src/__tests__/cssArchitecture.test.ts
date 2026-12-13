@@ -134,8 +134,9 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       /\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/
     );
     expect(tokensCss).toMatch(
-      /\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
+      /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
     );
+    expect(tokensCss).not.toMatch(/\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*/);
     expect(tokensCss).toContain(".gpu-effects-disabled .card::before");
 
     expect(matchesCss).not.toMatch(/transition:\s*all\b/);
@@ -208,5 +209,13 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(masteriesModalCss).toMatch(
       /\.masteries-summary-strip\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
     );
+  });
+
+  it("removes sticky backdrop-filter on ranked headers and permanent will-change on modal-dialog", () => {
+    const rankedCss = readFileSync("src/features/ranked/RankedTab.css", "utf8") as string;
+    const modalCss = readFileSync("src/components/ui/Modal.css", "utf8") as string;
+
+    expect(rankedCss).not.toMatch(/^\.ranked-lane-section-header\s*\{[^}]*backdrop-filter/m);
+    expect(modalCss).not.toMatch(/^\.modal-dialog\s*\{[^}]*will-change/m);
   });
 });

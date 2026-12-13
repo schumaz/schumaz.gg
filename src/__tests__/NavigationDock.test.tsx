@@ -1,7 +1,7 @@
 // @ts-expect-error type error without @types/node package
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { NavigationDock } from "../components/ui/NavigationDock";
 import type { ActiveTab } from "../types";
 import tokensShellCss from "../styles/tokens-shell.css?raw";
@@ -14,6 +14,8 @@ let injectedStyleEl: HTMLStyleElement | null = null;
 afterEach(() => {
   injectedStyleEl?.remove();
   injectedStyleEl = null;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 function collectCssFiles(dir: string): string[] {
@@ -99,5 +101,38 @@ describe("NavigationDock unified static amethyst stylesheet", () => {
     for (const snapshot of otherSnapshots) {
       expect(snapshot).toEqual(profileSnapshot);
     }
+  });
+
+  it("removes .is-animated from .dock-active-pill on transitionend and via fallback timer", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(110);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(36);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("aria-current") === "page" && this.textContent?.includes("Run") ? 120 : 8;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(5);
+
+    const { container, rerender } = render(
+      <NavigationDock activeTab="profile" onTabChange={vi.fn()} />
+    );
+
+    const initialPill = container.querySelector(".dock-active-pill") as HTMLElement;
+    expect(initialPill).not.toBeNull();
+    expect(initialPill).not.toHaveClass("is-animated");
+
+    rerender(<NavigationDock activeTab="runes" onTabChange={vi.fn()} />);
+    const animatedPill = container.querySelector(".dock-active-pill") as HTMLElement;
+    expect(animatedPill).toHaveClass("is-animated");
+
+    fireEvent.transitionEnd(animatedPill);
+    expect(animatedPill).not.toHaveClass("is-animated");
+
+    vi.useFakeTimers();
+    rerender(<NavigationDock activeTab="ranked" onTabChange={vi.fn()} />);
+    expect(container.querySelector(".dock-active-pill")).toHaveClass("is-animated");
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(container.querySelector(".dock-active-pill")).not.toHaveClass("is-animated");
   });
 });
