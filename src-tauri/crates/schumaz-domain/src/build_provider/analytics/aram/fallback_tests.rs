@@ -1,12 +1,13 @@
 use super::augments::{AramAugmentsQuery, fetch_aram_mayhem_augments_internal};
-use super::cache::{aram_augments_cache_key, aram_augments_file_path};
+use super::cache::{aram_augments_cache_key, aram_augments_file_path, aram_tier_file_path};
 use super::{AramTierQuery, fetch_aram_tier_list_internal};
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{
-    AppLocale, AramAugmentEntry, AramMode, ArenaAugmentMetadata, ChampionMetadata,
+    AppLocale, AramAugmentEntry, AramChampionRank, AramMode, ArenaAugmentMetadata, ChampionMetadata,
 };
 use std::collections::HashMap;
+use std::time::Duration;
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -316,4 +317,30 @@ async fn test_mayhem_tier_list_uses_rest_primary_and_isolates_html_fallback() {
     .await
     .unwrap();
     assert_eq!((fallback.len(), fallback[0].id, fallback[0].tier), (1, 4, 0));
+}
+
+#[tokio::test]
+async fn test_tier_list_coalesces_concurrent_disk_probe_and_stale_fallback() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_aram_coalesce_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (dd, client, server) = (make_dd(), reqwest::Client::new(), MockServer::start().await);
+    let stale_tier = vec![AramChampionRank {
+        id: 4, key: "twistedfate".to_string(), name: "Old".to_string(), icon_url: String::new(),
+        tier: 0, rank: 1, win_rate: Some(53.0), pick_rate: Some(5.0),
+    }];
+    crate::storage::write_lz4_envelope_at(
+        &aram_tier_file_path(&dir, AramMode::Aram, AppLocale::PtBr), "16.24", &stale_tier, 1,
+    ).unwrap();
+    Mock::given(method("GET")).and(path("/aram_coalesce_down"))
+        .respond_with(ResponseTemplate::new(503).set_delay(Duration::from_millis(40)))
+        .expect(1).mount(&server).await;
+    let (rest_url, unused_html) = (format!("{}/aram_coalesce_down", server.uri()), format!("{}/u", server.uri()));
+    let query = AramTierQuery {
+        mode: AramMode::Aram, aram_rest_url: &rest_url, mayhem_web_url: &unused_html,
+        locale: AppLocale::PtBr, aram_dir: Some(&dir), known_latest: Some("16.25"), html_fallback_enabled: false,
+    };
+    let (res_a, res_b) = tokio::join!(fetch_aram_tier_list_internal(&client, &query, &dd), fetch_aram_tier_list_internal(&client, &query, &dd));
+    assert_eq!((res_a.unwrap()[0].name.as_str(), res_b.unwrap()[0].name.as_str()), ("Twisted Fate", "Twisted Fate"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

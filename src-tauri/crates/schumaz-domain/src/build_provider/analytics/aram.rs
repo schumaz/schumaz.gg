@@ -112,24 +112,18 @@ fn try_get_ram_tier_list(
     Some(list)
 }
 
-fn promote_fresh_disk_tier_list(
-    env: &crate::storage::CacheEnvelope<Vec<AramChampionRank>>,
-    target_key: &str,
-    ttl_secs: u64,
-    now: u64,
+fn try_get_ram_tier_list_for_query(
+    query: &AramTierQuery<'_>,
+    rest_key: &String,
+    mayhem_key: &String,
+    ram_ttl: std::time::Duration,
     ddragon: &DataDragonCache,
-) -> Vec<AramChampionRank> {
-    let mut list = env.payload.clone();
-    cache::rehydrate_aram_names(&mut list, ddragon);
-    cache::insert_ram_from_fresh_disk(
-        target_key.to_string(),
-        env.patch.clone(),
-        list.clone(),
-        env.created_at_unix,
-        ttl_secs,
-        now,
-    );
-    list
+) -> Option<Vec<AramChampionRank>> {
+    try_get_ram_tier_list(rest_key, ram_ttl, query.known_latest, ddragon).or_else(|| {
+        (query.mode == AramMode::AramMayhem)
+            .then(|| try_get_ram_tier_list(mayhem_key, ram_ttl, query.known_latest, ddragon))
+            .flatten()
+    })
 }
 
 fn probe_aram_disk_cache(
@@ -152,12 +146,12 @@ fn probe_aram_disk_cache(
         && cache::is_aram_patch_compatible(&env.patch, query.known_latest)
     {
         if crate::storage::is_envelope_fresh(env.created_at_unix, classic_ttl, now) {
-            return (Some(promote_fresh_disk_tier_list(env, rest_key, classic_ttl, now, ddragon)), None);
+            return (Some(cache::promote_fresh_disk_tier_list(env, rest_key, classic_ttl, now, ddragon)), None);
         }
         if query.mode == AramMode::AramMayhem
             && crate::storage::is_envelope_fresh(env.created_at_unix, mayhem_ttl, now)
         {
-            return (Some(promote_fresh_disk_tier_list(env, mayhem_key, mayhem_ttl, now, ddragon)), None);
+            return (Some(cache::promote_fresh_disk_tier_list(env, mayhem_key, mayhem_ttl, now, ddragon)), None);
         }
     }
 
@@ -169,7 +163,7 @@ fn probe_aram_disk_cache(
         && crate::storage::is_envelope_fresh(env.created_at_unix, mayhem_ttl, now)
         && cache::is_aram_patch_compatible(&env.patch, query.known_latest)
     {
-        return (Some(promote_fresh_disk_tier_list(env, mayhem_key, mayhem_ttl, now, ddragon)), None);
+        return (Some(cache::promote_fresh_disk_tier_list(env, mayhem_key, mayhem_ttl, now, ddragon)), None);
     }
 
     let stale = match (rest_env, mayhem_env) {
@@ -200,20 +194,8 @@ pub(crate) async fn fetch_aram_tier_list_internal(
     let ram_ttl = cache::aram_ram_ttl(query.mode);
     let cache = &build_provider_caches().aram_tiers;
 
-    if let Some(list) = try_get_ram_tier_list(&rest_key, ram_ttl, query.known_latest, ddragon) {
+    if let Some(list) = try_get_ram_tier_list_for_query(query, &rest_key, &mayhem_key, ram_ttl, ddragon) {
         crate::logging::record_data_resolution(kind, "ram_hit", started.elapsed().as_millis(), "");
-        return Ok(list);
-    }
-    if query.mode == AramMode::AramMayhem
-        && let Some(list) = try_get_ram_tier_list(&mayhem_key, ram_ttl, query.known_latest, ddragon)
-    {
-        crate::logging::record_data_resolution(kind, "ram_hit", started.elapsed().as_millis(), "");
-        return Ok(list);
-    }
-
-    let (fresh_disk, stale_disk) = probe_aram_disk_cache(query, &rest_key, &mayhem_key, ddragon);
-    if let Some(list) = fresh_disk {
-        crate::logging::record_data_resolution(kind, "disk_hit", started.elapsed().as_millis(), "");
         return Ok(list);
     }
 
@@ -223,27 +205,41 @@ pub(crate) async fn fetch_aram_tier_list_internal(
     };
     let rest_res = cache
         .coalesce(rest_key.clone(), || async {
-            if let Some(list) = try_get_ram_tier_list(&rest_key, cache::ARAM_CACHE_TTL, query.known_latest, ddragon) {
+            if let Some(list) =
+                try_get_ram_tier_list_for_query(query, &rest_key, &mayhem_key, ram_ttl, ddragon)
+            {
+                crate::logging::record_data_resolution(kind, "ram_hit", started.elapsed().as_millis(), "");
                 return Ok(list);
             }
-            let list = fetch_aram_rest_champions(client, query.aram_rest_url, ddragon, primary_label).await?;
-            persist_aram_tier_list_for_mode(&list, AramMode::Aram, query, rest_key.clone());
-            Ok(list)
+            let (fresh_disk, stale_disk) = probe_aram_disk_cache(query, &rest_key, &mayhem_key, ddragon);
+            if let Some(list) = fresh_disk {
+                crate::logging::record_data_resolution(kind, "disk_hit", started.elapsed().as_millis(), "");
+                return Ok(list);
+            }
+            match fetch_aram_rest_champions(client, query.aram_rest_url, ddragon, primary_label).await {
+                Ok(list) => {
+                    persist_aram_tier_list_for_mode(&list, AramMode::Aram, query, rest_key.clone());
+                    crate::logging::record_data_resolution(kind, "network", started.elapsed().as_millis(), "source=rest");
+                    Ok(list)
+                }
+                Err(primary_err) => {
+                    if let Some(mut rescued) = stale_disk {
+                        cache::rehydrate_aram_names(&mut rescued, ddragon);
+                        crate::logging::record_data_resolution(kind, "stale_fallback", started.elapsed().as_millis(), "");
+                        return Ok(rescued);
+                    }
+                    Err(primary_err)
+                }
+            }
         })
         .await;
 
     match rest_res {
         Ok(mut list) => {
             cache::rehydrate_aram_names(&mut list, ddragon);
-            crate::logging::record_data_resolution(kind, "network", started.elapsed().as_millis(), "source=rest");
             Ok(list)
         }
         Err(primary_err) => {
-            if let Some(mut rescued) = stale_disk {
-                cache::rehydrate_aram_names(&mut rescued, ddragon);
-                crate::logging::record_data_resolution(kind, "stale_fallback", started.elapsed().as_millis(), "");
-                return Ok(rescued);
-            }
             if query.mode == AramMode::AramMayhem && query.html_fallback_enabled {
                 let html_res = cache
                     .coalesce(mayhem_key.clone(), || async {

@@ -53,6 +53,26 @@ pub(crate) fn insert_ram_from_fresh_disk(
         .insert_ram_with_ttl(cache_key, patch, payload, max_ttl);
 }
 
+pub(crate) fn promote_fresh_disk_tier_list(
+    env: &crate::storage::CacheEnvelope<Vec<AramChampionRank>>,
+    target_key: &str,
+    ttl_secs: u64,
+    now: u64,
+    ddragon: &DataDragonCache,
+) -> Vec<AramChampionRank> {
+    let mut list = env.payload.clone();
+    rehydrate_aram_names(&mut list, ddragon);
+    insert_ram_from_fresh_disk(
+        target_key.to_string(),
+        env.patch.clone(),
+        list.clone(),
+        env.created_at_unix,
+        ttl_secs,
+        now,
+    );
+    list
+}
+
 pub(crate) fn aram_augments_cache_key(
     locale: AppLocale,
     mcp_endpoint: &str,
