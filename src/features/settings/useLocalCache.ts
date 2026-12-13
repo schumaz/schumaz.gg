@@ -31,31 +31,37 @@ export function useLocalCache(
   const [clearing, setClearing] = useState(false);
   const [status, setStatus] = useState<LocalCacheStatus>("idle");
   const isMountedRef = useRef(true);
+  const refreshSeqRef = useRef(0);
+  const clearSeqRef = useRef(0);
+  const cacheOpSeqRef = useRef(0);
+  const clearingRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      refreshSeqRef.current += 1;
+      clearSeqRef.current += 1;
+      cacheOpSeqRef.current += 1;
+      clearingRef.current = false;
     };
   }, []);
 
   const refresh = useCallback(async () => {
     if (!assetsIpc.isTauriRuntime()) return;
+    const refreshSeq = ++refreshSeqRef.current;
+    const opSeq = ++cacheOpSeqRef.current;
     setLoading(true);
     try {
       const info = await settingsIpc.getLocalCacheInfo();
-      if (!isMountedRef.current) return;
-      if (isValidLocalCacheInfo(info)) {
-        setCacheInfo(info);
-      } else {
-        setCacheInfo(EMPTY_CACHE_INFO);
-      }
+      if (!isMountedRef.current || cacheOpSeqRef.current !== opSeq) return;
+      setCacheInfo(isValidLocalCacheInfo(info) ? info : EMPTY_CACHE_INFO);
     } catch {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && cacheOpSeqRef.current === opSeq) {
         setStatus("error");
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && refreshSeqRef.current === refreshSeq) {
         setLoading(false);
       }
     }
@@ -69,26 +75,32 @@ export function useLocalCache(
 
   const clearCache = useCallback(
     async (scope: CacheClearScope) => {
-      if (clearing) return;
+      if (clearingRef.current) return;
+      clearingRef.current = true;
+      const clearSeq = ++clearSeqRef.current;
+      const opSeq = ++cacheOpSeqRef.current;
       setClearing(true);
       setStatus("idle");
       try {
         const info = await settingsIpc.clearLocalCache(scope);
         onCacheCleared?.(scope);
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || cacheOpSeqRef.current !== opSeq) return;
         setCacheInfo(isValidLocalCacheInfo(info) ? info : EMPTY_CACHE_INFO);
         setStatus("cleared");
       } catch {
-        if (isMountedRef.current) {
+        if (isMountedRef.current && cacheOpSeqRef.current === opSeq) {
           setStatus("error");
         }
       } finally {
-        if (isMountedRef.current) {
-          setClearing(false);
+        if (clearSeqRef.current === clearSeq) {
+          clearingRef.current = false;
+          if (isMountedRef.current) {
+            setClearing(false);
+          }
         }
       }
     },
-    [clearing, onCacheCleared]
+    [onCacheCleared]
   );
 
   return {

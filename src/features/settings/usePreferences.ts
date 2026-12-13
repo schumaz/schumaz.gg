@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppLocale,
+  AppSettings,
   DEFAULT_PREFERENCES,
   FlashKeyPreference,
   NavigationState,
   NavigationStatePatch,
   UserPreferences,
 } from "../../types";
-import { settingsIpc, windowIpc } from "../../services/ipc";
+import { settingsIpc } from "../../services/ipc";
 import { DEFAULT_ONBOARDING_LOCALE, getSavedAppLocale, isValidAppLocale } from "../../i18n";
 import {
   isValidAppSettings,
   mergeNavigationState,
 } from "./preferencesStorage";
 import { extractHydratedIniSettings, fetchInitialIniSettings } from "./preferencesHydration";
+import { useHardwareAcceleration } from "./useHardwareAcceleration";
 import {
   PROFILE_BLUR_PERSIST_DEBOUNCE_MS,
   type ProfileBlurUpdateOptions,
@@ -38,10 +40,9 @@ export function usePreferences(
     ...DEFAULT_PREFERENCES,
     language: getSavedAppLocale() ?? DEFAULT_ONBOARDING_LOCALE,
   }));
-  const [hardwareAcceleration, setHardwareAcceleration] = useState<boolean>(true);
-  const [gpuRestartRequired, setGpuRestartRequired] = useState<boolean>(false);
-  const [navigationState, setNavigationState] = useState<NavigationState | null>(null);
   const [preferencesReady, setPreferencesReady] = useState<boolean>(false);
+  const gpu = useHardwareAcceleration();
+  const { getGpuSeq, invalidateGpuSeq, hydrateFromIni, applyGpuStatus } = gpu;
 
   const {
     profileBlur,
@@ -51,15 +52,13 @@ export function usePreferences(
     updateWallpaperVisible,
   } = useProfileAppearance();
 
+  const [navigationState, setNavigationState] = useState<NavigationState | null>(null);
+
   const localeRef = useRef<AppLocale>(locale);
   const preferencesRef = useRef<UserPreferences>(preferences);
-  const gpuActiveAtStartupRef = useRef<boolean>(true);
-  const onFlashKeyChangeRef = useRef(onFlashKeyChange);
-  onFlashKeyChangeRef.current = onFlashKeyChange;
-  const onPatchProtectionChangeRef = useRef(onPatchProtectionChange);
-  onPatchProtectionChangeRef.current = onPatchProtectionChange;
-  const onLocaleChangeRef = useRef(onLocaleChange);
-  onLocaleChangeRef.current = onLocaleChange;
+  const seqRef = useRef({ closeToTray: 0, navigation: 0, locale: 0 });
+  const callbacksRef = useRef({ onFlashKeyChange, onPatchProtectionChange, onLocaleChange });
+  callbacksRef.current = { onFlashKeyChange, onPatchProtectionChange, onLocaleChange };
 
   useEffect(() => {
     document.documentElement.lang = locale === "pt_BR" ? "pt-BR" : "en-US";
@@ -67,30 +66,30 @@ export function usePreferences(
 
   useEffect(() => {
     let active = true;
+    const initSeq = { ...seqRef.current };
+    const initGpuSeq = getGpuSeq();
     const initialize = async () => {
       try {
         const settings = await fetchInitialIniSettings();
         if (active && settings) {
           const hydrated = extractHydratedIniSettings(settings);
-          localeRef.current = hydrated.resolvedLocale;
+          if (seqRef.current.locale === initSeq.locale) {
+            localeRef.current = hydrated.resolvedLocale;
+            setLocale(hydrated.resolvedLocale);
+            setNeedsLanguageOnboarding(hydrated.needsOnboarding);
+          }
           preferencesRef.current = hydrated.preferences;
-          setLocale(hydrated.resolvedLocale);
-          setNeedsLanguageOnboarding(hydrated.needsOnboarding);
           setNeedsFlashOnboarding(hydrated.needsFlashOnboarding);
-          setCloseToTray(hydrated.closeToTray);
+          if (seqRef.current.closeToTray === initSeq.closeToTray) setCloseToTray(hydrated.closeToTray);
           setPreferences(hydrated.preferences);
           hydrateProfileAppearance(hydrated.blur, hydrated.wallpaperVisible);
-          setHardwareAcceleration(hydrated.hardwareAcceleration);
-          setNavigationState(hydrated.navigation);
+          hydrateFromIni(hydrated.hardwareAcceleration, initGpuSeq);
+          if (seqRef.current.navigation === initSeq.navigation) setNavigationState(hydrated.navigation);
         }
 
         try {
           const status = await settingsIpc.getHardwareAccelerationStatus();
-          if (active && status && typeof status.enabled === "boolean") {
-            gpuActiveAtStartupRef.current = status.active_at_startup;
-            setHardwareAcceleration(status.enabled);
-            setGpuRestartRequired(status.enabled !== status.active_at_startup);
-          }
+          if (active) applyGpuStatus(status, initGpuSeq);
         } catch {
           // Ignore in non-Tauri environments
         }
@@ -102,34 +101,53 @@ export function usePreferences(
     initialize();
     return () => {
       active = false;
+      invalidateGpuSeq();
+      for (const k of ["closeToTray", "navigation", "locale"] as const) {
+        seqRef.current[k] += 1;
+      }
     };
-  }, [hydrateProfileAppearance]);
+  }, [applyGpuStatus, getGpuSeq, hydrateFromIni, hydrateProfileAppearance, invalidateGpuSeq]);
 
-  const persistPreferences = useCallback((next: UserPreferences) => {
-    settingsIpc.syncUserPreferences(next).catch(() => {});
+  const commitPreferences = useCallback((patch: Partial<UserPreferences>, persist = false) => {
+    const next: UserPreferences = { ...preferencesRef.current, ...patch };
+    preferencesRef.current = next;
+    setPreferences(next);
+    if (persist) settingsIpc.syncUserPreferences(next).catch(() => {});
+    return next;
   }, []);
 
-  const commitPreferences = useCallback(
-    (patch: Partial<UserPreferences>, persist = false) => {
-      const next: UserPreferences = { ...preferencesRef.current, ...patch };
-      preferencesRef.current = next;
-      setPreferences(next);
-      if (persist) persistPreferences(next);
-      return next;
+  const runLocaleIpc = useCallback(
+    (seq: number, target: AppLocale, request: Promise<unknown>) => {
+      const notify = () => {
+        if (seqRef.current.locale === seq) callbacksRef.current.onLocaleChange?.(target);
+      };
+      request.then(notify).catch(notify);
     },
-    [persistPreferences]
+    []
+  );
+
+  const runSequencedSettingsUpdate = useCallback(
+    (key: "closeToTray" | "navigation", request: Promise<unknown>, apply: (s: AppSettings) => void) => {
+      const seq = ++seqRef.current[key];
+      request
+        .then((updated) => {
+          if (seqRef.current[key] === seq && isValidAppSettings(updated)) apply(updated);
+        })
+        .catch(() => {});
+    },
+    []
   );
 
   const changeLanguage = useCallback(
     (nextLocale: AppLocale) => {
+      const seq = ++seqRef.current.locale;
       localeRef.current = nextLocale;
       setLocale(nextLocale);
       setNeedsLanguageOnboarding(false);
       commitPreferences({ language: nextLocale }, true);
-      const notify = () => onLocaleChangeRef.current?.(nextLocale);
-      settingsIpc.setLocale(nextLocale).then(notify).catch(notify);
+      runLocaleIpc(seq, nextLocale, settingsIpc.setLocale(nextLocale));
     },
-    [commitPreferences]
+    [commitPreferences, runLocaleIpc]
   );
 
   const updatePreference = useCallback(
@@ -139,14 +157,15 @@ export function usePreferences(
         return;
       }
       commitPreferences({ [key]: value } as Pick<UserPreferences, K>, true);
-      if (key === "patch48hProtection") onPatchProtectionChangeRef.current?.(Boolean(value));
-      if (key === "flashKey") onFlashKeyChangeRef.current?.(value as FlashKeyPreference);
+      if (key === "patch48hProtection") callbacksRef.current.onPatchProtectionChange?.(Boolean(value));
+      if (key === "flashKey") callbacksRef.current.onFlashKeyChange?.(value as FlashKeyPreference);
     },
     [changeLanguage, commitPreferences]
   );
 
   const previewOnboardingLocale = useCallback(
     (nextLocale: AppLocale) => {
+      seqRef.current.locale += 1;
       localeRef.current = nextLocale;
       setLocale(nextLocale);
       commitPreferences({ language: nextLocale });
@@ -155,12 +174,12 @@ export function usePreferences(
   );
 
   const confirmLanguageOnboarding = useCallback(() => {
+    const seq = ++seqRef.current.locale;
     const selectedLocale = localeRef.current;
     setNeedsLanguageOnboarding(false);
     commitPreferences({ language: selectedLocale }, true);
-    const notify = () => onLocaleChangeRef.current?.(selectedLocale);
-    settingsIpc.completeLanguageOnboarding(selectedLocale).then(notify).catch(notify);
-  }, [commitPreferences]);
+    runLocaleIpc(seq, selectedLocale, settingsIpc.completeLanguageOnboarding(selectedLocale));
+  }, [commitPreferences, runLocaleIpc]);
 
   const previewOnboardingFlashKey = useCallback(
     (nextKey: FlashKeyPreference) => {
@@ -174,47 +193,28 @@ export function usePreferences(
     setNeedsFlashOnboarding(false);
     commitPreferences({ flashKey: selectedFlashKey }, true);
     settingsIpc.completeFlashOnboarding(selectedFlashKey).catch(() => {});
-    onFlashKeyChangeRef.current?.(selectedFlashKey);
+    callbacksRef.current.onFlashKeyChange?.(selectedFlashKey);
   }, [commitPreferences]);
 
-  const updateCloseToTray = useCallback((enabled: boolean) => {
-    setCloseToTray(enabled);
-    settingsIpc
-      .setCloseToTray(enabled)
-      .then((updated) => {
-        if (isValidAppSettings(updated)) setCloseToTray(Boolean(updated.general.closeToTray));
-      })
-      .catch(() => {});
-  }, []);
+  const updateCloseToTray = useCallback(
+    (enabled: boolean) => {
+      setCloseToTray(enabled);
+      runSequencedSettingsUpdate("closeToTray", settingsIpc.setCloseToTray(enabled), (updated) => {
+        setCloseToTray(Boolean(updated.general.closeToTray));
+      });
+    },
+    [runSequencedSettingsUpdate]
+  );
 
-  const updateNavigationState = useCallback((patch: NavigationStatePatch) => {
-    setNavigationState((prev) => mergeNavigationState(prev, patch));
-    settingsIpc
-      .updateNavigationState(patch)
-      .then((updated) => {
-        if (isValidAppSettings(updated)) setNavigationState(updated.navigation);
-      })
-      .catch(() => {});
-  }, []);
-
-  const updateHardwareAcceleration = useCallback((enabled: boolean) => {
-    setHardwareAcceleration(enabled);
-    setGpuRestartRequired(enabled !== gpuActiveAtStartupRef.current);
-    settingsIpc
-      .setHardwareAcceleration(enabled)
-      .then((status) => {
-        if (status && typeof status.enabled === "boolean") {
-          gpuActiveAtStartupRef.current = status.active_at_startup;
-          setHardwareAcceleration(status.enabled);
-          setGpuRestartRequired(status.enabled !== status.active_at_startup);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const restartApp = useCallback(() => {
-    windowIpc.restartApp().catch(() => {});
-  }, []);
+  const updateNavigationState = useCallback(
+    (patch: NavigationStatePatch) => {
+      setNavigationState((prev) => mergeNavigationState(prev, patch));
+      runSequencedSettingsUpdate("navigation", settingsIpc.updateNavigationState(patch), (updated) => {
+        setNavigationState(updated.navigation);
+      });
+    },
+    [runSequencedSettingsUpdate]
+  );
 
   return {
     locale,
@@ -233,10 +233,10 @@ export function usePreferences(
     updateProfileBlur,
     wallpaperVisible,
     updateWallpaperVisible,
-    hardwareAcceleration,
-    updateHardwareAcceleration,
-    gpuRestartRequired,
-    restartApp,
+    hardwareAcceleration: gpu.hardwareAcceleration,
+    updateHardwareAcceleration: gpu.updateHardwareAcceleration,
+    gpuRestartRequired: gpu.gpuRestartRequired,
+    restartApp: gpu.restartApp,
     navigationState,
     updateNavigationState,
     iniBacked: preferencesReady,
