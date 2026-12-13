@@ -7,102 +7,35 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  computeAnchoredPopoverPosition,
+  DEFAULT_POPOVER_FALLBACK_HEIGHT,
+  DEFAULT_POPOVER_GAP,
+  DEFAULT_POPOVER_PADDING,
+  isTriggerUnavailable,
+  PopoverCoords,
+  PopoverPositionOptions,
+  PopoverRect,
+  PopoverViewport,
+} from "./anchoredPopoverPosition";
 
-export interface PopoverRect {
-  top: number;
-  left: number;
-  right: number;
-  bottom: number;
-  width: number;
-  height: number;
-}
-
-export interface PopoverViewport {
-  width: number;
-  height: number;
-}
-
-export interface PopoverPositionOptions {
-  preferredWidth: number;
-  fallbackHeight?: number;
-  padding?: number;
-  gap?: number;
-  align?: "right" | "left";
-}
-
-export interface PopoverCoords {
-  top: number;
-  left: number;
-}
+export { computeAnchoredPopoverPosition };
+export type { PopoverCoords, PopoverPositionOptions, PopoverRect, PopoverViewport };
 
 interface UseAnchoredPopoverOptions extends PopoverPositionOptions {
   resetKey?: string | number;
   matchTriggerMinWidth?: boolean;
 }
 
-const DEFAULT_PADDING = 16;
-const DEFAULT_GAP = 8;
-const DEFAULT_FALLBACK_HEIGHT = 280;
-
-function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min;
-  return Math.min(Math.max(value, min), max);
-}
-
 /**
- * Computes fixed viewport coordinates for an anchored popover clamped inside the viewport
- * (`padding` inset on all edges), preventing right-edge clipping at compact window sizes (`840x600`).
- */
-export function computeAnchoredPopoverPosition(
-  trigger: PopoverRect,
-  panel: { width: number; height: number },
-  viewport: PopoverViewport,
-  options: PopoverPositionOptions
-): PopoverCoords {
-  const padding = options.padding ?? DEFAULT_PADDING;
-  const gap = options.gap ?? DEFAULT_GAP;
-
-  const maxAllowedWidth = Math.max(0, viewport.width - padding * 2);
-  const measuredWidth = panel.width > 0 ? panel.width : options.preferredWidth;
-  const effectiveWidth = Math.min(measuredWidth, maxAllowedWidth);
-
-  const maxAllowedHeight = Math.max(0, viewport.height - padding * 2);
-  const measuredHeight =
-    panel.height > 0 ? panel.height : (options.fallbackHeight ?? DEFAULT_FALLBACK_HEIGHT);
-  const effectiveHeight = Math.min(measuredHeight, maxAllowedHeight);
-
-  // Align right edge (default) or left edge with trigger, then clamp to viewport.
-  const rawLeft =
-    options.align === "left"
-      ? trigger.left
-      : trigger.right - effectiveWidth >= padding
-        ? trigger.right - effectiveWidth
-        : trigger.left;
-  const maxLeft = Math.max(padding, viewport.width - effectiveWidth - padding);
-  const left = Math.round(clamp(rawLeft, padding, maxLeft));
-
-  // Prefer opening below the trigger; flip above only when below overflows and more space exists above.
-  const spaceBelow = viewport.height - trigger.bottom - gap - padding;
-  const spaceAbove = trigger.top - gap - padding;
-  const placeBelow = effectiveHeight <= spaceBelow || spaceBelow >= spaceAbove;
-  const rawTop = placeBelow
-    ? trigger.bottom + gap
-    : trigger.top - gap - effectiveHeight;
-  const maxTop = Math.max(padding, viewport.height - effectiveHeight - padding);
-  const top = Math.round(clamp(rawTop, padding, maxTop));
-
-  return { top, left };
-}
-
-/**
- * Manages open state, outside-click/Escape dismissal, resetKey closing, and Portal
- * viewport-clamped positioning for header popovers.
+ * Manages open state, outside-click/Escape dismissal, resetKey closing, ResizeObserver
+ * tracking, safe auto-close, and Portal viewport-clamped positioning for header popovers.
  */
 export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>({
   preferredWidth,
-  fallbackHeight = DEFAULT_FALLBACK_HEIGHT,
-  padding = DEFAULT_PADDING,
-  gap = DEFAULT_GAP,
+  fallbackHeight = DEFAULT_POPOVER_FALLBACK_HEIGHT,
+  padding = DEFAULT_POPOVER_PADDING,
+  gap = DEFAULT_POPOVER_GAP,
   align = "right",
   resetKey,
   matchTriggerMinWidth = false,
@@ -112,19 +45,12 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<TPanel | null>(null);
+  const hadTriggerGeometryRef = useRef(false);
   const popoverId = useId();
 
-  const openPopover = useCallback(() => {
-    setOpen(true);
-  }, []);
-
-  const closePopover = useCallback(() => {
-    setOpen(false);
-  }, []);
-
-  const togglePopover = useCallback(() => {
-    setOpen((prev) => !prev);
-  }, []);
+  const openPopover = useCallback(() => setOpen(true), []);
+  const closePopover = useCallback(() => setOpen(false), []);
+  const togglePopover = useCallback(() => setOpen((prev) => !prev), []);
 
   useEffect(() => {
     setOpen(false);
@@ -133,11 +59,25 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
     const panelEl = panelRef.current;
-    if (!triggerEl || !panelEl || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
+    if (!triggerEl || !triggerEl.isConnected) {
+      setOpen(false);
+      return;
+    }
+    if (!panelEl) return;
 
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
     const triggerRect = triggerEl.getBoundingClientRect();
+    if (isTriggerUnavailable(triggerEl, triggerRect, viewport, hadTriggerGeometryRef.current)) {
+      setOpen(false);
+      return;
+    }
+    if (triggerRect.width > 0 || triggerRect.height > 0) {
+      hadTriggerGeometryRef.current = true;
+    }
+
     const panelRect = panelEl.getBoundingClientRect();
-    const maxAllowedWidth = Math.max(0, window.innerWidth - padding * 2);
+    const maxAllowedWidth = Math.max(0, viewport.width - padding * 2);
     const minWidth = matchTriggerMinWidth
       ? Math.round(Math.min(triggerRect.width, maxAllowedWidth))
       : undefined;
@@ -149,15 +89,12 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
     const next = computeAnchoredPopoverPosition(
       triggerRect,
       { width: effectivePanelWidth, height: panelRect.height },
-      { width: window.innerWidth, height: window.innerHeight },
+      viewport,
       { preferredWidth, fallbackHeight, padding, gap, align }
     );
 
     setLayout((prev) =>
-      prev &&
-      prev.top === next.top &&
-      prev.left === next.left &&
-      prev.minWidth === minWidth
+      prev && prev.top === next.top && prev.left === next.left && prev.minWidth === minWidth
         ? prev
         : { ...next, minWidth }
     );
@@ -165,6 +102,7 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
 
   useLayoutEffect(() => {
     if (!open) {
+      hadTriggerGeometryRef.current = false;
       setLayout(null);
       return;
     }
@@ -188,16 +126,38 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
         triggerRef.current?.focus();
       }
     };
+    const handleScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && panelRef.current?.contains(target)) {
+        return;
+      }
+      updatePosition();
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        setOpen(false);
+      }
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => updatePosition());
+      if (triggerRef.current) resizeObserver.observe(triggerRef.current);
+      if (panelRef.current) resizeObserver.observe(panelRef.current);
+    }
 
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("scroll", handleScroll, true);
     return () => {
+      resizeObserver?.disconnect();
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("scroll", handleScroll, true);
     };
   }, [open, updatePosition]);
 
@@ -209,10 +169,7 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
           ? { minWidth: `${layout.minWidth}px` }
           : {}),
       }
-    : {
-        top: "-9999px",
-        left: "-9999px",
-      };
+    : { top: "-9999px", left: "-9999px" };
 
   return {
     open,

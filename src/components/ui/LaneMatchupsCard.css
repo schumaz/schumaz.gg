@@ -142,7 +142,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .lane-matchups-title-group {
@@ -160,7 +161,6 @@
   line-height: var(--title-card-lh);
   letter-spacing: var(--title-card-tracking);
   color: #ffffff;
-  white-space: nowrap;
 }
 
 .lane-matchups-lane-pill {
@@ -177,20 +177,24 @@
 .lane-matchups-header-actions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .lane-matchups-hint {
   font-size: 0.7rem;
   font-weight: 600;
   color: var(--text-muted);
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .lane-matchups-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 10px;
 }
 
@@ -338,12 +342,6 @@
 @media (max-width: 900px) {
   .champ-filters-actions {
     margin-left: 0;
-  }
-}
-
-@media (max-width: 560px) {
-  .lane-matchups-columns {
-    grid-template-columns: 1fr;
   }
 }
 

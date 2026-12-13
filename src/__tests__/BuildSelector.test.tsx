@@ -40,6 +40,10 @@ describe("BuildSelector", () => {
     );
 
     expect(screen.getByTestId("unified-build-selector")).toBeInTheDocument();
+    const pillsGrid = screen
+      .getByTestId("unified-build-selector")
+      .querySelector(".unified-build-pills") as HTMLElement;
+    expect(pillsGrid.style.gridTemplateColumns).toBe("");
     expect(screen.getByText("Build 1 (Mais Feita)")).toBeInTheDocument();
     expect(screen.getByText("Build 2")).toBeInTheDocument();
     expect(screen.getByText("60.0%")).toBeInTheDocument();

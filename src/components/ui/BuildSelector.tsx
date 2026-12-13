@@ -36,12 +36,7 @@ export function BuildSelector({
 
   return (
     <div className="unified-build-selector" data-testid="unified-build-selector">
-      <div
-        className="unified-build-pills"
-        style={{
-          gridTemplateColumns: `repeat(${Math.min(buildOptions.length, 3)}, minmax(0, 1fr))`,
-        }}
-      >
+      <div className="unified-build-pills">
         {buildOptions.map((opt, optIdx) => {
           const isSelected = selectedBuildIndex === optIdx;
           const displayName = resolveOptionName(opt.name, optIdx);

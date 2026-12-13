@@ -164,4 +164,21 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
 
     expect(skillOrderCss).toMatch(/\.rich-tooltip-skill-key\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/);
   });
+
+  it("allows header wrapping in LaneMatchupsCard.css, removes dead 560px breakpoint, and uses responsive auto-fit build pills", () => {
+    const matchupsCss = readFileSync("src/components/ui/LaneMatchupsCard.css", "utf8") as string;
+    const itemBlocksCss = readFileSync("src/components/ui/ItemBlocks.css", "utf8") as string;
+
+    expect(matchupsCss).toMatch(/\.lane-matchups-header\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(matchupsCss).toMatch(/\.lane-matchups-header-actions\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(matchupsCss).not.toMatch(/\.lane-matchups-hint\s*\{[^}]*white-space:\s*nowrap;/);
+    expect(matchupsCss).not.toContain("@media (max-width: 560px)");
+    expect(matchupsCss).toMatch(
+      /\.lane-matchups-columns\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
+    );
+
+    expect(itemBlocksCss).toMatch(
+      /\.unified-build-pills\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
+    );
+  });
 });
