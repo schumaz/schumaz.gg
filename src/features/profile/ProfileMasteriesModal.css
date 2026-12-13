@@ -1,18 +1,19 @@
 /* Full Champion Mastery Catalog Modal (Portal on document.body) */
 .masteries-modal-backdrop {
-  padding: 24px;
+  padding: clamp(12px, 2.5vh, 24px);
   background-color: rgba(7, 8, 12, 0.78);
   animation-duration: 200ms;
 }
 
 .masteries-modal-dialog {
-  max-width: 920px;
-  height: min(640px, calc(100vh - 48px));
-  max-height: calc(100vh - 48px);
-  padding: 18px 20px;
+  font-size: clamp(14px, calc(14px + var(--ui-grow) * 0.55), 22px);
+  max-width: min(65.7em, calc(100vw - 3em));
+  height: min(46em, 88vh);
+  max-height: calc(100vh - 3em);
+  padding: 1.3em 1.45em;
   background-color: #13141a;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(124, 58, 237, 0.18);
-  gap: 12px;
+  gap: 0.85em;
   overflow: hidden;
   animation-duration: 240ms;
 }
@@ -21,34 +22,34 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.85em;
   flex-shrink: 0;
 }
 
 .masteries-modal-title-group {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 0.22em;
   min-width: 0;
 }
 
 .masteries-modal-title {
   margin: 0;
-  font-size: 1.12rem;
+  font-size: 1.12em;
   font-weight: 700;
   color: #ffffff;
 }
 
 .masteries-modal-subtitle {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.8em;
   color: var(--text-secondary);
 }
 
 .masteries-modal-close-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 2.3em;
+  height: 2.3em;
+  border-radius: 0.65em;
   border: 1px solid var(--border-subtle);
   background-color: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
@@ -59,6 +60,11 @@
   flex-shrink: 0;
   outline: none;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.masteries-modal-close-btn svg {
+  width: 1.15em;
+  height: 1.15em;
 }
 
 .masteries-modal-close-btn:hover {
@@ -73,23 +79,23 @@
 
 .masteries-summary-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr));
+  gap: 0.72em;
   flex-shrink: 0;
 }
 
 .masteries-summary-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 9px 12px;
-  border-radius: 10px;
+  gap: 0.15em;
+  padding: 0.65em 0.85em;
+  border-radius: 0.72em;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
 }
 
 .masteries-summary-label {
-  font-size: 0.7rem;
+  font-size: 0.7em;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -97,7 +103,7 @@
 }
 
 .masteries-summary-value {
-  font-size: 1rem;
+  font-size: 1em;
   font-weight: 700;
   color: #ffffff;
 }
@@ -106,31 +112,31 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 0.72em;
   flex-wrap: wrap;
   flex-shrink: 0;
 }
 
 .masteries-search-box {
-  flex: 1 1 220px;
-  min-width: 180px;
+  flex: 1 1 15.7em;
+  min-width: min(100%, 12.8em);
 }
 
 .masteries-sort-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.43em;
   flex-wrap: wrap;
 }
 
 .masteries-sort-btn {
-  padding: 6px 12px;
+  padding: 0.43em 0.85em;
   border-radius: 9999px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 0.77rem;
+  font-size: 0.77em;
   font-weight: 600;
   cursor: pointer;
   outline: none;
@@ -162,16 +168,16 @@
 
 .masteries-catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.8em), 1fr));
+  gap: 0.65em;
 }
 
 .mastery-catalog-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: 0.5em;
+  padding: 0.72em 0.85em;
+  border-radius: 0.85em;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
   color: var(--text-primary);
@@ -198,7 +204,7 @@
 .mastery-catalog-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.72em;
   min-width: 0;
 }
 
@@ -207,11 +213,11 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.15em;
 }
 
 .mastery-catalog-name {
-  font-size: 0.9rem;
+  font-size: 0.9em;
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
@@ -224,21 +230,26 @@
 }
 
 .mastery-catalog-points {
-  font-size: 0.76rem;
+  font-size: 0.76em;
   color: var(--text-secondary);
+}
+
+.masteries-modal-dialog .mastery-level-pill {
+  padding: 0.22em 0.65em;
+  font-size: 0.74em;
 }
 
 .mastery-catalog-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.7rem;
+  gap: 0.58em;
+  font-size: 0.7em;
   color: var(--text-muted);
 }
 
 .mastery-catalog-marks {
-  padding: 1px 7px;
+  padding: 0.08em 0.5em;
   border-radius: 9999px;
   background-color: rgba(251, 191, 36, 0.12);
   border: 1px solid rgba(251, 191, 36, 0.3);
@@ -248,7 +259,7 @@
 
 .mastery-progress-track {
   width: 100%;
-  height: 4px;
+  height: 0.28em;
   border-radius: 9999px;
   background-color: rgba(255, 255, 255, 0.08);
   overflow: hidden;
@@ -261,21 +272,15 @@
 }
 
 .masteries-empty-state {
-  padding: 36px 16px;
+  padding: 2.5em 1.15em;
   text-align: center;
   color: var(--text-secondary);
-  font-size: 0.88rem;
+  font-size: 0.88em;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .masteries-modal-backdrop,
   .masteries-modal-dialog {
     animation: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .masteries-summary-strip {
-    grid-template-columns: 1fr;
   }
 }

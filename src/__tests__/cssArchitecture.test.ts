@@ -181,4 +181,32 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       /\.unified-build-pills\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
     );
   });
+
+  it("replaces dead <840px breakpoints in RuneTree and ProfileMasteriesModal, wraps rune pills, and scales scoreboard badge and masteries modal", () => {
+    const runeTreeCss = readFileSync("src/components/ui/RuneTree.css", "utf8") as string;
+    const scoreboardCss = readFileSync("src/features/profile/MatchScoreboard.css", "utf8") as string;
+    const masteriesModalCss = readFileSync(
+      "src/features/profile/ProfileMasteriesModal.css",
+      "utf8"
+    ) as string;
+
+    expect(runeTreeCss).not.toContain("@media (max-width: 600px)");
+    expect(runeTreeCss).toMatch(/\.card\.runes-tree-card\s*\{[^}]*container-type:\s*inline-size;/);
+    expect(runeTreeCss).toContain("@container runes-tree (max-width: 490px)");
+    expect(runeTreeCss).toMatch(/\.rune-pages-options\s*\{[^}]*flex-wrap:\s*wrap;/);
+    expect(runeTreeCss).toMatch(/\.rune-page-btn\s*\{[^}]*flex:\s*1\s+1\s+[0-9.]+rem;/);
+
+    expect(scoreboardCss).toMatch(
+      /\.sb-level-badge\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/
+    );
+
+    expect(masteriesModalCss).not.toContain("@media (max-width: 640px)");
+    expect(masteriesModalCss).toMatch(
+      /\.masteries-modal-dialog\s*\{[^}]*max-width:\s*min\([^;]*em[^;]*\);[^}]*height:\s*min\([^;]*em,\s*[0-9.]+vh\);/
+    );
+    expect(masteriesModalCss).toMatch(/\.masteries-modal-title\s*\{[^}]*font-size:\s*[0-9.]+em;/);
+    expect(masteriesModalCss).toMatch(
+      /\.masteries-summary-strip\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
+    );
+  });
 });

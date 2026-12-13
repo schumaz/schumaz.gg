@@ -382,16 +382,16 @@
 
 .sb-level-badge {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 2px;
-  border-radius: 4px;
+  right: -0.35em;
+  bottom: -0.35em;
+  min-width: 1.72em;
+  height: 1.72em;
+  padding: 0 0.25em;
+  border-radius: 0.48em;
   background-color: #0d0e12;
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--text-primary);
-  font-size: 0.58rem;
+  font-size: clamp(8.2px, 0.58rem, 13.2px);
   font-weight: 700;
   display: flex;
   align-items: center;
