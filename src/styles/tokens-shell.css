@@ -69,12 +69,7 @@
   --rarity-gold-tag-bg: linear-gradient(145deg, rgba(251, 191, 36, 0.2), rgba(217, 119, 6, 0.14));
   --rarity-gold-text: #fde68a;
 
-  --rarity-prismatic-bg: linear-gradient(
-    145deg,
-    rgba(244, 114, 182, 0.18),
-    rgba(139, 92, 246, 0.2),
-    rgba(56, 189, 248, 0.14)
-  );
+  --rarity-prismatic-bg: linear-gradient(145deg, rgba(244, 114, 182, 0.18), rgba(139, 92, 246, 0.2), rgba(56, 189, 248, 0.14));
   --rarity-prismatic-border: rgba(192, 132, 252, 0.64);
   --rarity-prismatic-text: #e9d5ff;
 
@@ -153,7 +148,7 @@ img {
 .header {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
   align-items: center;
   min-height: 44px;
   margin: 0 -16px 4px -16px;
@@ -206,6 +201,8 @@ img {
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .window-controls {
@@ -258,6 +255,7 @@ img {
   contain: layout style;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 8px;
   padding: 4px 12px;
   border-radius: 9999px;
@@ -288,6 +286,8 @@ img {
   contain: layout style;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
   border-radius: 9999px;
   background-color: var(--status-badge-glass-bg);
   background-image: linear-gradient(var(--accent-subtle), var(--accent-subtle));
@@ -313,6 +313,8 @@ img {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
+  overflow: hidden;
   padding: 4px 10px;
   border: none;
   background: transparent;
@@ -325,6 +327,12 @@ img {
 .update-pill-action:disabled {
   opacity: 0.72;
   cursor: default;
+}
+
+.update-pill-action > span:not(.update-pill-dot) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .update-pill-dot {
@@ -340,6 +348,7 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   padding: 4px 9px 4px 2px;
   border: none;
   background: transparent;
@@ -353,6 +362,13 @@ img {
 
 .update-pill-dismiss:hover {
   color: var(--text-primary);
+}
+
+@media (max-width: 960px) {
+  .update-pill {
+    min-width: 0;
+    max-width: clamp(140px, 30vw, 280px);
+  }
 }
 
 .dot {
@@ -457,22 +473,11 @@ img {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab-content,
-  .tab-content.active-tab,
-  .tab-content.inactive-tab,
-  .modal-backdrop,
-  .modal-dialog,
-  .language-onboarding-backdrop,
-  .language-onboarding-card,
-  .language-flag-card,
-  .language-continue-btn,
-  .idle-spinner-ring,
-  .idle-spinner-trail,
-  .idle-spinner-beam,
-  .spinner,
-  .loading-dot,
-  .loading-bar-fill,
-  .skeleton-block::after {
+  .tab-content, .tab-content.active-tab, .tab-content.inactive-tab,
+  .modal-backdrop, .modal-dialog, .language-onboarding-backdrop,
+  .language-onboarding-card, .language-flag-card, .language-continue-btn,
+  .idle-spinner-ring, .idle-spinner-trail, .idle-spinner-beam,
+  .spinner, .loading-dot, .loading-bar-fill, .skeleton-block::after {
     transition: none !important;
     animation: none !important;
   }
@@ -480,14 +485,10 @@ img {
 
 /* Mode 2: Visible without focus (side-by-side) — keep glass surfaces and UI transitions intact,
    while stopping all infinite CSS animations so Chromium's GPU/VSync compositor drops to 0 FPS */
-.app-unfocused .idle-spinner-trail,
-.app-unfocused .idle-spinner-beam,
-.app-unfocused .spinner,
-.app-unfocused .loading-dot,
-.app-unfocused .loading-bar-fill,
-.app-unfocused .skeleton-block::after,
-.app-unfocused .startup-icon-halo,
-.app-unfocused .startup-progress-fill::after {
+.app-unfocused .idle-spinner-trail, .app-unfocused .idle-spinner-beam,
+.app-unfocused .spinner, .app-unfocused .loading-dot,
+.app-unfocused .loading-bar-fill, .app-unfocused .skeleton-block::after,
+.app-unfocused .startup-icon-halo, .app-unfocused .startup-progress-fill::after {
   animation: none !important;
   will-change: auto !important;
 }
@@ -535,12 +536,9 @@ img {
   will-change: auto !important;
 }
 
-.gpu-effects-disabled .idle-spinner-ring,
-.gpu-effects-disabled .idle-spinner-trail,
-.gpu-effects-disabled .idle-spinner-beam,
-.gpu-effects-disabled .loading-bar-fill,
-.gpu-effects-disabled .skeleton-block::after,
-.gpu-effects-disabled .startup-icon-halo,
+.gpu-effects-disabled .idle-spinner-ring, .gpu-effects-disabled .idle-spinner-trail,
+.gpu-effects-disabled .idle-spinner-beam, .gpu-effects-disabled .loading-bar-fill,
+.gpu-effects-disabled .skeleton-block::after, .gpu-effects-disabled .startup-icon-halo,
 .gpu-effects-disabled .startup-progress-fill::after {
   animation: none !important;
 }

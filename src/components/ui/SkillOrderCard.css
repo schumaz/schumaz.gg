@@ -263,10 +263,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 5px;
+  min-width: 1.9em;
+  height: 1.9em;
+  padding: 0 0.42em;
+  border-radius: 0.5em;
   font-size: 0.68rem;
   font-weight: 800;
   border: 1px solid var(--border-subtle);

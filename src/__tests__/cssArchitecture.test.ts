@@ -149,4 +149,19 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(aramMayhemCss).toMatch(/\.aram-mayhem-champ-row\s*\{[^}]*contain:\s*layout style paint;/);
     expect(aramMayhemCss).toMatch(/\.aram-augment-row\s*\{[^}]*contain:\s*layout style paint;/);
   });
+
+  it("truncates update pill below 960px, scales Tooltip with max-height, and scales skill key badges in em", () => {
+    const tokensCss = readFileSync("src/styles/tokens-shell.css", "utf8") as string;
+    const tooltipCss = readFileSync("src/components/ui/Tooltip.css", "utf8") as string;
+    const skillOrderCss = readFileSync("src/components/ui/SkillOrderCard.css", "utf8") as string;
+
+    expect(tokensCss).toMatch(/\.update-pill\s*\{[^}]*min-width:\s*0;/);
+    expect(tokensCss).toMatch(/@media\s*\(max-width:\s*960px\)\s*\{[^}]*\.update-pill\s*\{[^}]*min-width:\s*0;/);
+    expect(tokensCss).toMatch(/\.update-pill-action\s*>\s*span:not\(\.update-pill-dot\)\s*\{[^}]*text-overflow:\s*ellipsis;/);
+
+    expect(tooltipCss).toMatch(/\.ui-tooltip-surface\s*\{[^}]*max-width:\s*clamp\(280px,\s*24rem,\s*560px\);/);
+    expect(tooltipCss).toMatch(/\.ui-tooltip-surface\s*\{[^}]*max-height:\s*calc\(100vh\s*-\s*20px\);/);
+
+    expect(skillOrderCss).toMatch(/\.rich-tooltip-skill-key\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/);
+  });
 });
