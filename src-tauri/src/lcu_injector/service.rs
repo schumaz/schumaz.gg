@@ -6,9 +6,86 @@ use super::{
     build_spells_payload, get_user_preferences, normalize_item_build_queue_id,
     set_selected_build, set_selected_rune_page, set_selected_spell_pair,
 };
-use crate::models::{AppLocale, UserPreferences};
+use crate::models::{
+    AppLocale, UserPreferences, is_arena_queue, queue_supports_runes, queue_supports_spells,
+};
 use crate::storage::AppSettings;
+use crate::ws_listener::{
+    ChampSelectSessionState, lobby_actions::resolve_lobby_target_slot,
+    resolve_effective_build_position, resolve_effective_build_queue_id, shared_coordinator,
+    shared_session_state,
+};
 use crate::{build_provider, lcu_connector, logging, storage};
+
+fn queue_ids_compatible(session_queue_id: i32, resolved_queue_id: i32) -> bool {
+    session_queue_id == resolved_queue_id
+        || (is_arena_queue(session_queue_id) && is_arena_queue(resolved_queue_id))
+}
+
+fn build_matches_manual_item_target(
+    build: &build_provider::ChampionBuild,
+    champion_id: i32,
+    resolved_queue_id: i32,
+) -> bool {
+    build.champion_id == champion_id
+        && build.supports_runes == queue_supports_runes(resolved_queue_id)
+        && build.supports_spells == queue_supports_spells(resolved_queue_id)
+}
+
+/// Resolves an active session build (preserving active lane/filters) and fallback position
+/// from `ChampSelectSessionState` for a manual item build selection.
+pub(crate) fn resolve_session_build_for_manual_item_injection(
+    state: &ChampSelectSessionState,
+    champion_id: i32,
+    resolved_queue_id: i32,
+) -> (Option<build_provider::ChampionBuild>, Option<String>) {
+    let Some(payload) = state.last_payload.as_ref() else {
+        return (None, None);
+    };
+
+    let session_queue_id = resolve_effective_build_queue_id(payload);
+    if !queue_ids_compatible(session_queue_id, resolved_queue_id) {
+        return (None, None);
+    }
+
+    if payload.is_lobby_preselect {
+        let target_slot = resolve_lobby_target_slot(payload, champion_id);
+        let cached_build = target_slot
+            .and_then(|slot_idx| state.lobby_builds.get(&slot_idx))
+            .filter(|b| build_matches_manual_item_target(b, champion_id, resolved_queue_id))
+            .or_else(|| {
+                state
+                    .lobby_builds
+                    .values()
+                    .find(|b| build_matches_manual_item_target(b, champion_id, resolved_queue_id))
+            })
+            .or_else(|| {
+                state
+                    .last_build
+                    .as_ref()
+                    .filter(|b| build_matches_manual_item_target(b, champion_id, resolved_queue_id))
+            })
+            .cloned();
+        let fallback_pos = target_slot.and_then(|slot_idx| {
+            payload
+                .lobby_slots
+                .iter()
+                .find(|slot| slot.slot_index == slot_idx)
+                .and_then(|slot| slot.assigned_position.clone())
+        });
+        return (cached_build, fallback_pos);
+    }
+
+    let cached_build = state
+        .last_build
+        .as_ref()
+        .filter(|b| build_matches_manual_item_target(b, champion_id, resolved_queue_id))
+        .cloned();
+    let fallback_pos = (payload.champion_id == champion_id)
+        .then(|| resolve_effective_build_position(payload, resolved_queue_id))
+        .flatten();
+    (cached_build, fallback_pos)
+}
 
 /// Connects to LCU, saves the selected rune page index, and injects it immediately.
 pub async fn apply_manual_rune_page(
@@ -23,6 +100,10 @@ pub async fn apply_manual_rune_page(
     let conn = lcu_connector::LcuConnection::connect_async()
         .await
         .map_err(|e| format!("Não foi possível conectar ao cliente do LoL: {}", e))?;
+
+    let coordinator = shared_coordinator();
+    let _inject_guard = coordinator.lock_injection().await;
+
     inject_specific_rune_page(
         &conn,
         champion_id,
@@ -65,8 +146,9 @@ pub async fn apply_manual_summoner_spells(
     spell2_id: i32,
     champion_id: Option<i32>,
 ) -> Result<(), String> {
-    let lobby_ctx = crate::ws_listener::active_lobby_preselect_context().await;
-    let target_champ_for_selection = champion_id.or_else(|| lobby_ctx.map(|(_, cid, _)| cid));
+    let initial_lobby_ctx = crate::ws_listener::active_lobby_preselect_context().await;
+    let target_champ_for_selection =
+        champion_id.or_else(|| initial_lobby_ctx.map(|(_, cid, _)| cid));
     if let Some(champ_id) = target_champ_for_selection {
         set_selected_spell_pair(champ_id, spell1_id, spell2_id);
     }
@@ -74,6 +156,10 @@ pub async fn apply_manual_summoner_spells(
         .await
         .map_err(|e| format!("Não foi possível conectar ao cliente do LoL: {}", e))?;
 
+    let coordinator = shared_coordinator();
+    let _inject_guard = coordinator.lock_injection().await;
+
+    let lobby_ctx = crate::ws_listener::active_lobby_preselect_context().await;
     if let Some((slot_idx, active_champ_id, is_editable)) = lobby_ctx {
         if !is_editable {
             return Err(
@@ -82,6 +168,9 @@ pub async fn apply_manual_summoner_spells(
             );
         }
         let target_champ = champion_id.unwrap_or(active_champ_id);
+        if champion_id.is_none() && target_champ_for_selection != Some(target_champ) {
+            set_selected_spell_pair(target_champ, spell1_id, spell2_id);
+        }
         let target_slot = (target_champ == active_champ_id).then_some(slot_idx);
         patch_single_lobby_slot_spells(&conn, target_slot, target_champ, spell1_id, spell2_id)
             .await?;
@@ -95,7 +184,8 @@ pub async fn apply_manual_summoner_spells(
     Ok(())
 }
 
-/// Records item build selection, resolves the active queue, fetches the build, and injects item sets.
+/// Records item build selection, reuses the active filtered session build when available,
+/// and injects item sets serialized through the shared Champ Select injection lock.
 pub async fn apply_manual_item_build(
     champion_id: i32,
     queue_id: Option<i32>,
@@ -118,23 +208,58 @@ pub async fn apply_manual_item_build(
     } else {
         None
     };
-    let resolved_queue_id = normalize_item_build_queue_id(queue_id, lcu_queue_id);
 
-    let client = build_provider::shared_http_client();
-    let build =
-        build_provider::get_recommended_build(client, champion_id, resolved_queue_id).await?;
+    let coordinator = shared_coordinator();
+    let mut inject_guard = coordinator.lock_injection().await;
 
-    if let Some(other_builds) = crate::ws_listener::get_cached_lobby_builds_for_merge().await {
+    let (resolved_queue_id, cached_build, fallback_position) = {
+        let state_ref = shared_session_state();
+        let guard = state_ref.lock().await;
+        let session_queue_id = guard.last_payload.as_ref().map(|p| p.queue_id);
+        let resolved_q = normalize_item_build_queue_id(queue_id, lcu_queue_id.or(session_queue_id));
+        let (cached, fallback_pos) =
+            resolve_session_build_for_manual_item_injection(&guard, champion_id, resolved_q);
+        (resolved_q, cached, fallback_pos)
+    };
+
+    let build = if let Some(build) = cached_build {
+        build
+    } else {
+        drop(inject_guard);
+        let client = build_provider::shared_http_client();
+        let fetched = build_provider::get_recommended_build_with_filters(
+            client,
+            champion_id,
+            resolved_queue_id,
+            fallback_position.as_deref(),
+            None,
+            None,
+            None,
+        )
+        .await?;
+        inject_guard = coordinator.lock_injection().await;
+        let state_ref = shared_session_state();
+        let guard = state_ref.lock().await;
+        let (latest_cached, _) =
+            resolve_session_build_for_manual_item_injection(&guard, champion_id, resolved_queue_id);
+        latest_cached.unwrap_or(fetched)
+    };
+
+    let result = if let Some(other_builds) =
+        crate::ws_listener::get_cached_lobby_builds_for_merge().await
+    {
         let mut merged: Vec<build_provider::ChampionBuild> = other_builds
             .into_iter()
             .filter(|b| b.champion_id != champion_id)
             .collect();
         merged.push(build);
         let refs: Vec<&build_provider::ChampionBuild> = merged.iter().collect();
-        return inject_multi_item_sets(&conn, summoner.summoner_id, &refs).await;
-    }
-
-    inject_item_sets(&conn, summoner.summoner_id, &build).await
+        inject_multi_item_sets(&conn, summoner.summoner_id, &refs).await
+    } else {
+        inject_item_sets(&conn, summoner.summoner_id, &build).await
+    };
+    drop(inject_guard);
+    result
 }
 
 /// Syncs user preferences to the unified `SettingsStore` + `UserSettings.ini`, warms DataDragon on locale change,
@@ -193,3 +318,7 @@ pub fn complete_language_onboarding_service(locale: AppLocale) -> Result<AppSett
 
     Ok(updated)
 }
+
+#[cfg(test)]
+#[path = "service_tests.rs"]
+mod tests;
