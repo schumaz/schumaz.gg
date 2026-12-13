@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::atomic::Ordering;
 use tauri_specta::Event as SpectaEvent;
 
@@ -26,24 +27,24 @@ pub(crate) trait FilterReinjectGateway: Send + Sync {
         tier: Option<&str>,
         region: Option<&str>,
         patch: Option<&str>,
-    ) -> impl std::future::Future<Output = Result<ChampionBuild, String>> + Send;
-
+    ) -> impl Future<Output = Result<ChampionBuild, String>> + Send;
     fn clear_champion_selection(&self, champion_id: i32);
-
     fn emit_recommended_build(&self, build: ChampionBuild);
-
+    fn resolve_summoner_id(&self) -> impl Future<Output = Option<u64>> + Send {
+        async { None }
+    }
     fn reinject_lobby_filter_update(
         &self,
         champion_id: i32,
         build: &ChampionBuild,
-    ) -> impl std::future::Future<Output = bool> + Send;
-
+        summoner_id: Option<u64>,
+    ) -> impl Future<Output = bool> + Send;
     fn inject_standard_build(
         &self,
         queue_id: i32,
         build: &ChampionBuild,
-    ) -> impl std::future::Future<Output = Option<(InjectionReport, AppliedInjectionState)>> + Send;
-
+        summoner_id: Option<u64>,
+    ) -> impl Future<Output = Option<(InjectionReport, AppliedInjectionState)>> + Send;
     fn emit_build_injected(&self, report: InjectionReport);
     fn set_claimed_seq(&self, _seq: Option<u64>) {}
 }
@@ -71,13 +72,7 @@ impl FilterReinjectGateway for LiveFilterReinjectGateway<'_> {
     ) -> Result<ChampionBuild, String> {
         let http_client = crate::build_provider::shared_http_client();
         crate::build_provider::get_recommended_build_with_filters(
-            http_client,
-            champion_id,
-            queue_id,
-            effective_position,
-            tier,
-            region,
-            patch,
+            http_client, champion_id, queue_id, effective_position, tier, region, patch,
         )
         .await
     }
@@ -90,11 +85,22 @@ impl FilterReinjectGateway for LiveFilterReinjectGateway<'_> {
         let _ = models::RecommendedBuild(build).emit(self.app_handle);
     }
 
-    async fn reinject_lobby_filter_update(&self, champion_id: i32, build: &ChampionBuild) -> bool {
+    async fn resolve_summoner_id(&self) -> Option<u64> {
+        if let Some(id) = crate::lcu_connector::current_connected_summoner_id() {
+            return Some(id);
+        }
+        let conn = crate::lcu_connector::LcuConnection::connect_async().await.ok()?;
+        conn.get_current_summoner_id().await.ok()
+    }
+
+    async fn reinject_lobby_filter_update(
+        &self,
+        champion_id: i32,
+        build: &ChampionBuild,
+        summoner_id: Option<u64>,
+    ) -> bool {
         super::lobby_actions::reinject_active_lobby_filter_update(
-            champion_id,
-            build,
-            self.app_handle,
+            champion_id, build, summoner_id, self.app_handle,
         )
         .await
     }
@@ -103,9 +109,10 @@ impl FilterReinjectGateway for LiveFilterReinjectGateway<'_> {
         &self,
         queue_id: i32,
         build: &ChampionBuild,
+        summoner_id: Option<u64>,
     ) -> Option<(InjectionReport, AppliedInjectionState)> {
+        let summoner_id = summoner_id?;
         let conn = crate::lcu_connector::LcuConnection::connect_async().await.ok()?;
-        let summoner = conn.get_current_summoner().await.ok()?;
         let seq = self.claimed_seq.load(Ordering::SeqCst);
         if seq != 0 && !self.coordinator.is_current(seq) {
             return None;
@@ -121,11 +128,7 @@ impl FilterReinjectGateway for LiveFilterReinjectGateway<'_> {
             queue_id
         };
         let report = crate::lcu_injector::inject_champion_build_with_options_for_queue(
-            &conn,
-            summoner.summoner_id,
-            Some(effective_q),
-            build,
-            false,
+            &conn, summoner_id, Some(effective_q), build, false,
         )
         .await;
         let applied = AppliedInjectionState::from_report(effective_q, build, &report);
@@ -166,25 +169,14 @@ fn state_position_differs(
     let Some(pos) = effective_position.map(str::trim).filter(|p| !p.is_empty()) else {
         return false;
     };
-    if let Some(build) = state
-        .last_build
-        .as_ref()
-        .filter(|b| b.champion_id == champion_id)
-    {
+    if let Some(build) = state.last_build.as_ref().filter(|b| b.champion_id == champion_id) {
         let build_pos = build.active_position.trim();
         if !build_pos.is_empty() {
             return !build_pos.eq_ignore_ascii_case(pos);
         }
     }
-    if let Some(payload) = state
-        .last_payload
-        .as_ref()
-        .filter(|p| p.champion_id == champion_id)
-        && let Some(assigned) = payload
-            .assigned_position
-            .as_deref()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
+    if let Some(payload) = state.last_payload.as_ref().filter(|p| p.champion_id == champion_id)
+        && let Some(assigned) = payload.assigned_position.as_deref().map(str::trim).filter(|p| !p.is_empty())
     {
         return !assigned.eq_ignore_ascii_case(pos);
     }
@@ -199,10 +191,7 @@ pub(crate) fn should_clear_selections_for_filter_update(
     region: Option<&str>,
     patch: Option<&str>,
 ) -> bool {
-    tier.is_some()
-        || region.is_some()
-        || patch.is_some()
-        || state_position_differs(state, champion_id, effective_position)
+    tier.is_some() || region.is_some() || patch.is_some() || state_position_differs(state, champion_id, effective_position)
 }
 
 async fn read_active_target(
@@ -246,12 +235,7 @@ pub(crate) async fn run_filter_reinject_with_gateway<G: FilterReinjectGateway>(
         let state = state_ref.lock().await;
         let target = resolve_active_filter_target(&state, &phase, champion_id);
         let changed = should_clear_selections_for_filter_update(
-            &state,
-            champion_id,
-            effective_position,
-            tier,
-            region,
-            patch,
+            &state, champion_id, effective_position, tier, region, patch,
         );
         (target, changed)
     };
@@ -267,13 +251,24 @@ pub(crate) async fn run_filter_reinject_with_gateway<G: FilterReinjectGateway>(
         None
     };
 
-    let build = gateway
-        .fetch_build(champion_id, q_id, effective_position, tier, region, patch)
-        .await?;
+    let (build_res, summoner_id) = tokio::join!(
+        gateway.fetch_build(champion_id, q_id, effective_position, tier, region, patch),
+        async {
+            if claimed_seq.is_some() {
+                gateway.resolve_summoner_id().await
+            } else {
+                None
+            }
+        }
+    );
+    let build = build_res?;
 
     let Some(my_seq) = claimed_seq else {
         return Ok(build);
     };
+    if !coordinator.is_current(my_seq) {
+        return Ok(build);
+    }
 
     let _inject_guard = coordinator.lock_injection().await;
     if !coordinator.is_current(my_seq) {
@@ -293,11 +288,15 @@ pub(crate) async fn run_filter_reinject_with_gateway<G: FilterReinjectGateway>(
             if is_active_slot {
                 gateway.emit_recommended_build(build.clone());
             }
-            let _ = gateway.reinject_lobby_filter_update(champion_id, &build).await;
+            let _ = gateway
+                .reinject_lobby_filter_update(champion_id, &build, summoner_id)
+                .await;
         }
         ActiveFilterTarget::StandardChampSelect => {
             gateway.emit_recommended_build(build.clone());
-            if let Some((report, _applied)) = gateway.inject_standard_build(q_id, &build).await {
+            if let Some((report, _applied)) =
+                gateway.inject_standard_build(q_id, &build, summoner_id).await
+            {
                 gateway.emit_build_injected(report);
             }
         }
@@ -329,16 +328,8 @@ pub async fn update_build_filters_and_reinject(
     };
 
     run_filter_reinject_with_gateway(
-        &gateway,
-        champion_id,
-        queue_id,
-        position.as_deref(),
-        tier.as_deref(),
-        region.as_deref(),
-        patch.as_deref(),
-        &state_ref,
-        &phase_ref,
-        &coordinator,
+        &gateway, champion_id, queue_id, position.as_deref(), tier.as_deref(),
+        region.as_deref(), patch.as_deref(), &state_ref, &phase_ref, &coordinator,
     )
     .await
 }

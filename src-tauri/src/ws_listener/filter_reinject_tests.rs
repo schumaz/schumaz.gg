@@ -13,6 +13,9 @@ struct MockFilterGateway {
     clear_session_on_fetch: Option<Arc<tokio::sync::Mutex<ChampSelectSessionState>>>,
     mutate_state_on_fetch: Option<(Arc<tokio::sync::Mutex<ChampSelectSessionState>>, StateMutator)>,
     lobby_state_ref: Option<Arc<tokio::sync::Mutex<ChampSelectSessionState>>>,
+    summoner_id: Option<u64>,
+    summoner_resolved_notify: Option<Arc<tokio::sync::Notify>>,
+    injected_summoner_ids: tokio::sync::Mutex<Vec<Option<u64>>>,
     cleared: AtomicUsize,
     emitted_builds: tokio::sync::Mutex<Vec<i32>>,
     standard_injects: AtomicUsize,
@@ -28,6 +31,9 @@ impl MockFilterGateway {
             clear_session_on_fetch: None,
             mutate_state_on_fetch: None,
             lobby_state_ref: None,
+            summoner_id: Some(42),
+            summoner_resolved_notify: None,
+            injected_summoner_ids: tokio::sync::Mutex::new(Vec::new()),
             cleared: AtomicUsize::new(0),
             emitted_builds: tokio::sync::Mutex::new(Vec::new()),
             standard_injects: AtomicUsize::new(0),
@@ -78,14 +84,24 @@ impl FilterReinjectGateway for MockFilterGateway {
         }
     }
 
-    async fn reinject_lobby_filter_update(&self, champion_id: i32, build: &ChampionBuild) -> bool {
+    async fn resolve_summoner_id(&self) -> Option<u64> {
+        if let Some(notify) = &self.summoner_resolved_notify {
+            notify.notify_one();
+        }
+        self.summoner_id
+    }
+
+    async fn reinject_lobby_filter_update(
+        &self,
+        champion_id: i32,
+        build: &ChampionBuild,
+        _summoner_id: Option<u64>,
+    ) -> bool {
         self.lobby_injects.fetch_add(1, Ordering::SeqCst);
         if let Some(state_ref) = &self.lobby_state_ref {
             let mut guard = state_ref.lock().await;
             return super::super::lobby_actions::apply_lobby_filter_update(
-                &mut guard,
-                champion_id,
-                build,
+                &mut guard, champion_id, build,
             )
             .is_some();
         }
@@ -96,8 +112,10 @@ impl FilterReinjectGateway for MockFilterGateway {
         &self,
         _queue_id: i32,
         build: &ChampionBuild,
+        summoner_id: Option<u64>,
     ) -> Option<(InjectionReport, AppliedInjectionState)> {
         self.standard_injects.fetch_add(1, Ordering::SeqCst);
+        self.injected_summoner_ids.lock().await.push(summoner_id);
         let report = InjectionReport {
             champion_name: build.champion_name.clone(),
             runes_injected: true,
@@ -140,24 +158,12 @@ impl TestEnv {
     }
 
     async fn reinject(
-        &self,
-        gw: &MockFilterGateway,
-        champion_id: i32,
-        queue_id: i32,
-        position: Option<&str>,
-        tier: Option<&str>,
+        &self, gw: &MockFilterGateway, champion_id: i32, queue_id: i32,
+        position: Option<&str>, tier: Option<&str>,
     ) -> ChampionBuild {
         run_filter_reinject_with_gateway(
-            gw,
-            champion_id,
-            Some(queue_id),
-            position,
-            tier,
-            None,
-            None,
-            &self.state_ref,
-            &self.phase_ref,
-            &self.coordinator,
+            gw, champion_id, Some(queue_id), position, tier, None, None,
+            &self.state_ref, &self.phase_ref, &self.coordinator,
         )
         .await
         .unwrap()
@@ -308,4 +314,31 @@ async fn test_filter_reinject_lobby_slot_switch_in_flight() {
     env.reinject(&gw_removed, 99, QUEUE_SWIFTPLAY, Some("mid"), Some("challenger")).await;
     assert!(gw_removed.emitted_builds.lock().await.is_empty());
     assert_eq!(gw_removed.lobby_injects.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn test_filter_reinject_resolves_summoner_id_outside_inject_lock() {
+    let env = Arc::new(TestEnv::new(active_ahri_state(), "ChampSelect"));
+    let resolved_notify = Arc::new(tokio::sync::Notify::new());
+    let mut gw = MockFilterGateway::new(0);
+    gw.summoner_id = Some(777);
+    gw.summoner_resolved_notify = Some(Arc::clone(&resolved_notify));
+    let gw = Arc::new(gw);
+
+    let guard = env.coordinator.lock_injection_owned().await;
+    let task = {
+        let (env, gw) = (Arc::clone(&env), Arc::clone(&gw));
+        tokio::spawn(async move {
+            env.reinject(&gw, 103, QUEUE_SOLO_DUO, Some("mid"), Some("diamond_plus")).await
+        })
+    };
+
+    resolved_notify.notified().await;
+    assert_eq!(gw.standard_injects.load(Ordering::SeqCst), 0);
+    drop(guard);
+
+    let res = task.await.unwrap();
+    assert_eq!(res.champion_id, 103);
+    assert_eq!(gw.standard_injects.load(Ordering::SeqCst), 1);
+    assert_eq!(gw.injected_summoner_ids.lock().await.as_slice(), &[Some(777)]);
 }

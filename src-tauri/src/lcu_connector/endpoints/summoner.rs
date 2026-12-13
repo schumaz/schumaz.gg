@@ -22,6 +22,15 @@ impl LcuConnection {
         Ok(payload.summoner_id)
     }
 
+    /// Resolves the connected `summoner_id` using the LCU monitor's cached atomic value first,
+    /// falling back to a lightweight GET /lol-summoner/v1/current-summoner probe on cache miss.
+    pub async fn resolve_current_summoner_id(&self) -> Result<u64, String> {
+        if let Some(summoner_id) = crate::lcu_connector::current_connected_summoner_id() {
+            return Ok(summoner_id);
+        }
+        self.get_current_summoner_id().await
+    }
+
     /// Fetches the current summoner info via GET /lol-summoner/v1/current-summoner.
     pub async fn get_current_summoner(&self) -> Result<SummonerInfo, String> {
         let (info, _) = self.get_current_summoner_with_puuid().await?;

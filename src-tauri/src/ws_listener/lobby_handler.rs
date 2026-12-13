@@ -75,6 +75,12 @@ async fn fetch_lobby_slot_builds(payload: &ChampSelectedPayload) -> Vec<(u32, Ch
     slot_builds
 }
 
+async fn resolve_lobby_lcu_target() -> Option<(LcuConnection, u64)> {
+    let conn = LcuConnection::connect_async().await.ok()?;
+    let summoner_id = conn.resolve_current_summoner_id().await.ok()?;
+    Some((conn, summoner_id))
+}
+
 async fn run_lobby_preselect_build_and_inject(
     ctx: WsListenerCtx,
     mut payload: ChampSelectedPayload,
@@ -94,7 +100,8 @@ async fn run_lobby_preselect_build_and_inject(
         let _ = models::ChampSelected(payload.clone()).emit(&ctx.app_handle);
     }
 
-    let slot_builds = fetch_lobby_slot_builds(&payload).await;
+    let (slot_builds, lcu_target) =
+        tokio::join!(fetch_lobby_slot_builds(&payload), resolve_lobby_lcu_target());
     if !ctx.coordinator.is_current(my_seq) || slot_builds.is_empty() {
         return;
     }
@@ -130,20 +137,14 @@ async fn run_lobby_preselect_build_and_inject(
 
         let _ = models::RecommendedBuild(active_build).emit(&ctx.app_handle);
 
-        let Ok(conn) = LcuConnection::connect_async().await else {
+        let Some((conn, summoner_id)) = lcu_target else {
             return;
         };
-        let Ok(summoner) = conn.get_current_summoner().await else {
-            return;
-        };
-        if !ctx.coordinator.is_current(my_seq) {
-            return;
-        }
 
         let phase = ctx.last_gameflow_phase.lock().await.clone();
         let report = lcu_injector::inject_lobby_preselect_builds(
             &conn,
-            summoner.summoner_id,
+            summoner_id,
             active_slot_idx,
             &slot_builds,
             is_lobby_phase_editable(&phase),

@@ -7,6 +7,7 @@ struct SpyGateway {
     queue_id: i32,
     build: ChampionBuild,
     reinject_calls: tokio::sync::Mutex<Vec<(i32, bool)>>,
+    cached_summoner_id: Option<u64>,
     summoner_calls: AtomicUsize,
     coordinator: Option<ChampSelectCoordinator>,
     lock_wait_entered: Option<Arc<tokio::sync::Notify>>,
@@ -18,6 +19,9 @@ impl FinalReconcileGateway for SpyGateway {
     }
     async fn get_current_queue_id(&self) -> Result<i32, String> {
         Ok(self.queue_id)
+    }
+    fn cached_summoner_id(&self) -> Option<u64> {
+        self.cached_summoner_id
     }
     async fn get_summoner_id(&self) -> Result<u64, String> {
         self.summoner_calls.fetch_add(1, Ordering::SeqCst);
@@ -96,6 +100,7 @@ async fn test_reconcile_skips_rune_reapplication_when_already_injected() {
         queue_id: QUEUE_SOLO_DUO,
         build: yasuo_build,
         reinject_calls: tokio::sync::Mutex::new(Vec::new()),
+        cached_summoner_id: Some(42),
         summoner_calls: AtomicUsize::new(0),
         coordinator: None,
         lock_wait_entered: None,
@@ -166,6 +171,7 @@ async fn test_reconcile_still_applies_runes_on_late_startup_or_champion_swap() {
         queue_id: QUEUE_ARAM,
         build: jinx_build,
         reinject_calls: tokio::sync::Mutex::new(Vec::new()),
+        cached_summoner_id: None,
         summoner_calls: AtomicUsize::new(0),
         coordinator: None,
         lock_wait_entered: None,
@@ -241,6 +247,7 @@ async fn run_locked_reconcile_race(
         queue_id: QUEUE_SOLO_DUO,
         build: build.clone(),
         reinject_calls: tokio::sync::Mutex::new(Vec::new()),
+        cached_summoner_id: Some(42),
         summoner_calls: AtomicUsize::new(0),
         coordinator: Some(coordinator.clone()),
         lock_wait_entered: Some(Arc::clone(&lock_wait_entered)),

@@ -194,6 +194,7 @@ pub(crate) fn apply_lobby_filter_update(
 pub(crate) async fn reinject_active_lobby_filter_update(
     champion_id: i32,
     build: &ChampionBuild,
+    summoner_id: Option<u64>,
     app_handle: &tauri::AppHandle,
 ) -> bool {
     let state_ref = shared_session_state();
@@ -217,13 +218,13 @@ pub(crate) async fn reinject_active_lobby_filter_update(
         applied
     };
 
-    if let Ok(conn) = LcuConnection::connect_async().await
-        && let Ok(summoner) = conn.get_current_summoner().await
+    if let Some(summoner_id) = summoner_id
+        && let Ok(conn) = LcuConnection::connect_async().await
     {
         let phase = shared_last_gameflow_phase().lock().await.clone();
         let report = lcu_injector::inject_lobby_preselect_builds(
             &conn,
-            summoner.summoner_id,
+            summoner_id,
             slot_idx,
             &slot_builds,
             is_lobby_phase_editable(&phase),
