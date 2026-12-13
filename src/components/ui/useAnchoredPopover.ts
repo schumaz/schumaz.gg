@@ -27,6 +27,7 @@ export interface PopoverPositionOptions {
   fallbackHeight?: number;
   padding?: number;
   gap?: number;
+  align?: "right" | "left";
 }
 
 export interface PopoverCoords {
@@ -36,6 +37,7 @@ export interface PopoverCoords {
 
 interface UseAnchoredPopoverOptions extends PopoverPositionOptions {
   resetKey?: string | number;
+  matchTriggerMinWidth?: boolean;
 }
 
 const DEFAULT_PADDING = 16;
@@ -69,9 +71,13 @@ export function computeAnchoredPopoverPosition(
     panel.height > 0 ? panel.height : (options.fallbackHeight ?? DEFAULT_FALLBACK_HEIGHT);
   const effectiveHeight = Math.min(measuredHeight, maxAllowedHeight);
 
-  // Align right edge with trigger when it fits; otherwise align left edge, then clamp to viewport.
-  const rightAlignedLeft = trigger.right - effectiveWidth;
-  const rawLeft = rightAlignedLeft >= padding ? rightAlignedLeft : trigger.left;
+  // Align right edge (default) or left edge with trigger, then clamp to viewport.
+  const rawLeft =
+    options.align === "left"
+      ? trigger.left
+      : trigger.right - effectiveWidth >= padding
+        ? trigger.right - effectiveWidth
+        : trigger.left;
   const maxLeft = Math.max(padding, viewport.width - effectiveWidth - padding);
   const left = Math.round(clamp(rawLeft, padding, maxLeft));
 
@@ -92,19 +98,25 @@ export function computeAnchoredPopoverPosition(
  * Manages open state, outside-click/Escape dismissal, resetKey closing, and Portal
  * viewport-clamped positioning for header popovers.
  */
-export function useAnchoredPopover({
+export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>({
   preferredWidth,
   fallbackHeight = DEFAULT_FALLBACK_HEIGHT,
   padding = DEFAULT_PADDING,
   gap = DEFAULT_GAP,
+  align = "right",
   resetKey,
+  matchTriggerMinWidth = false,
 }: UseAnchoredPopoverOptions) {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<PopoverCoords | null>(null);
+  const [layout, setLayout] = useState<(PopoverCoords & { minWidth?: number }) | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<TPanel | null>(null);
   const popoverId = useId();
+
+  const openPopover = useCallback(() => {
+    setOpen(true);
+  }, []);
 
   const closePopover = useCallback(() => {
     setOpen(false);
@@ -125,21 +137,35 @@ export function useAnchoredPopover({
 
     const triggerRect = triggerEl.getBoundingClientRect();
     const panelRect = panelEl.getBoundingClientRect();
+    const maxAllowedWidth = Math.max(0, window.innerWidth - padding * 2);
+    const minWidth = matchTriggerMinWidth
+      ? Math.round(Math.min(triggerRect.width, maxAllowedWidth))
+      : undefined;
+    const effectivePanelWidth =
+      minWidth !== undefined && minWidth > 0
+        ? Math.max(panelRect.width > 0 ? panelRect.width : preferredWidth, minWidth)
+        : panelRect.width;
+
     const next = computeAnchoredPopoverPosition(
       triggerRect,
-      { width: panelRect.width, height: panelRect.height },
+      { width: effectivePanelWidth, height: panelRect.height },
       { width: window.innerWidth, height: window.innerHeight },
-      { preferredWidth, fallbackHeight, padding, gap }
+      { preferredWidth, fallbackHeight, padding, gap, align }
     );
 
-    setCoords((prev) =>
-      prev && prev.top === next.top && prev.left === next.left ? prev : next
+    setLayout((prev) =>
+      prev &&
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.minWidth === minWidth
+        ? prev
+        : { ...next, minWidth }
     );
-  }, [preferredWidth, fallbackHeight, padding, gap]);
+  }, [preferredWidth, fallbackHeight, padding, gap, align, matchTriggerMinWidth]);
 
   useLayoutEffect(() => {
     if (!open) {
-      setCoords(null);
+      setLayout(null);
       return;
     }
     updatePosition();
@@ -175,10 +201,13 @@ export function useAnchoredPopover({
     };
   }, [open, updatePosition]);
 
-  const portalStyle: CSSProperties = coords
+  const portalStyle: CSSProperties = layout
     ? {
-        top: `${coords.top}px`,
-        left: `${coords.left}px`,
+        top: `${layout.top}px`,
+        left: `${layout.left}px`,
+        ...(layout.minWidth !== undefined && layout.minWidth > 0
+          ? { minWidth: `${layout.minWidth}px` }
+          : {}),
       }
     : {
         top: "-9999px",
@@ -187,12 +216,13 @@ export function useAnchoredPopover({
 
   return {
     open,
-    isPositioned: coords !== null,
+    isPositioned: layout !== null,
     popoverId,
     wrapRef,
     triggerRef,
     panelRef,
     portalStyle,
+    openPopover,
     closePopover,
     togglePopover,
   };

@@ -1,4 +1,5 @@
-import { ReactNode, MutableRefObject } from "react";
+import { CSSProperties, MutableRefObject, ReactNode, Ref } from "react";
+import { createPortal } from "react-dom";
 
 export interface FilterDropdownOption {
   value: string;
@@ -14,6 +15,9 @@ interface FilterDropdownMenuProps {
   options: FilterDropdownOption[];
   selectedValue: string | undefined;
   highlightedIndex: number;
+  menuRef: Ref<HTMLUListElement>;
+  portalStyle: CSSProperties;
+  isPositioned: boolean;
   optionRefs: MutableRefObject<Array<HTMLLIElement | null>>;
   onHighlight: (index: number) => void;
   onSelect: (index: number) => void;
@@ -26,16 +30,25 @@ export function FilterDropdownMenu({
   options,
   selectedValue,
   highlightedIndex,
+  menuRef,
+  portalStyle,
+  isPositioned,
   optionRefs,
   onHighlight,
   onSelect,
 }: FilterDropdownMenuProps) {
-  return (
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(
     <ul
+      ref={menuRef}
       id={listboxId}
       role="listbox"
-      className="filter-dropdown-menu"
+      className={`filter-dropdown-menu${isPositioned ? " is-positioned" : ""}`}
       aria-labelledby={labelId}
+      style={portalStyle}
       tabIndex={-1}
     >
       {options.map((opt, idx) => {
@@ -91,6 +104,7 @@ export function FilterDropdownMenu({
           </li>
         );
       })}
-    </ul>
+    </ul>,
+    document.body
   );
 }

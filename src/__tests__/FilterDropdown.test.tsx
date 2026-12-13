@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { FilterDropdown } from "../components/ui/FilterDropdown";
+import { computeAnchoredPopoverPosition } from "../components/ui/useAnchoredPopover";
 
 const SAMPLE_OPTIONS = [
   { value: "opt-1", label: "Option 1" },
@@ -129,5 +130,85 @@ describe("FilterDropdown scrollIntoView isolation", () => {
     } finally {
       Element.prototype.scrollIntoView = originalScrollIntoView;
     }
+  });
+
+  it("portals FilterDropdownMenu to document.body, clamps within 840x600 viewport, and handles outside click and Escape", () => {
+    const originalInnerWidth = window.innerWidth;
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", { value: 840, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+
+    try {
+      const { container } = render(
+        <div>
+          <button type="button" data-testid="outside-btn">
+            Outside
+          </button>
+          <span id="test-dd3-label">Patch</span>
+          <FilterDropdown
+            id="test-dd3"
+            labelId="test-dd3-label"
+            testId="test-dd3-trigger"
+            value="opt-1"
+            options={SAMPLE_OPTIONS}
+            onChange={vi.fn()}
+          />
+        </div>
+      );
+
+      const trigger = screen.getByTestId("test-dd3-trigger");
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+        top: 120,
+        left: 710,
+        right: 810,
+        bottom: 152,
+        width: 100,
+        height: 32,
+        x: 710,
+        y: 120,
+        toJSON: () => ({}),
+      });
+
+      fireEvent.click(trigger);
+
+      const listbox = screen.getByRole("listbox");
+      expect(container.contains(listbox)).toBe(false);
+      expect(document.body.contains(listbox)).toBe(true);
+      expect(listbox).toHaveClass("is-positioned");
+      // preferredWidth=220 clamps right edge inside 840px viewport: 840 - 220 - 16 = 604
+      expect(listbox.style.left).toBe("604px");
+      expect(listbox.style.top).toBe("157px");
+      expect(listbox.style.minWidth).toBe("100px");
+
+      // Mousedown inside portaled menu must not close it
+      fireEvent.mouseDown(listbox);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+      // Escape closes and returns focus to trigger
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Outside mousedown closes
+      fireEvent.click(trigger);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByTestId("outside-btn"));
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: originalInnerWidth, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: originalInnerHeight, configurable: true });
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("aligns left by default for dropdowns and flips above when bottom space is insufficient", () => {
+    const pos = computeAnchoredPopoverPosition(
+      { top: 520, left: 40, right: 160, bottom: 552, width: 120, height: 32 },
+      { width: 180, height: 200 },
+      { width: 840, height: 600 },
+      { preferredWidth: 220, gap: 5, align: "left" }
+    );
+    expect(pos.left).toBe(40);
+    expect(pos.top).toBe(520 - 5 - 200);
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FilterDropdownMenu, FilterDropdownOption } from "./FilterDropdownMenu";
 import { handleFilterDropdownKeyDown } from "./filterDropdownKeyboard";
+import { useAnchoredPopover } from "./useAnchoredPopover";
 
 export type { FilterDropdownOption };
 
@@ -25,15 +26,29 @@ export function FilterDropdown({
   onChange,
   className = "",
 }: FilterDropdownProps) {
-  const [isOpen, setIsOpen] = useState(false);
   const selectedIndex = Math.max(
     0,
     options.findIndex((opt) => opt.value === value)
   );
   const [highlightedIndex, setHighlightedIndex] = useState(selectedIndex);
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const {
+    open: isOpen,
+    isPositioned,
+    wrapRef: containerRef,
+    triggerRef,
+    panelRef: menuRef,
+    portalStyle,
+    openPopover,
+    closePopover,
+  } = useAnchoredPopover<HTMLUListElement>({
+    preferredWidth: 220,
+    fallbackHeight: 240,
+    gap: 5,
+    align: "left",
+    matchTriggerMinWidth: true,
+  });
+
   const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
   const shouldScrollHighlightedRef = useRef(false);
 
@@ -46,24 +61,9 @@ export function FilterDropdown({
 
   useEffect(() => {
     if (disabled && isOpen) {
-      setIsOpen(false);
+      closePopover();
     }
-  }, [disabled, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleOutsideMouseDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleOutsideMouseDown);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideMouseDown);
-    };
-  }, [isOpen]);
+  }, [disabled, isOpen, closePopover]);
 
   useEffect(() => {
     if (!isOpen || !shouldScrollHighlightedRef.current) return;
@@ -86,11 +86,11 @@ export function FilterDropdown({
     if (disabled || options.length === 0) return;
     shouldScrollHighlightedRef.current = true;
     setHighlightedIndex(initialIndex);
-    setIsOpen(true);
+    openPopover();
   };
 
   const closeDropdown = () => {
-    setIsOpen(false);
+    closePopover();
   };
 
   const commitSelection = (index: number) => {
@@ -175,6 +175,9 @@ export function FilterDropdown({
           options={options}
           selectedValue={selectedOption?.value}
           highlightedIndex={highlightedIndex}
+          menuRef={menuRef}
+          portalStyle={portalStyle}
+          isPositioned={isPositioned}
           optionRefs={optionRefs}
           onHighlight={highlightFromPointer}
           onSelect={commitSelection}
