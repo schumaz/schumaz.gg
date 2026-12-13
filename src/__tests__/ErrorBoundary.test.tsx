@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "../App";
 import { RootErrorBoundary, ShellErrorBoundary, StatusDock, TabErrorBoundary } from "../components/ui";
+import { useWindowControls } from "../hooks/useWindowControls";
 import { windowIpc } from "../services/ipc/window.ipc";
 import { defaultAppInvokeMock, resetMockAppSettings } from "./appTestFixtures";
 
@@ -114,7 +115,7 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
   });
 
   it("keeps live StatusDock functional when ShellErrorBoundary catches a workspace crash", () => {
-    const closeSpy = vi.spyOn(windowIpc, "closeWindow").mockResolvedValue(undefined);
+    const onClose = vi.fn();
     const onReload = vi.fn();
     let failShell = true;
 
@@ -136,6 +137,7 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
             summonerLevel: 100,
             profileIconId: 1,
           }}
+          onClose={onClose}
         />
         <ShellErrorBoundary onReload={onReload}>
           <Workspace />
@@ -147,7 +149,7 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
     expect(screen.getByTestId("status-connected")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("window-close-btn"));
-    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByTestId("error-boundary-reload-btn"));
     expect(onReload).toHaveBeenCalledTimes(1);
@@ -163,6 +165,19 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
     const onReload = vi.fn();
     let failRoot = true;
 
+    function FallbackStatusDock() {
+      const windowControls = useWindowControls();
+      return (
+        <StatusDock
+          summoner={null}
+          isMaximized={windowControls.isMaximized}
+          onMinimize={windowControls.minimizeWindow}
+          onToggleMaximize={windowControls.toggleMaximizeWindow}
+          onClose={windowControls.closeWindow}
+        />
+      );
+    }
+
     function CrashingApp() {
       if (failRoot) {
         throw new Error("Root bootstrap explosion");
@@ -171,7 +186,7 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
     }
 
     render(
-      <RootErrorBoundary onReload={onReload}>
+      <RootErrorBoundary onReload={onReload} renderStatusDock={() => <FallbackStatusDock />}>
         <CrashingApp />
       </RootErrorBoundary>
     );

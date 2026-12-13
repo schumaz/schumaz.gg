@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { StatusDock } from "../components/ui/StatusDock";
-import { windowIpc } from "../services/ipc/window.ipc";
 import { SummonerInfo } from "../types";
 
 describe("StatusDock", () => {
@@ -62,30 +61,45 @@ describe("StatusDock", () => {
     expect(screen.queryByText(/Nível/i)).not.toBeInTheDocument();
   });
 
-  it("invokes window control IPC actions and updates maximize icon state", async () => {
-    const minSpy = vi.spyOn(windowIpc, "minimizeWindow").mockResolvedValue(undefined);
-    const maxSpy = vi.spyOn(windowIpc, "toggleMaximizeWindow").mockResolvedValue(undefined);
-    const closeSpy = vi.spyOn(windowIpc, "closeWindow").mockResolvedValue(undefined);
-    const isMaxSpy = vi.spyOn(windowIpc, "isWindowMaximized").mockResolvedValue(true);
+  it("invokes window control callbacks and renders maximize/restore icon state from isMaximized prop", () => {
+    const onMinimize = vi.fn();
+    const onToggleMaximize = vi.fn();
+    const onClose = vi.fn();
 
-    render(<StatusDock summoner={null} />);
+    const { rerender } = render(
+      <StatusDock
+        summoner={null}
+        isMaximized={false}
+        onMinimize={onMinimize}
+        onToggleMaximize={onToggleMaximize}
+        onClose={onClose}
+      />
+    );
 
     fireEvent.click(screen.getByTestId("window-minimize-btn"));
-    expect(minSpy).toHaveBeenCalledTimes(1);
+    expect(onMinimize).toHaveBeenCalledTimes(1);
 
     const maxBtn = screen.getByTestId("window-maximize-btn");
     expect(maxBtn.querySelector("rect")).toBeInTheDocument();
     expect(maxBtn).toHaveAttribute("aria-label", "Maximizar janela");
+
     fireEvent.click(maxBtn);
-    expect(maxSpy).toHaveBeenCalledTimes(1);
-    await waitFor(() => {
-      expect(isMaxSpy).toHaveBeenCalled();
-      expect(maxBtn.querySelector("path")).toBeInTheDocument();
-      expect(maxBtn).toHaveAttribute("aria-label", "Restaurar janela");
-    });
+    expect(onToggleMaximize).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <StatusDock
+        summoner={null}
+        isMaximized={true}
+        onMinimize={onMinimize}
+        onToggleMaximize={onToggleMaximize}
+        onClose={onClose}
+      />
+    );
+    expect(maxBtn.querySelector("path")).toBeInTheDocument();
+    expect(maxBtn).toHaveAttribute("aria-label", "Restaurar janela");
 
     fireEvent.click(screen.getByTestId("window-close-btn"));
-    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("renders installer update pill when ready and triggers restart or dismiss callbacks", () => {
@@ -138,55 +152,5 @@ describe("StatusDock", () => {
 
     fireEvent.click(screen.getByTestId("update-dismiss-btn"));
     expect(onDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  it("debounces window resize maximize-state IPC checks to a single settled call after 120ms", async () => {
-    const winRecord = window as unknown as Record<string, unknown>;
-    const hadTauriInternals = "__TAURI_INTERNALS__" in winRecord;
-    const prevTauriInternals = winRecord.__TAURI_INTERNALS__;
-    winRecord.__TAURI_INTERNALS__ = {};
-    vi.useFakeTimers();
-
-    try {
-      const isMaxSpy = vi
-        .spyOn(windowIpc, "isWindowMaximized")
-        .mockResolvedValueOnce(false)
-        .mockResolvedValueOnce(true);
-
-      render(<StatusDock summoner={null} />);
-
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(isMaxSpy).toHaveBeenCalledTimes(1);
-      const maxBtn = screen.getByTestId("window-maximize-btn");
-      expect(maxBtn).toHaveAttribute("aria-label", "Maximizar janela");
-
-      act(() => {
-        for (let i = 0; i < 20; i += 1) {
-          window.dispatchEvent(new Event("resize"));
-        }
-      });
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(119);
-      });
-      expect(isMaxSpy).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1);
-      });
-      expect(isMaxSpy).toHaveBeenCalledTimes(2);
-      expect(maxBtn.querySelector("path")).toBeInTheDocument();
-      expect(maxBtn).toHaveAttribute("aria-label", "Restaurar janela");
-    } finally {
-      if (hadTauriInternals) {
-        winRecord.__TAURI_INTERNALS__ = prevTauriInternals;
-      } else {
-        delete winRecord.__TAURI_INTERNALS__;
-      }
-      vi.useRealTimers();
-    }
   });
 });

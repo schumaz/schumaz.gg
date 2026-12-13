@@ -184,6 +184,10 @@ export const ShellErrorBoundary = memo(function ShellErrorBoundary({
   );
 });
 
+interface RootErrorBoundaryProps extends Omit<ShellErrorBoundaryProps, "resetKeys"> {
+  renderStatusDock?: () => ReactNode;
+}
+
 /**
  * Root boundary for `main.tsx` that preserves borderless `StatusDock` controls if `App` crashes.
  */
@@ -192,12 +196,13 @@ export function RootErrorBoundary({
   onReset,
   onReload = defaultReloadApp,
   onError,
-}: Omit<ShellErrorBoundaryProps, "resetKeys">) {
+  renderStatusDock,
+}: RootErrorBoundaryProps) {
   const renderFallback = useCallback(
     ({ error, resetError }: ErrorFallbackRenderProps) => (
       <main className="container" data-testid="root-error-boundary">
         <ErrorBoundary fallback={null}>
-          <StatusDock summoner={null} />
+          {renderStatusDock ? renderStatusDock() : <StatusDock summoner={null} />}
         </ErrorBoundary>
         <div className="error-boundary-shell-body">
           <ErrorFallbackCard
@@ -210,7 +215,7 @@ export function RootErrorBoundary({
         </div>
       </main>
     ),
-    [onReload]
+    [onReload, renderStatusDock]
   );
 
   return (

@@ -7,6 +7,7 @@ import { I18nProvider } from "./i18n";
 import { useAppBootstrap } from "./hooks/useAppBootstrap";
 import { useAppUpdater } from "./hooks/useAppUpdater";
 import { useCacheClearInvalidation } from "./hooks/useCacheClearInvalidation";
+import { useWindowControls } from "./hooks/useWindowControls";
 import { useWindowGraphicsMode } from "./hooks/useWindowMinimized";
 import { resolveCachedAssetUrl } from "./utils/assets";
 import { computeOrderedSpells } from "./utils/spells";
@@ -57,6 +58,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
   });
   lcuRef.current = lcu;
 
+  const windowControls = useWindowControls();
   const graphics = useWindowGraphicsMode(lcu.gameflowPhase);
   const isGpuEffectsDisabled = !prefs.hardwareAcceleration;
 
@@ -183,6 +185,10 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
         <StatusDock
           summoner={lcu.summoner}
+          isMaximized={windowControls.isMaximized}
+          onMinimize={windowControls.minimizeWindow}
+          onToggleMaximize={windowControls.toggleMaximizeWindow}
+          onClose={windowControls.closeWindow}
           updateState={updater.updateState}
           onRestartUpdate={updater.installAndRestart}
           onOpenPortableRelease={updater.openPortableRelease}

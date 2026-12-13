@@ -1,12 +1,15 @@
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import appIconUrl from "../../assets/app-icon.png";
 import type { AppUpdateState } from "../../hooks/useAppUpdater";
 import { useTranslation } from "../../i18n";
-import { isTauriWindowAvailable, windowIpc } from "../../services/ipc/window.ipc";
 import type { SummonerInfo } from "../../types";
 
-interface StatusDockProps {
+export interface StatusDockProps {
   summoner: SummonerInfo | null;
+  isMaximized?: boolean;
+  onMinimize?: () => void;
+  onToggleMaximize?: () => void;
+  onClose?: () => void;
   updateState?: AppUpdateState;
   onRestartUpdate?: () => void;
   onOpenPortableRelease?: () => void;
@@ -15,65 +18,16 @@ interface StatusDockProps {
 
 export const StatusDock = memo(function StatusDock({
   summoner,
+  isMaximized = false,
+  onMinimize,
+  onToggleMaximize,
+  onClose,
   updateState,
   onRestartUpdate,
   onOpenPortableRelease,
   onDismissUpdate,
 }: StatusDockProps) {
   const { t } = useTranslation();
-  const [isMaximized, setIsMaximized] = useState(false);
-
-  useEffect(() => {
-    if (!isTauriWindowAvailable()) {
-      return;
-    }
-
-    let cancelled = false;
-    let resizeTimer: number | undefined;
-
-    const syncMaximized = async () => {
-      const maximized = await windowIpc.isWindowMaximized();
-      if (!cancelled) {
-        setIsMaximized(maximized);
-      }
-    };
-
-    const handleResize = () => {
-      if (resizeTimer !== undefined) {
-        window.clearTimeout(resizeTimer);
-      }
-      resizeTimer = window.setTimeout(() => {
-        resizeTimer = undefined;
-        void syncMaximized();
-      }, 120);
-    };
-
-    void syncMaximized();
-    window.addEventListener("resize", handleResize);
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener("resize", handleResize);
-      if (resizeTimer !== undefined) {
-        window.clearTimeout(resizeTimer);
-      }
-    };
-  }, []);
-
-  const handleMinimize = () => {
-    void windowIpc.minimizeWindow();
-  };
-
-  const handleToggleMaximize = () => {
-    void windowIpc.toggleMaximizeWindow().then(async () => {
-      const maximized = await windowIpc.isWindowMaximized();
-      setIsMaximized(maximized);
-    });
-  };
-
-  const handleClose = () => {
-    void windowIpc.closeWindow();
-  };
 
   const showInstallerUpdatePill =
     updateState?.status === "ready" || updateState?.status === "installing";
@@ -169,7 +123,7 @@ export const StatusDock = memo(function StatusDock({
           className="window-control-btn"
           data-testid="window-minimize-btn"
           aria-label={t("window.minimizeAria")}
-          onClick={handleMinimize}
+          onClick={onMinimize}
         >
           <svg
             width="10"
@@ -188,7 +142,7 @@ export const StatusDock = memo(function StatusDock({
           className="window-control-btn"
           data-testid="window-maximize-btn"
           aria-label={isMaximized ? t("window.restoreAria") : t("window.maximizeAria")}
-          onClick={handleToggleMaximize}
+          onClick={onToggleMaximize}
         >
           {isMaximized ? (
             <svg
@@ -224,7 +178,7 @@ export const StatusDock = memo(function StatusDock({
           className="window-control-btn window-control-close"
           data-testid="window-close-btn"
           aria-label={t("window.closeAria")}
-          onClick={handleClose}
+          onClick={onClose}
         >
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
             <path
