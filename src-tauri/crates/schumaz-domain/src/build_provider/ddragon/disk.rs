@@ -56,6 +56,35 @@ pub async fn save_ddragon_bundle_to_dir_async(
     crate::storage::write_lz4_envelope_async(&path, &version, bundle.clone()).await
 }
 
+/// Returns `true` when core DataDragon metadata (`items` and `spells`) is populated
+/// and safe to persist to `metadata_{locale}.lz4`.
+pub(super) fn is_persistable_ddragon_cache(cache: &DataDragonCache) -> bool {
+    !cache.items.is_empty() && !cache.spells.is_empty()
+}
+
+/// Persists `metadata_{locale}.lz4` only when both `items` and `spells` are non-empty.
+/// Returns `true` when the bundle is complete (eligible for persistence), `false` otherwise.
+pub(super) async fn persist_ddragon_arc_if_complete(
+    disk_dir: Option<&Path>,
+    locale: AppLocale,
+    ddragon: &Arc<DataDragonCache>,
+    item_classifications: Option<ItemClassificationCache>,
+) -> bool {
+    if !is_persistable_ddragon_cache(ddragon) {
+        return false;
+    }
+    if let Some(dir) = disk_dir {
+        let _ = save_ddragon_arc_bundle_to_dir_async(
+            dir,
+            locale,
+            Arc::clone(ddragon),
+            item_classifications,
+        )
+        .await;
+    }
+    true
+}
+
 /// Persists an `Arc<DataDragonCache>` bundle asynchronously without cloning `DataDragonCache`.
 pub(super) async fn save_ddragon_arc_bundle_to_dir_async(
     dir: &Path,

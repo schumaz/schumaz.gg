@@ -127,6 +127,9 @@ mod tests {
     #[test]
     fn test_trim_idle_memory_caches_evicts_builds_and_profile_skins_and_keeps_ddragon() {
         let _skin_guard = profile_provider::skins::TEST_SKIN_CACHE_LOCK.blocking_lock();
+        let _dd_guard = build_provider::items::TEST_CLASSIFICATION_MUTEX
+            .lock()
+            .unwrap();
         let dir = std::env::temp_dir().join(format!(
             "schumazgg_trim_idle_mem_test_{}",
             std::process::id()

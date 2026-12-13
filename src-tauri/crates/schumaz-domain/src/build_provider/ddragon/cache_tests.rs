@@ -200,6 +200,31 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .mount(&next_patch_server)
         .await;
+    Mock::given(method("GET"))
+        .and(path("/cdn/16.31.1/data/en_US/item.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": {
+                "9950": { "name": "Base Disk Item", "gold": { "total": 2800 } }
+            }
+        })))
+        .mount(&next_patch_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/cdn/16.31.1/data/en_US/summoner.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": {
+                "SummonerFlash": {
+                    "key": "4",
+                    "name": "Flash",
+                    "description": "Teleports your champion a short distance.",
+                    "cooldown": [300],
+                    "image": { "full": "SummonerFlash.png" },
+                    "modes": ["CLASSIC"]
+                }
+            }
+        })))
+        .mount(&next_patch_server)
+        .await;
     let rolled = refresh_ddragon_if_outdated_with_base(
         &client,
         &next_patch_server.uri(),

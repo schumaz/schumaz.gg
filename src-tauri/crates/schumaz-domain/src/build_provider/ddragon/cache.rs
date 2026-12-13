@@ -1,15 +1,12 @@
 use super::super::analytics::versions::peek_latest_cached_opgg_version;
-use super::super::items::get_dynamic_item_classifications;
 use super::super::models::DataDragonCache;
-use super::augment_interpolate::has_raw_riot_augment_markup;
-use super::disk::save_ddragon_arc_bundle_to_dir_async;
+use super::disk::{is_persistable_ddragon_cache, persist_ddragon_arc_if_complete};
 use super::fetch::{fetch_ddragon_versions, load_ddragon_bundle_for_version};
 use super::patch_state::{
     claim_bg_patch_check, is_ddragon_version_current, last_version_check_elapsed,
-    latest_known_ddragon_version, record_latest_known_version, release_bg_patch_check,
-    should_recheck_current_patch,
+    latest_known_ddragon_version, needs_ddragon_backfill, record_latest_known_version,
+    release_bg_patch_check, should_recheck_current_patch,
 };
-use crate::build_provider::analytics::aram::is_internal_augment_key;
 use crate::models::AppLocale;
 use std::collections::HashMap;
 use std::path::Path;
@@ -91,12 +88,25 @@ pub async fn load_ddragon_cache_from_base_url(
 
 /// Checks `/api/versions.json` and refreshes both RAM and `metadata_{locale}.lz4` whenever the current
 /// patch changes or Arena / tooltip metadata needs backfilling.
+/// Serialized by `DDRAGON_FETCH_MUTEX` to prevent concurrent network/disk races.
 /// Evicts stale-patch locales from RAM and falls back to the existing cache on network errors (*Stale-While-Error*).
 pub async fn refresh_ddragon_if_outdated_with_base(
     client: &reqwest::Client,
     base_url: &str,
     disk_dir: Option<&Path>,
     locale: AppLocale,
+) -> Result<Arc<DataDragonCache>, String> {
+    let fetch_guard = get_ddragon_fetch_mutex().lock().await;
+    refresh_ddragon_if_outdated_with_base_locked(client, base_url, disk_dir, locale, &fetch_guard)
+        .await
+}
+
+async fn refresh_ddragon_if_outdated_with_base_locked(
+    client: &reqwest::Client,
+    base_url: &str,
+    disk_dir: Option<&Path>,
+    locale: AppLocale,
+    _fetch_guard: &tokio::sync::MutexGuard<'_, ()>,
 ) -> Result<Arc<DataDragonCache>, String> {
     let started = Instant::now();
     let detail = format!("locale={}", locale.as_str());
@@ -133,37 +143,9 @@ pub async fn refresh_ddragon_if_outdated_with_base(
     }
     evict_stale_patch_ram_entries(&version);
 
-    let needs_arena_backfill = base_url == DDRAGON_BASE_URL
-        && existing.as_ref().is_some_and(|c| {
-            c.arena_augments.is_empty()
-                || c.arena_augments.values().any(|a| {
-                    is_internal_augment_key(&a.name) || has_raw_riot_augment_markup(&a.desc)
-                })
-                || !c.arena_augments.values().any(|a| a.ability_slot.is_some())
-                || get_dynamic_item_classifications().is_some_and(|cls| cls.map30_items.is_empty())
-        });
-
-    let needs_tooltip_backfill = existing.as_ref().is_some_and(|c| {
-        c.items.is_empty()
-            || (!c.runes.is_empty() && !c.runes.values().any(|r| !r.short_desc.is_empty()))
-            || (!c.spells.is_empty() && !c.spells.values().any(|s| !s.description.is_empty()))
-            || (!c.champions.is_empty() && c.champion_abilities.is_empty())
-    });
-
-    let needs_catalog_backfill = base_url == DDRAGON_BASE_URL
-        && existing.as_ref().is_some_and(|c| {
-            (!c.champions.is_empty() && c.champion_profiles.is_empty())
-                || (!c.runes.is_empty() && c.rune_trees.is_empty())
-                || (!c.items.is_empty()
-                    && c.item_classifications.map11_items.is_empty()
-                    && c.item_classifications.map12_items.is_empty())
-        });
-
     if let Some(ref cached) = existing
         && cached.version == version
-        && !needs_arena_backfill
-        && !needs_tooltip_backfill
-        && !needs_catalog_backfill
+        && !needs_ddragon_backfill(cached, base_url == DDRAGON_BASE_URL)
     {
         return Ok(Arc::clone(cached));
     }
@@ -172,21 +154,32 @@ pub async fn refresh_ddragon_if_outdated_with_base(
         Ok(bundle) => {
             let item_classifications = bundle.item_classifications;
             let arc = Arc::new(bundle.ddragon);
-            if let Some(dir) = disk_dir {
-                let _ = save_ddragon_arc_bundle_to_dir_async(
-                    dir,
-                    locale,
-                    Arc::clone(&arc),
-                    item_classifications,
-                )
-                .await;
+            let persistable =
+                persist_ddragon_arc_if_complete(disk_dir, locale, &arc, item_classifications).await;
+            if !persistable
+                && let Some(cached) = existing
+                    .as_ref()
+                    .filter(|c| c.version == version && is_persistable_ddragon_cache(c))
+            {
+                crate::logging::record_data_resolution(
+                    "ddragon",
+                    "stale_fallback",
+                    started.elapsed().as_millis(),
+                    &format!("{detail} version={version} incomplete_bundle"),
+                );
+                return Ok(Arc::clone(cached));
             }
             if let Ok(mut guard) = get_ddragon_cache_store().write() {
                 guard.insert(locale, Arc::clone(&arc));
             }
+            let source = if persistable {
+                "network"
+            } else {
+                "network_partial"
+            };
             crate::logging::record_data_resolution(
                 "ddragon",
-                "network",
+                source,
                 started.elapsed().as_millis(),
                 &format!("{detail} version={version}"),
             );
@@ -232,35 +225,51 @@ pub async fn get_or_init_ddragon_cache_for_locale(
         && let Some(cached) = guard.get(&locale)
         && is_ddragon_version_current(&cached.version, latest_known.as_deref())
     {
-        if should_recheck_current_patch(
-            &cached.version,
-            last_check_elapsed,
-            latest_opgg_patch.as_deref(),
-        ) {
+        if !is_persistable_ddragon_cache(cached)
+            || should_recheck_current_patch(
+                &cached.version,
+                last_check_elapsed,
+                latest_opgg_patch.as_deref(),
+            )
+        {
             spawn_background_patch_check(client, locale);
         }
         crate::logging::metrics::record_cache_ram_hit();
         return Ok(Arc::clone(cached));
     }
 
-    let _init_guard = get_ddragon_fetch_mutex().lock().await;
+    let init_guard = get_ddragon_fetch_mutex().lock().await;
+    let latest_known = latest_known_ddragon_version();
     if let Ok(guard) = get_ddragon_cache_store().read()
         && let Some(cached) = guard.get(&locale)
         && is_ddragon_version_current(&cached.version, latest_known.as_deref())
     {
+        if !is_persistable_ddragon_cache(cached) {
+            spawn_background_patch_check(client, locale);
+        }
         crate::logging::metrics::record_cache_ram_hit();
         return Ok(Arc::clone(cached));
     }
 
     if let Some(disk_cached) = prewarm_ddragon_from_disk_async(locale).await {
         if !is_ddragon_version_current(&disk_cached.version, latest_known.as_deref()) {
-            return refresh_ddragon_if_outdated(client, locale).await;
+            let dir = crate::storage::global_paths().map(|p| p.ddragon_dir.as_path());
+            return refresh_ddragon_if_outdated_with_base_locked(
+                client,
+                DDRAGON_BASE_URL,
+                dir,
+                locale,
+                &init_guard,
+            )
+            .await;
         }
-        if should_recheck_current_patch(
-            &disk_cached.version,
-            last_check_elapsed,
-            latest_opgg_patch.as_deref(),
-        ) {
+        if !is_persistable_ddragon_cache(&disk_cached)
+            || should_recheck_current_patch(
+                &disk_cached.version,
+                last_check_elapsed,
+                latest_opgg_patch.as_deref(),
+            )
+        {
             spawn_background_patch_check(client, locale);
         }
         crate::logging::record_data_resolution(
@@ -277,23 +286,22 @@ pub async fn get_or_init_ddragon_cache_for_locale(
     let version = bundle.ddragon.version.clone();
     let item_classifications = bundle.item_classifications;
     let loaded = Arc::new(bundle.ddragon);
-    if let Some(paths) = crate::storage::global_paths() {
-        let _ = save_ddragon_arc_bundle_to_dir_async(
-            &paths.ddragon_dir,
-            locale,
-            Arc::clone(&loaded),
-            item_classifications,
-        )
-        .await;
-    }
+    let disk_dir = crate::storage::global_paths().map(|p| p.ddragon_dir.as_path());
+    let persistable =
+        persist_ddragon_arc_if_complete(disk_dir, locale, &loaded, item_classifications).await;
     record_latest_known_version(&version);
     evict_stale_patch_ram_entries(&version);
     if let Ok(mut guard) = get_ddragon_cache_store().write() {
         guard.insert(locale, Arc::clone(&loaded));
     }
+    let source = if persistable {
+        "network"
+    } else {
+        "network_partial"
+    };
     crate::logging::record_data_resolution(
         "ddragon",
-        "network",
+        source,
         started.elapsed().as_millis(),
         &format!("{detail} version={version}"),
     );

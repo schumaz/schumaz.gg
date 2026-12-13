@@ -47,6 +47,9 @@ mod augment_interpolate_tests;
 #[path = "ddragon/cache_tests.rs"]
 mod cache_tests;
 #[cfg(test)]
+#[path = "ddragon/cache_refresh_tests.rs"]
+mod cache_refresh_tests;
+#[cfg(test)]
 #[path = "ddragon/disk_tests.rs"]
 mod disk_tests;
 #[cfg(test)]

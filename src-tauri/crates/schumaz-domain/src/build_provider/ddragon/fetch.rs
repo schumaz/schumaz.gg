@@ -112,21 +112,55 @@ pub(super) async fn load_ddragon_bundle_for_version(
     };
 
     let items_fut = async {
-        if let Ok(res) = client.get(&items_url).send().await
-            && res.status().is_success()
+        let t0 = Instant::now();
+        let res = match client.get(&items_url).send().await {
+            Ok(res) => res,
+            Err(e) => {
+                crate::logging::record_http_network_error_log(
+                    "ddragon",
+                    t0.elapsed().as_millis(),
+                    &e.to_string(),
+                );
+                return (None, HashMap::new());
+            }
+        };
+        crate::logging::record_http_status_log(
+            "ddragon",
+            res.status().as_u16(),
+            t0.elapsed().as_millis(),
+        );
+        if res.status().is_success()
             && let Ok(items_res) = res.json::<serde_json::Value>().await
         {
-            let classification = parse_ddragon_item_classifications(&items_res);
-            set_dynamic_item_classifications(classification.clone());
             let items = parse_ddragon_items(&items_res);
-            return (Some(classification), items);
+            if !items.is_empty() {
+                let classification = parse_ddragon_item_classifications(&items_res);
+                set_dynamic_item_classifications(classification.clone());
+                return (Some(classification), items);
+            }
         }
         (None, HashMap::new())
     };
 
     let summoners_fut = async {
-        if let Ok(res) = client.get(&summoners_url).send().await
-            && res.status().is_success()
+        let t0 = Instant::now();
+        let res = match client.get(&summoners_url).send().await {
+            Ok(res) => res,
+            Err(e) => {
+                crate::logging::record_http_network_error_log(
+                    "ddragon",
+                    t0.elapsed().as_millis(),
+                    &e.to_string(),
+                );
+                return HashMap::new();
+            }
+        };
+        crate::logging::record_http_status_log(
+            "ddragon",
+            res.status().as_u16(),
+            t0.elapsed().as_millis(),
+        );
+        if res.status().is_success()
             && let Ok(summoners_res) = res.json::<serde_json::Value>().await
             && let Ok(parsed_spells) = parse_ddragon_summoners(&summoners_res, version)
         {

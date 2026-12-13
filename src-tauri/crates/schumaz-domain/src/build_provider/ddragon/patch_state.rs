@@ -1,4 +1,8 @@
 use super::super::analytics::versions::derive_patch_major_minor;
+use super::super::items::get_dynamic_item_classifications;
+use super::super::models::DataDragonCache;
+use super::augment_interpolate::has_raw_riot_augment_markup;
+use crate::build_provider::analytics::aram::is_internal_augment_key;
 use crate::models::AppLocale;
 use std::collections::HashSet;
 use std::sync::{OnceLock, RwLock};
@@ -99,4 +103,34 @@ pub(super) fn should_recheck_current_patch(
         None => true,
         Some(elapsed) => elapsed >= DDRAGON_PATCH_RECHECK_INTERVAL,
     }
+}
+
+/// Returns `true` when an existing cached DataDragon payload for the current patch
+/// is missing Arena augments, tooltips (`items`/`spells`/runes/abilities), or catalog fields.
+pub(super) fn needs_ddragon_backfill(cache: &DataDragonCache, is_official_cdn: bool) -> bool {
+    let needs_arena = is_official_cdn
+        && (cache.arena_augments.is_empty()
+            || cache.arena_augments.values().any(|a| {
+                is_internal_augment_key(&a.name) || has_raw_riot_augment_markup(&a.desc)
+            })
+            || !cache
+                .arena_augments
+                .values()
+                .any(|a| a.ability_slot.is_some())
+            || get_dynamic_item_classifications().is_some_and(|cls| cls.map30_items.is_empty()));
+
+    let needs_tooltips = cache.items.is_empty()
+        || cache.spells.is_empty()
+        || (!cache.runes.is_empty() && !cache.runes.values().any(|r| !r.short_desc.is_empty()))
+        || !cache.spells.values().any(|s| !s.description.is_empty())
+        || (!cache.champions.is_empty() && cache.champion_abilities.is_empty());
+
+    let needs_catalog = is_official_cdn
+        && ((!cache.champions.is_empty() && cache.champion_profiles.is_empty())
+            || (!cache.runes.is_empty() && cache.rune_trees.is_empty())
+            || (!cache.items.is_empty()
+                && cache.item_classifications.map11_items.is_empty()
+                && cache.item_classifications.map12_items.is_empty()));
+
+    needs_arena || needs_tooltips || needs_catalog
 }
