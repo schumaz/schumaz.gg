@@ -202,4 +202,47 @@ describe("useLcuEvents concurrency, loading lifecycle, and slot guards (MAX-04)"
     expect(result.current.champSelect).toBeNull();
     expect(result.current.build).toBeNull();
   });
+
+  it("keeps handleFilterChange referentially stable across build and champSelect changes while reading latest refs", async () => {
+    let capturedArgs: Record<string, unknown> | undefined;
+    updateFiltersHandler = (args) => {
+      capturedArgs = args;
+      return Promise.resolve({ ...baseBuild, champion_id: 103, champion_name: "Ahri", active_tier: "diamond_plus" });
+    };
+
+    const { result } = renderHook(() => useLcuEvents("D"));
+    const initialHandleFilterChange = result.current.handleFilterChange;
+
+    await waitFor(() => {
+      expect(listeners["champ-selected"]).toBeDefined();
+      expect(listeners["recommended-build"]).toBeDefined();
+    });
+
+    await act(async () => {
+      listeners["gameflow-phase-changed"]({ payload: "ChampSelect" });
+      listeners["champ-selected"]({
+        payload: {
+          champion_id: 103,
+          queue_id: 420,
+          queue_mode: "SummonersRift",
+          locked_in: true,
+          assigned_position: "mid",
+        },
+      });
+      listeners["recommended-build"]({
+        payload: { ...baseBuild, champion_id: 103, champion_name: "Ahri", active_position: "mid" },
+      });
+    });
+
+    expect(result.current.handleFilterChange).toBe(initialHandleFilterChange);
+
+    await act(async () => {
+      await result.current.handleFilterChange("tier", "diamond_plus");
+    });
+
+    expect(capturedArgs?.championId).toBe(103);
+    expect(capturedArgs?.tier).toBe("diamond_plus");
+    expect(result.current.build?.active_tier).toBe("diamond_plus");
+    expect(result.current.handleFilterChange).toBe(initialHandleFilterChange);
+  });
 });

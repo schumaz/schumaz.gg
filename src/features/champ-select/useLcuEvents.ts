@@ -86,9 +86,10 @@ export function useLcuEvents(
     filterType: "position" | "tier" | "region" | "patch",
     value: string
   ) => {
-      const currentBuild = buildRef.current ?? build;
+      const currentBuild = buildRef.current;
       if (!currentBuild) return;
-      if (isArenaBuildContext(currentBuild, champSelectRef.current ?? champSelect) && filterType !== "patch") {
+      const currentChampSelect = champSelectRef.current;
+      if (isArenaBuildContext(currentBuild, currentChampSelect) && filterType !== "patch") {
         return;
       }
       const fetchSeq = ++latestFetchSeqRef.current;
@@ -99,7 +100,7 @@ export function useLcuEvents(
       try {
         const updatedBuild = await fetchFilteredChampSelectBuild(
           currentBuild,
-          champSelectRef.current ?? champSelect,
+          currentChampSelect,
           filterType,
           value
         );
@@ -123,7 +124,7 @@ export function useLcuEvents(
         }
       }
     },
-    [build, champSelect, resetSelections]
+    [resetSelections]
   );
 
   useEffect(() => {

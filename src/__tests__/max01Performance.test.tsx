@@ -13,6 +13,8 @@ import { RuneTree } from "../components/ui/RuneTree";
 import { RankedTierListCard } from "../features/ranked/RankedTierListCard";
 import { ArenaTierListCard } from "../features/arena/ArenaTierListCard";
 import { MatchItemsGrid } from "../features/profile/MatchItemsGrid";
+import { MatchRowSummary } from "../features/profile/MatchRowSummary";
+import { mockProfile } from "../features/profile/__tests__/profileFixtures";
 import {
   MatchLoadoutSlots,
   ScoreboardAugmentsStrip,
@@ -44,6 +46,7 @@ describe("MAX-01.4 Memoization & Render Isolation", () => {
       RankedTierListCard,
       ArenaTierListCard,
       MatchItemsGrid,
+      MatchRowSummary,
       MatchLoadoutSlots,
       ScoreboardAugmentsStrip,
       AramClassicView,
@@ -83,6 +86,7 @@ describe("MAX-01.4 Memoization & Render Isolation", () => {
             <ItemBlocks build={mockAhriBuild} selectedBuildIndex={0} onSelectBuild={noop} />
             <RuneTree build={mockAhriBuild} selectedRunePageIndex={0} onSelectRunePage={noop} />
             <MatchItemsGrid itemIds={itemIds} itemIconUrls={itemUrls} />
+            <MatchRowSummary match={mockProfile.recent_matches[0]} />
           </TabErrorBoundary>
         </div>
       );

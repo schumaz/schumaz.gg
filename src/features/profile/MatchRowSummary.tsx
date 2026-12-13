@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -28,7 +29,7 @@ interface MatchRowSummaryProps {
  * Compact match row body rendered inside `.match-row-btn`.
  * All tooltips pass `focusable={false}` to keep HTML inside `<button>` valid in React 19.
  */
-export function MatchRowSummary({
+export const MatchRowSummary = memo(function MatchRowSummary({
   match,
   itemMetadata,
   runeMetadata,
@@ -123,4 +124,4 @@ export function MatchRowSummary({
       />
     </>
   );
-}
+});
