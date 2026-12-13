@@ -128,18 +128,28 @@ async fn test_positions_disk_cache_and_stale_while_error() {
         .mount(&offline)
         .await;
 
-    let rescued = resolve_champion_most_played_lane_with_base_and_dir(
+    let local_cache = TieredCache::new();
+    let rescued = fetch_champion_positions_map_in(
+        &local_cache,
         &client,
         &offline.uri(),
-        103,
         "global",
         "emerald_plus",
         Some("16.25"),
         Some(&dir),
+        POSITIONS_CACHE_TTL,
     )
     .await
     .unwrap();
-    assert_eq!(rescued, "mid");
+    assert_eq!(select_most_played_lane(&rescued[&103]), Some("mid"));
+
+    // Stale-while-error fallback must cap RAM retention to ~45s instead of infinite/normal TTL.
+    let offline_key = positions_cache_key(&offline.uri(), "global", "emerald_plus", Some("16.25"));
+    let ram_entry = local_cache
+        .get_ram(&offline_key, Some(POSITIONS_CACHE_TTL))
+        .expect("stale positions inserted into RAM");
+    assert_eq!(ram_entry.max_ttl, Some(STALE_FALLBACK_RAM_TTL));
+    assert_eq!(STALE_FALLBACK_RAM_TTL, Duration::from_secs(45));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -174,4 +184,55 @@ fn test_extract_lane_champion_roster_keeps_primary_and_flex_and_drops_off_role()
     assert!(top_roster.contains(&39));
     assert!(top_roster.contains(&54));
     assert!(!top_roster.contains(&103));
+}
+
+#[tokio::test]
+async fn test_positions_ram_cache_expires_after_ttl_and_refetches() {
+    let mock_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/positions_ttl/global/champions/ranked"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": [
+                { "id": 103, "positions": [{ "name": "MID", "stats": { "play": 60000, "role_rate": 0.92 } }] }
+            ]
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let cache = TieredCache::new();
+    let base = format!("{}/positions_ttl", mock_server.uri());
+    let cache_key = positions_cache_key(&base, "global", "emerald_plus", None);
+    let mut stale_ram = HashMap::new();
+    stale_ram.insert(
+        103,
+        vec![OpggPositionInfo {
+            name: "TOP".to_string(),
+            play: 1000,
+            role_rate: 0.8,
+        }],
+    );
+    cache.insert_ram(cache_key.clone(), "", stale_ram);
+
+    let client = reqwest::Client::new();
+
+    // 1. Fresh RAM entry is returned with 0 network calls.
+    let cached = fetch_champion_positions_map_in(
+        &cache, &client, &base, "global", "emerald_plus", None, None, POSITIONS_CACHE_TTL,
+    )
+    .await
+    .unwrap();
+    assert_eq!(select_most_played_lane(&cached[&103]), Some("top"));
+
+    // 2. Expired RAM entry refreshes from network (expect(1)) and updates RAM without stale cap.
+    let refreshed = fetch_champion_positions_map_in(
+        &cache, &client, &base, "global", "emerald_plus", None, None, Duration::ZERO,
+    )
+    .await
+    .unwrap();
+    assert_eq!(select_most_played_lane(&refreshed[&103]), Some("mid"));
+    let ram_entry = cache
+        .get_ram(&cache_key, Some(POSITIONS_CACHE_TTL))
+        .expect("refreshed positions stored in RAM");
+    assert_eq!(ram_entry.max_ttl, None);
 }

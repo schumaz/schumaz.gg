@@ -2,6 +2,7 @@ use super::super::client::OPGG_REST_API_BASE;
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, ArenaTierListResponse};
+use crate::storage::TieredCache;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -39,21 +40,44 @@ pub fn arena_build_file_path(
     ))
 }
 
-/// Non-blocking peek at the latest known Arena patch from RAM or disk `.lz4`.
-pub fn peek_latest_cached_arena_version() -> Option<String> {
-    let cache = &build_provider_caches().arena_versions;
-    if let Some(first) = cache.get_ram_with(&OPGG_REST_API_BASE.to_string(), None, |entry| {
-        entry.payload.first().cloned()
-    }) {
+pub(super) fn peek_latest_cached_arena_version_in(
+    cache: &TieredCache<String, Vec<String>>,
+    rest_base: &str,
+    arena_dir: Option<&Path>,
+    ram_ttl: Duration,
+    now_unix: u64,
+) -> Option<String> {
+    let cache_key = rest_base.to_string();
+    if let Some(first) =
+        cache.get_ram_with(&cache_key, Some(ram_ttl), |entry| entry.payload.first().cloned())
+    {
         return Some(first);
     }
-    if let Some(paths) = crate::storage::global_paths() {
-        let path = arena_versions_file_path(&paths.opgg_arena_dir);
-        if let Some(env) = cache.read_disk(&path) {
+    if let Some(dir) = arena_dir {
+        let path = arena_versions_file_path(dir);
+        if let Some(env) = cache.read_disk(&path)
+            && crate::storage::is_envelope_fresh(
+                env.created_at_unix,
+                crate::storage::VERSIONS_DISK_TTL_SECS,
+                now_unix,
+            )
+        {
             return env.payload.first().cloned();
         }
     }
     None
+}
+
+/// Non-blocking peek at the latest known Arena patch from fresh RAM or disk `.lz4`.
+pub fn peek_latest_cached_arena_version() -> Option<String> {
+    let dir = crate::storage::global_paths().map(|p| p.opgg_arena_dir.as_path());
+    peek_latest_cached_arena_version_in(
+        &build_provider_caches().arena_versions,
+        OPGG_REST_API_BASE,
+        dir,
+        ARENA_VERSIONS_CACHE_TTL,
+        crate::storage::now_unix_secs(),
+    )
 }
 
 pub(crate) fn rehydrate_arena_tier_list_names(

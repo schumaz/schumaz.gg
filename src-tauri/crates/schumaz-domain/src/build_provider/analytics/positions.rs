@@ -1,11 +1,14 @@
 use super::client::OPGG_REST_API_BASE;
 use super::cooldown::send_analytics_request;
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{STALE_FALLBACK_RAM_TTL, build_provider_caches};
+use crate::storage::TieredCache;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub const MIN_LANE_ROSTER_ROLE_RATE: f64 = 0.25;
+pub const POSITIONS_CACHE_TTL: Duration = Duration::from_secs(900);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct OpggPositionInfo {
@@ -176,23 +179,29 @@ pub(crate) fn seed_champion_positions_map(
 }
 
 pub async fn fetch_champion_positions_map_with_base_and_dir(
-    client: &reqwest::Client,
-    rest_base: &str,
-    region: &str,
-    tier: &str,
-    version: Option<&str>,
-    positions_dir: Option<&Path>,
+    client: &reqwest::Client, rest_base: &str, region: &str, tier: &str,
+    version: Option<&str>, positions_dir: Option<&Path>,
 ) -> Result<ChampionPositionsMap, String> {
-    let cache = &build_provider_caches().positions;
+    fetch_champion_positions_map_in(
+        &build_provider_caches().positions, client, rest_base, region, tier, version,
+        positions_dir, POSITIONS_CACHE_TTL,
+    ).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_champion_positions_map_in(
+    cache: &TieredCache<String, ChampionPositionsMap>, client: &reqwest::Client, rest_base: &str,
+    region: &str, tier: &str, version: Option<&str>, positions_dir: Option<&Path>, ram_ttl: Duration,
+) -> Result<ChampionPositionsMap, String> {
     let cache_key = positions_cache_key(rest_base, region, tier, version);
 
-    if let Some(entry) = cache.get_ram(&cache_key, None) {
+    if let Some(entry) = cache.get_ram(&cache_key, Some(ram_ttl)) {
         return Ok(entry.payload);
     }
 
     cache
         .coalesce(cache_key.clone(), || async {
-            if let Some(entry) = cache.get_ram(&cache_key, None) {
+            if let Some(entry) = cache.get_ram(&cache_key, Some(ram_ttl)) {
                 return Ok(entry.payload);
             }
 
@@ -218,12 +227,7 @@ pub async fn fetch_champion_positions_map_with_base_and_dir(
                 }
             }
 
-            let mut url = format!(
-                "{}/{}/champions/ranked?tier={}",
-                rest_base.trim_end_matches('/'),
-                region,
-                tier
-            );
+            let mut url = format!("{}/{}/champions/ranked?tier={}", rest_base.trim_end_matches('/'), region, tier);
             if let Some(v) = version
                 && !v.trim().is_empty()
             {
@@ -247,10 +251,9 @@ pub async fn fetch_champion_positions_map_with_base_and_dir(
                     if let Some(env) = disk_env
                         && !env.payload.is_empty()
                     {
-                        cache.insert_ram(
-                            cache_key.clone(),
-                            env.patch.clone(),
-                            env.payload.clone(),
+                        cache.insert_ram_with_ttl(
+                            cache_key.clone(), env.patch.clone(), env.payload.clone(),
+                            Some(STALE_FALLBACK_RAM_TTL),
                         );
                         return Ok(env.payload);
                     }

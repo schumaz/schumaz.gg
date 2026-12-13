@@ -1,6 +1,7 @@
 use super::client::OPGG_REST_API_BASE;
 use super::cooldown::send_analytics_request;
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{STALE_FALLBACK_RAM_TTL, build_provider_caches};
+use crate::storage::TieredCache;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -37,25 +38,50 @@ fn emergency_versions_from_ddragon(ddragon_version: Option<&str>) -> Vec<String>
         .unwrap_or_default()
 }
 
-/// Non-blocking peek at the latest known OP.GG patch for `region` from RAM or disk `.lz4`.
-pub fn peek_latest_cached_opgg_version(region: &str) -> Option<String> {
-    let cache_key = format!("{}:{}", OPGG_REST_API_BASE, region);
-    if let Some(first) = build_provider_caches()
-        .opgg_versions
-        .get_ram_with(&cache_key, None, |entry| entry.payload.first().cloned())
+fn peek_latest_cached_opgg_version_in(
+    cache: &TieredCache<String, Vec<String>>,
+    rest_base: &str,
+    region: &str,
+    versions_dir: Option<&Path>,
+    ram_ttl: Duration,
+    now_unix: u64,
+) -> Option<String> {
+    let cache_key = format!("{}:{}", rest_base, region);
+    if let Some(first) =
+        cache.get_ram_with(&cache_key, Some(ram_ttl), |entry| entry.payload.first().cloned())
     {
         return Some(first);
     }
-    if let Some(paths) = crate::storage::global_paths() {
-        let path = opgg_versions_file_path(&paths.opgg_versions_dir, region);
-        if let Some(env) = build_provider_caches().opgg_versions.read_disk(&path) {
+    if let Some(dir) = versions_dir {
+        let path = opgg_versions_file_path(dir, region);
+        if let Some(env) = cache.read_disk(&path)
+            && crate::storage::is_envelope_fresh(
+                env.created_at_unix,
+                crate::storage::VERSIONS_DISK_TTL_SECS,
+                now_unix,
+            )
+        {
             return env.payload.first().cloned();
         }
     }
     None
 }
 
+/// Non-blocking peek at the latest known OP.GG patch for `region` from fresh RAM or disk `.lz4`.
+pub fn peek_latest_cached_opgg_version(region: &str) -> Option<String> {
+    let dir = crate::storage::global_paths().map(|p| p.opgg_versions_dir.as_path());
+    peek_latest_cached_opgg_version_in(
+        &build_provider_caches().opgg_versions,
+        OPGG_REST_API_BASE,
+        region,
+        dir,
+        VERSIONS_CACHE_TTL,
+        crate::storage::now_unix_secs(),
+    )
+}
+
 async fn fetch_opgg_versions_internal(
+    cache: &TieredCache<String, Vec<String>>,
     client: &reqwest::Client,
     rest_base: &str,
     region: &str,
@@ -63,7 +89,6 @@ async fn fetch_opgg_versions_internal(
     ddragon_version_override: Option<&str>,
 ) -> Vec<String> {
     let cache_key = format!("{}:{}", rest_base, region);
-    let cache = &build_provider_caches().opgg_versions;
     if let Some(cached) = cache.get_ram(&cache_key, Some(VERSIONS_CACHE_TTL)) {
         return cached.payload;
     }
@@ -117,7 +142,12 @@ async fn fetch_opgg_versions_internal(
                 && !env.payload.is_empty()
             {
                 let latest = env.payload.first().map(String::as_str).unwrap_or("");
-                cache.insert_ram(cache_key.clone(), latest, env.payload.clone());
+                cache.insert_ram_with_ttl(
+                    cache_key.clone(),
+                    latest,
+                    env.payload.clone(),
+                    Some(STALE_FALLBACK_RAM_TTL),
+                );
                 return Ok(env.payload);
             }
 
@@ -142,7 +172,15 @@ pub async fn fetch_opgg_versions_with_cache_dir(
     region: &str,
     versions_dir: Option<&Path>,
 ) -> Vec<String> {
-    fetch_opgg_versions_internal(client, rest_base, region, versions_dir, None).await
+    fetch_opgg_versions_internal(
+        &build_provider_caches().opgg_versions,
+        client,
+        rest_base,
+        region,
+        versions_dir,
+        None,
+    )
+    .await
 }
 
 /// Fetches available patch versions from the OP.GG REST API with in-memory TTL + disk caching.

@@ -14,12 +14,13 @@ pub use tier_parser::*;
 use super::client::{OPGG_REST_API_BASE, fetch_opgg_versions_from_base};
 use super::cooldown::send_analytics_request;
 use crate::build_provider::cache::{
-    build_provider_caches, disk_hit_fallback_ram_ttl, fallback_aware_cache_timing,
-    is_disk_envelope_patch_valid,
+    STALE_FALLBACK_RAM_TTL, build_provider_caches, disk_hit_fallback_ram_ttl,
+    fallback_aware_cache_timing, is_disk_envelope_patch_valid,
 };
 use crate::build_provider::models::DataDragonCache;
 use crate::build_provider::patch::resolve_effective_patch;
 use crate::models::{AppLocale, ArenaTierListResponse};
+use crate::storage::TieredCache;
 use serde::Deserialize;
 use std::path::Path;
 use std::time::Instant;
@@ -82,11 +83,15 @@ pub(crate) fn build_arena_url(
 /// Fetches available Arena patch versions from OP.GG with L1 RAM + L2 `.lz4` disk cache (3h TTL),
 /// `Singleflight` coalescing, and Stale-While-Error fallback.
 pub async fn fetch_arena_versions_with_cache_dir(
-    client: &reqwest::Client,
-    rest_base: &str,
-    arena_dir: Option<&Path>,
+    client: &reqwest::Client, rest_base: &str, arena_dir: Option<&Path>,
 ) -> Vec<String> {
-    let cache = &build_provider_caches().arena_versions;
+    fetch_arena_versions_in(&build_provider_caches().arena_versions, client, rest_base, arena_dir).await
+}
+
+pub(super) async fn fetch_arena_versions_in(
+    cache: &TieredCache<String, Vec<String>>, client: &reqwest::Client,
+    rest_base: &str, arena_dir: Option<&Path>,
+) -> Vec<String> {
     let cache_key = rest_base.to_string();
     if let Some(entry) = cache.get_ram(&cache_key, Some(cache::ARENA_VERSIONS_CACHE_TTL)) {
         return entry.payload;
@@ -144,7 +149,7 @@ pub async fn fetch_arena_versions_with_cache_dir(
                 && !env.payload.is_empty()
             {
                 let latest = env.payload.first().map(String::as_str).unwrap_or("");
-                cache.insert_ram(cache_key.clone(), latest, env.payload.clone());
+                cache.insert_ram_with_ttl(cache_key.clone(), latest, env.payload.clone(), Some(STALE_FALLBACK_RAM_TTL));
                 return Ok(env.payload);
             }
 

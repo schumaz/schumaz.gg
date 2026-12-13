@@ -1,9 +1,15 @@
-use super::{ArenaTierQuery, fetch_arena_tier_list_with_query};
-use crate::build_provider::cache::build_provider_caches;
+use super::cache::{ARENA_VERSIONS_CACHE_TTL, peek_latest_cached_arena_version_in};
+use super::{
+    ArenaTierQuery, arena_versions_file_path, fetch_arena_tier_list_with_query,
+    fetch_arena_versions_in,
+};
+use crate::build_provider::cache::{STALE_FALLBACK_RAM_TTL, build_provider_caches};
 use crate::build_provider::models::{ChampionMetadata, DataDragonCache};
 use crate::models::AppLocale;
+use crate::storage::TieredCache;
 use serde_json::json;
 use std::collections::HashMap;
+use std::time::Duration;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -124,6 +130,77 @@ async fn test_arena_tier_fallback_without_window_timestamp_expires_after_1h() {
     .unwrap();
     assert_eq!(refreshed.active_patch, "16.22");
     assert!(!refreshed.patch_fallback_applied);
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[tokio::test]
+async fn test_peek_latest_cached_arena_version_and_stale_while_error_ttl() {
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "schumaz_arena_peek_ttl_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+
+    let cache = TieredCache::new();
+    let rest_base = "https://arena-peek-ttl.invalid/api";
+    let ver_file = arena_versions_file_path(&tmp_dir);
+    let now = crate::storage::now_unix_secs();
+
+    cache.insert_ram(rest_base.to_string(), "16.22", vec!["16.22".to_string()]);
+    crate::storage::write_lz4_envelope_at(
+        &ver_file,
+        "16.23",
+        &vec!["16.23".to_string(), "16.22".to_string()],
+        now.saturating_sub(60),
+    )
+    .unwrap();
+
+    // 1. Fresh RAM entry takes precedence; expired RAM falls through to fresh disk; expired disk returns None.
+    assert_eq!(
+        peek_latest_cached_arena_version_in(&cache, rest_base, Some(&tmp_dir), ARENA_VERSIONS_CACHE_TTL, now),
+        Some("16.22".to_string())
+    );
+    assert_eq!(
+        peek_latest_cached_arena_version_in(&cache, rest_base, Some(&tmp_dir), Duration::ZERO, now),
+        Some("16.23".to_string())
+    );
+    assert_eq!(
+        peek_latest_cached_arena_version_in(
+            &cache,
+            rest_base,
+            Some(&tmp_dir),
+            Duration::ZERO,
+            now + crate::storage::VERSIONS_DISK_TTL_SECS,
+        ),
+        None
+    );
+
+    // 2. Stale-while-error fallback from expired disk caps RAM TTL to ~45s instead of 10 min.
+    crate::storage::write_lz4_envelope_at(
+        &ver_file,
+        "16.22",
+        &vec!["16.22".to_string(), "16.21".to_string()],
+        1,
+    )
+    .unwrap();
+    let offline = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/arena_swe/global/champions/arena/versions"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&offline)
+        .await;
+
+    let client = reqwest::Client::new();
+    let offline_base = format!("{}/arena_swe", offline.uri());
+    let rescued = fetch_arena_versions_in(&cache, &client, &offline_base, Some(&tmp_dir)).await;
+    assert_eq!(rescued, vec!["16.22", "16.21"]);
+
+    let ram_entry = cache
+        .get_ram(&offline_base, Some(ARENA_VERSIONS_CACHE_TTL))
+        .expect("stale arena versions inserted into RAM");
+    assert_eq!(ram_entry.max_ttl, Some(STALE_FALLBACK_RAM_TTL));
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

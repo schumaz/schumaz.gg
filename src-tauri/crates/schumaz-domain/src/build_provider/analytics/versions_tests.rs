@@ -68,9 +68,25 @@ async fn test_fetch_opgg_versions_disk_cache_and_stale_while_error() {
         .await;
 
     let offline_base = format!("{}/versions_disk_offline", offline_server.uri());
-    let stale_fallback =
-        fetch_opgg_versions_with_cache_dir(&client, &offline_base, "global", Some(&dir)).await;
+    let local_cache = TieredCache::new();
+    let stale_fallback = fetch_opgg_versions_internal(
+        &local_cache,
+        &client,
+        &offline_base,
+        "global",
+        Some(&dir),
+        None,
+    )
+    .await;
     assert_eq!(stale_fallback, vec!["16.25", "16.24"]);
+
+    // Stale-while-error fallback must cap RAM retention to ~45s instead of the full 10-min TTL.
+    let offline_key = format!("{}:global", offline_base);
+    let ram_entry = local_cache
+        .get_ram(&offline_key, Some(VERSIONS_CACHE_TTL))
+        .expect("stale fallback inserted into RAM");
+    assert_eq!(ram_entry.max_ttl, Some(STALE_FALLBACK_RAM_TTL));
+    assert_eq!(STALE_FALLBACK_RAM_TTL, Duration::from_secs(45));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -157,12 +173,81 @@ async fn test_fetch_opgg_versions_emergency_fallback_derives_from_ddragon_withou
 
     let client = reqwest::Client::new();
 
+    let local_cache = TieredCache::new();
     let base_dd = format!("{}/versions_emergency_dd", offline_server.uri());
-    let derived =
-        fetch_opgg_versions_internal(&client, &base_dd, "global", None, Some("16.29.1")).await;
+    let derived = fetch_opgg_versions_internal(
+        &local_cache,
+        &client,
+        &base_dd,
+        "global",
+        None,
+        Some("16.29.1"),
+    )
+    .await;
     assert_eq!(derived, vec!["16.29"]);
 
     let base_empty = format!("{}/versions_emergency_empty", offline_server.uri());
-    let empty = fetch_opgg_versions_internal(&client, &base_empty, "global", None, Some("")).await;
+    let empty = fetch_opgg_versions_internal(
+        &local_cache,
+        &client,
+        &base_empty,
+        "global",
+        None,
+        Some(""),
+    )
+    .await;
     assert!(empty.is_empty());
+}
+
+#[test]
+fn test_peek_latest_cached_opgg_version_enforces_ram_and_disk_ttl() {
+    let dir = std::env::temp_dir().join(format!(
+        "schumazgg_peek_opgg_ttl_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let cache = TieredCache::new();
+    let rest_base = "https://peek-ttl-test.invalid/api";
+    let region = "br";
+    let cache_key = format!("{rest_base}:{region}");
+    let disk_file = opgg_versions_file_path(&dir, region);
+    let now = crate::storage::now_unix_secs();
+
+    cache.insert_ram(cache_key, "16.25", vec!["16.25".to_string()]);
+    crate::storage::write_lz4_envelope_at(
+        &disk_file,
+        "16.26",
+        &vec!["16.26".to_string(), "16.25".to_string()],
+        now.saturating_sub(60),
+    )
+    .unwrap();
+
+    // 1. Fresh RAM entry takes precedence over disk.
+    assert_eq!(
+        peek_latest_cached_opgg_version_in(&cache, rest_base, region, Some(&dir), VERSIONS_CACHE_TTL, now),
+        Some("16.25".to_string())
+    );
+
+    // 2. Expired RAM entry falls through to fresh disk envelope (< 3h).
+    assert_eq!(
+        peek_latest_cached_opgg_version_in(&cache, rest_base, region, Some(&dir), Duration::ZERO, now),
+        Some("16.26".to_string())
+    );
+
+    // 3. Expired RAM + expired disk envelope (>= 3h) returns None instead of stale patch.
+    assert_eq!(
+        peek_latest_cached_opgg_version_in(
+            &cache,
+            rest_base,
+            region,
+            Some(&dir),
+            Duration::ZERO,
+            now + crate::storage::VERSIONS_DISK_TTL_SECS,
+        ),
+        None
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

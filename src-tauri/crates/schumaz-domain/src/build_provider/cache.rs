@@ -13,6 +13,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 pub(crate) const BUILD_CACHE_TTL: Duration = Duration::from_secs(600);
+/// Short L1 RAM TTL for stale-while-error fallbacks so transient network failures recover quickly.
+pub(crate) const STALE_FALLBACK_RAM_TTL: Duration = Duration::from_secs(45);
 
 /// Consolidated L1 RAM + L2 `.lz4` tiered caches + `Singleflight` coordinators for all build/tier-list data.
 #[derive(Default)]
