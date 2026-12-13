@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::{Arc, OnceLock};
 
-use super::coordinator::ChampSelectCoordinator;
+mod shared;
+pub use shared::*;
+
 use super::extract::{
     ChampSelectedPayload, QUEUE_ARAM, QUEUE_ARAM_MAYHEM, canonical_build_queue_id,
-    is_arena_queue, queue_supports_runes, queue_supports_spells,
+    is_arena_queue, normalize_position, queue_supports_runes, queue_supports_spells,
 };
 use crate::build_provider::ChampionBuild;
 use crate::lcu_injector::{AppliedInjectionState, UserPreferences};
@@ -33,11 +33,11 @@ impl ChampSelectSessionState {
     }
 
     pub fn record_processed(&mut self, payload: ChampSelectedPayload) {
-        let champ_changed = self
+        let scope_changed = self
             .last_payload
             .as_ref()
-            .is_some_and(|prev| prev.champion_id != payload.champion_id);
-        if champ_changed {
+            .is_some_and(|prev| selection_scope_changed(prev, &payload));
+        if scope_changed {
             self.last_build = None;
             self.last_applied = None;
             self.reconciled_champion_id = None;
@@ -53,88 +53,6 @@ impl ChampSelectSessionState {
         self.last_build = Some(build);
         self.last_applied = Some(applied);
     }
-}
-
-static SHARED_SESSION_STATE: OnceLock<Arc<tokio::sync::Mutex<ChampSelectSessionState>>> =
-    OnceLock::new();
-static RECONCILE_SERIALIZE_LOCK: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
-static SHARED_ACTIVE_QUEUE_ID: OnceLock<Arc<AtomicI32>> = OnceLock::new();
-static SHARED_COORDINATOR: OnceLock<ChampSelectCoordinator> = OnceLock::new();
-static SHARED_LAST_GAMEFLOW_PHASE: OnceLock<Arc<tokio::sync::Mutex<String>>> = OnceLock::new();
-static SHARED_POLL_LOCK: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
-static SHARED_IN_GAME_PHASE_ACTIVE: AtomicBool = AtomicBool::new(false);
-
-struct InProgressPhaseSignal {
-    active: AtomicBool,
-    tx: tokio::sync::watch::Sender<bool>,
-}
-
-static SHARED_IN_PROGRESS_PHASE: OnceLock<InProgressPhaseSignal> = OnceLock::new();
-
-fn in_progress_phase_signal() -> &'static InProgressPhaseSignal {
-    SHARED_IN_PROGRESS_PHASE.get_or_init(|| {
-        let (tx, _rx) = tokio::sync::watch::channel(false);
-        InProgressPhaseSignal {
-            active: AtomicBool::new(false),
-            tx,
-        }
-    })
-}
-
-pub fn is_in_game_phase_active() -> bool {
-    SHARED_IN_GAME_PHASE_ACTIVE.load(Ordering::SeqCst)
-}
-
-pub fn set_in_game_phase_active(active: bool) -> bool {
-    SHARED_IN_GAME_PHASE_ACTIVE.swap(active, Ordering::SeqCst)
-}
-
-pub fn is_in_progress_phase_active() -> bool {
-    in_progress_phase_signal().active.load(Ordering::Acquire)
-}
-
-pub fn subscribe_in_progress_phase() -> tokio::sync::watch::Receiver<bool> {
-    in_progress_phase_signal().tx.subscribe()
-}
-
-pub fn set_in_progress_phase_active(active: bool) -> bool {
-    let signal = in_progress_phase_signal();
-    let prev = signal.active.swap(active, Ordering::SeqCst);
-    if prev != active {
-        let _ = signal.tx.send(active);
-    }
-    prev
-}
-
-pub fn shared_session_state() -> Arc<tokio::sync::Mutex<ChampSelectSessionState>> {
-    Arc::clone(
-        SHARED_SESSION_STATE
-            .get_or_init(|| Arc::new(tokio::sync::Mutex::new(ChampSelectSessionState::default()))),
-    )
-}
-
-pub fn shared_reconcile_lock() -> Arc<tokio::sync::Mutex<()>> {
-    Arc::clone(RECONCILE_SERIALIZE_LOCK.get_or_init(|| Arc::new(tokio::sync::Mutex::new(()))))
-}
-
-pub fn shared_active_queue_id() -> Arc<AtomicI32> {
-    Arc::clone(SHARED_ACTIVE_QUEUE_ID.get_or_init(|| Arc::new(AtomicI32::new(0))))
-}
-
-pub fn shared_coordinator() -> ChampSelectCoordinator {
-    SHARED_COORDINATOR
-        .get_or_init(ChampSelectCoordinator::default)
-        .clone()
-}
-
-pub fn shared_last_gameflow_phase() -> Arc<tokio::sync::Mutex<String>> {
-    Arc::clone(
-        SHARED_LAST_GAMEFLOW_PHASE.get_or_init(|| Arc::new(tokio::sync::Mutex::new(String::new()))),
-    )
-}
-
-pub fn shared_poll_lock() -> Arc<tokio::sync::Mutex<()>> {
-    Arc::clone(SHARED_POLL_LOCK.get_or_init(|| Arc::new(tokio::sync::Mutex::new(()))))
 }
 
 /// Returns `true` when an IPC bootstrap snapshot request should probe LCU on demand
@@ -231,18 +149,52 @@ pub fn resolve_effective_build_queue_id(payload: &ChampSelectedPayload) -> i32 {
     canonical_build_queue_id(payload.queue_id)
 }
 
+fn queue_uses_position(build_queue_id: i32) -> bool {
+    !(build_queue_id == QUEUE_ARAM
+        || build_queue_id == QUEUE_ARAM_MAYHEM
+        || is_arena_queue(build_queue_id))
+}
+
+fn normalize_effective_position(position: Option<&str>) -> Option<String> {
+    let trimmed = position?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    normalize_position(trimmed).or_else(|| Some(trimmed.to_ascii_lowercase()))
+}
+
 pub fn resolve_effective_build_position(
     payload: &ChampSelectedPayload,
     build_queue_id: i32,
 ) -> Option<String> {
-    if build_queue_id == QUEUE_ARAM
-        || build_queue_id == QUEUE_ARAM_MAYHEM
-        || is_arena_queue(build_queue_id)
-    {
+    if !queue_uses_position(build_queue_id) {
         None
     } else {
-        payload.assigned_position.clone()
+        normalize_effective_position(payload.assigned_position.as_deref())
     }
+}
+
+/// Returns `true` when the build-relevant draft scope changed between `prev` and `next`,
+/// evaluated against an explicit effective `next_build_queue_id`.
+pub fn selection_scope_changed_for_queue(
+    prev: &ChampSelectedPayload,
+    next: &ChampSelectedPayload,
+    next_build_queue_id: i32,
+) -> bool {
+    let prev_queue_id = resolve_effective_build_queue_id(prev);
+    prev.champion_id != next.champion_id
+        || prev_queue_id != next_build_queue_id
+        || resolve_effective_build_position(prev, prev_queue_id)
+            != resolve_effective_build_position(next, next_build_queue_id)
+}
+
+/// Returns `true` when the build-relevant draft scope changed between two payloads
+/// (champion, effective build queue, or effective assigned lane/position).
+pub fn selection_scope_changed(
+    prev: &ChampSelectedPayload,
+    next: &ChampSelectedPayload,
+) -> bool {
+    selection_scope_changed_for_queue(prev, next, resolve_effective_build_queue_id(next))
 }
 
 pub fn build_matches_payload(
@@ -250,9 +202,13 @@ pub fn build_matches_payload(
     actual: &ChampSelectedPayload,
     build_queue_id: i32,
 ) -> bool {
+    let build_has_position = !build.active_position.trim().is_empty();
+    let position_mode_compatible = queue_uses_position(build_queue_id) || !build_has_position;
+
     build.champion_id == actual.champion_id
         && build.supports_runes == queue_supports_runes(build_queue_id)
         && build.supports_spells == queue_supports_spells(build_queue_id)
+        && position_mode_compatible
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -279,27 +235,32 @@ pub fn evaluate_reconciliation_decision(
     prefs: &UserPreferences,
     build_queue_id: i32,
 ) -> ReconciliationDecision {
-    let backend_champ_diverged = state.last_payload.as_ref().is_none_or(|p| {
-        p.champion_id != actual.champion_id || resolve_effective_build_queue_id(p) != build_queue_id
-    });
+    let prev_scope_changed = state
+        .last_payload
+        .as_ref()
+        .is_some_and(|prev| selection_scope_changed_for_queue(prev, actual, build_queue_id));
+    let backend_champ_diverged = state.last_payload.is_none() || prev_scope_changed;
     let ui_champ_diverged = state
         .ui_displayed_champion_id
         .is_some_and(|displayed_id| displayed_id != actual.champion_id);
 
-    let has_matching_build = state
-        .last_build
-        .as_ref()
-        .is_some_and(|b| build_matches_payload(b, actual, build_queue_id));
+    let matching_build = (!prev_scope_changed)
+        .then(|| {
+            state
+                .last_build
+                .as_ref()
+                .filter(|b| build_matches_payload(b, actual, build_queue_id))
+        })
+        .flatten();
+    let has_matching_build = matching_build.is_some();
 
-    let applied_matches = match (&state.last_build, &state.last_applied) {
-        (Some(b), Some(a)) if build_matches_payload(b, actual, build_queue_id) => {
-            a.matches_expected(actual.champion_id, build_queue_id, b, prefs)
-        }
+    let applied_matches = match (matching_build, &state.last_applied) {
+        (Some(b), Some(a)) => a.matches_expected(actual.champion_id, build_queue_id, b, prefs),
         _ => false,
     };
 
-    let runes_already_applied = match (&state.last_build, &state.last_applied) {
-        (Some(b), Some(a)) if build_matches_payload(b, actual, build_queue_id) => {
+    let skip_runes = match (matching_build, &state.last_applied) {
+        (Some(b), Some(a)) => {
             a.champion_id == actual.champion_id
                 && a.queue_id == build_queue_id
                 && a.supports_runes == b.supports_runes
@@ -307,15 +268,10 @@ pub fn evaluate_reconciliation_decision(
         }
         _ => false,
     };
-    let skip_runes = runes_already_applied;
 
     if backend_champ_diverged || ui_champ_diverged {
-        let clear_previous_selections = state.last_payload.as_ref().is_some_and(|prev| {
-            prev.champion_id != actual.champion_id
-                || resolve_effective_build_queue_id(prev) != build_queue_id
-        });
         return ReconciliationDecision::Diverged {
-            clear_previous_selections,
+            clear_previous_selections: prev_scope_changed,
             need_build_fetch: !has_matching_build,
             skip_runes,
         };
@@ -341,3 +297,7 @@ pub fn evaluate_reconciliation_decision(
 #[cfg(test)]
 #[path = "reconcile_state_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "reconcile_state_scope_tests.rs"]
+mod scope_tests;
