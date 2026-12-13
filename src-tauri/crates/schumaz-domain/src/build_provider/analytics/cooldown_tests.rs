@@ -61,6 +61,17 @@ fn test_failure_cooldown_store_activation_isolation_expiry_and_eviction() {
     assert!(store.check_at("k1", t0 + Duration::from_secs(11)).is_none());
     assert!(store.check_at("k2", t0 + Duration::from_secs(11)).is_some());
     assert!(store.check_at("k3", t0 + Duration::from_secs(11)).is_some());
+
+    // Explicit pruning removes only expired entries
+    assert_eq!(store.prune_expired_at(t0 + Duration::from_secs(11)), 0);
+    assert_eq!(store.len(), 2);
+    // At t0 + 50s: k2 (until t0 + 50s) is expired, k3 (until t0 + 55s) remains active
+    assert_eq!(store.prune_expired_at(t0 + Duration::from_secs(50)), 1);
+    assert_eq!(store.len(), 1);
+    assert!(store.check_at("k2", t0 + Duration::from_secs(50)).is_none());
+    assert!(store.check_at("k3", t0 + Duration::from_secs(50)).is_some());
+    assert_eq!(store.prune_expired_at(t0 + Duration::from_secs(55)), 1);
+    assert_eq!(store.len(), 0);
 }
 
 #[tokio::test]

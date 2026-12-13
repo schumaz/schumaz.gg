@@ -38,6 +38,20 @@ pub fn clear_ddragon_ram_cache() {
     super::patch_state::clear_patch_state();
 }
 
+/// Evicts DataDragon L1 RAM entries for locales other than `active_locale` and shrinks capacity.
+pub fn trim_inactive_ddragon_locales(active_locale: AppLocale) -> usize {
+    if let Ok(mut guard) = get_ddragon_cache_store().write() {
+        let before = guard.len();
+        guard.retain(|locale, _| *locale == active_locale);
+        let evicted = before.saturating_sub(guard.len());
+        if evicted > 0 {
+            guard.shrink_to_fit();
+        }
+        return evicted;
+    }
+    0
+}
+
 fn get_ddragon_fetch_mutex() -> &'static tokio::sync::Mutex<()> {
     DDRAGON_FETCH_MUTEX.get_or_init(|| tokio::sync::Mutex::new(()))
 }

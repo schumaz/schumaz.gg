@@ -31,10 +31,11 @@ pub fn complete_flash_onboarding_service(
 }
 
 #[cfg(test)]
+pub(crate) static PREFS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
 mod tests {
     use super::*;
-
-    static PREFS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn test_user_preferences_global_sync() {

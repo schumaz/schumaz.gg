@@ -79,16 +79,43 @@ impl FailureCooldownStore {
         }
     }
 
+    /// Removes all expired cooldown entries as of `now`, shrinking capacity if any were pruned.
+    pub fn prune_expired_at(&self, now: Instant) -> usize {
+        if let Ok(mut guard) = self.entries.write() {
+            let before = guard.len();
+            guard.retain(|_, entry| entry.until > now);
+            let pruned = before.saturating_sub(guard.len());
+            if pruned > 0 {
+                guard.shrink_to_fit();
+            }
+            return pruned;
+        }
+        0
+    }
+
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.entries.read().map(|g| g.len()).unwrap_or(0)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn contains_key(&self, key: &str) -> bool {
+        self.entries
+            .read()
+            .map(|g| g.contains_key(key))
+            .unwrap_or(false)
     }
 }
 
 static ANALYTICS_FAILURE_COOLDOWN: OnceLock<FailureCooldownStore> = OnceLock::new();
 
-fn global_cooldown_store() -> &'static FailureCooldownStore {
+pub(crate) fn global_cooldown_store() -> &'static FailureCooldownStore {
     ANALYTICS_FAILURE_COOLDOWN.get_or_init(|| FailureCooldownStore::new(FAILURE_COOLDOWN_TTL))
+}
+
+/// Prunes expired failure-cooldown entries from the global analytics cooldown store.
+pub fn prune_expired_cooldowns() -> usize {
+    global_cooldown_store().prune_expired_at(Instant::now())
 }
 
 /// Returns `true` for transient upstream statuses that should activate anti-flood cooldown (`429`, `5xx`).
