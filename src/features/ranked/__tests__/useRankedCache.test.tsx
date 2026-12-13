@@ -164,4 +164,36 @@ describe("useRanked RAM cache locale scoping and sequence guards", () => {
     expect(result.current.tierLoading).toBe(false);
     expect(result.current.buildLoading).toBe(false);
   });
+
+  it("resets selectedRunePageIndex and selectedBuildIndex on detail and patch protection filter changes", async () => {
+    vi.spyOn(rankedIpc, "getRankedTierList").mockResolvedValue(mockTierResponse);
+    const buildSpy = vi.spyOn(rankedIpc, "getRankedChampionBuild").mockResolvedValue(mockAhriBuild);
+
+    const { result } = renderHook(() => useRanked(true, "D", true, "pt_BR"));
+    await waitFor(() => expect(result.current.tierData).toBeTruthy());
+
+    act(() => { result.current.selectChampion(mockRankedChampions[2]); });
+    await waitFor(() => expect(result.current.championBuild).toBeTruthy());
+
+    act(() => {
+      result.current.setSelectedRunePageIndex(1);
+      result.current.setSelectedBuildIndex(1);
+    });
+    expect(result.current.selectedRunePageIndex).toBe(1);
+    expect(result.current.selectedBuildIndex).toBe(1);
+
+    act(() => { result.current.handleDetailFilterChange("tier", "diamond_plus"); });
+    expect(result.current.selectedRunePageIndex).toBe(0);
+    expect(result.current.selectedBuildIndex).toBe(0);
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(2));
+
+    act(() => {
+      result.current.setSelectedRunePageIndex(2);
+      result.current.setSelectedBuildIndex(1);
+    });
+    act(() => { result.current.handlePatchProtectionChange(); });
+    expect(result.current.selectedRunePageIndex).toBe(0);
+    expect(result.current.selectedBuildIndex).toBe(0);
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(3));
+  });
 });

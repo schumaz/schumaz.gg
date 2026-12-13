@@ -54,6 +54,7 @@ export function useArena(
       onNavigationPatch?.({ arenaFilterPatch: next.patch ?? "" });
       setFilters(next);
       setTierError(null);
+      setSelectedBuildIndex(0);
       return next;
     },
     [onNavigationPatch]

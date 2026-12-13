@@ -41,17 +41,16 @@ export function useRanked(
   const latestStateRef = useRef({ selectedChampion, filters, tierData, championBuild });
   latestStateRef.current = { selectedChampion, filters, tierData, championBuild };
 
-  const commitFilters = useCallback(
-    (next: RankedFilters, persist = true) => {
-      latestStateRef.current.filters = next;
-      setFilters(next);
-      if (persist) onNavigationPatch?.({
-        rankedFilterRegion: next.region, rankedFilterTier: next.tier,
-        rankedFilterLane: next.lane, rankedFilterPatch: next.patch ?? "",
-      });
-    },
-    [onNavigationPatch]
-  );
+  const commitFilters = useCallback((next: RankedFilters, persist = true) => {
+    latestStateRef.current.filters = next;
+    setFilters(next);
+    setSelectedRunePageIndex(0);
+    setSelectedBuildIndex(0);
+    if (persist) onNavigationPatch?.({
+      rankedFilterRegion: next.region, rankedFilterTier: next.tier,
+      rankedFilterLane: next.lane, rankedFilterPatch: next.patch ?? "",
+    });
+  }, [onNavigationPatch]);
 
   useEffect(() => {
     if (hydratedIniRef.current || !persistence?.savedFilters) return;

@@ -169,6 +169,13 @@ export function useAramBuilds({
     setMayhemBuildLoading(false);
   }, []);
 
+  const applyClassicFilters = useCallback((nextFilters: AramClassicBuildFilters) => {
+    classicFiltersRef.current = nextFilters;
+    setClassicFilters(nextFilters);
+    setClassicRunePageIndex(0);
+    setClassicBuildIndex(0);
+  }, []);
+
   const handleClassicDetailFilterChange = useCallback(
     (filterType: "position" | "tier" | "region" | "patch", value: string) => {
       if (filterType === "position") return;
@@ -178,13 +185,12 @@ export function useAramBuilds({
         filterType === "tier" ? { ...prev, tier: trimmed || null }
           : filterType === "region" ? { ...prev, region: trimmed || "global" }
           : { ...prev, patch: trimmed || null };
-      classicFiltersRef.current = nextFilters;
-      setClassicFilters(nextFilters);
+      applyClassicFilters(nextFilters);
       if (selectedClassicChampionRef.current) {
         void fetchClassicBuild(selectedClassicChampionRef.current, nextFilters);
       }
     },
-    [fetchClassicBuild]
+    [applyClassicFilters, fetchClassicBuild]
   );
 
   const retryClassicBuild = useCallback(() => {
@@ -201,10 +207,10 @@ export function useAramBuilds({
 
   const handlePatchProtectionChange = useCallback(() => {
     const nextFilters: AramClassicBuildFilters = { ...classicFiltersRef.current, patch: null };
-    classicFiltersRef.current = nextFilters;
-    setClassicFilters(nextFilters);
+    applyClassicFilters(nextFilters);
     mayhemBuildCacheRef.current = {};
     setMayhemBuildsByChampion({});
+    setMayhemBuildIndex(0);
     if (isActive) {
       if (selectedClassicChampionRef.current) {
         void fetchClassicBuild(selectedClassicChampionRef.current, nextFilters);
@@ -215,7 +221,7 @@ export function useAramBuilds({
     } else {
       staleClassicBuildRef.current = Boolean(selectedClassicChampionRef.current);
     }
-  }, [isActive, fetchClassicBuild, fetchMayhemBuild]);
+  }, [isActive, applyClassicFilters, fetchClassicBuild, fetchMayhemBuild]);
 
   const classicOrderedSpells = useMemo(
     () => computeOrderedSpells(classicBuild?.spells, 0, classicBuild?.spell_options, flashKey, false),

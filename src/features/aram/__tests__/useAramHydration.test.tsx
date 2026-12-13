@@ -198,4 +198,44 @@ describe("useAram INI hydration and deferred augments fetch", () => {
       expect(buildSpy).toHaveBeenLastCalledWith(50, "aram", null, "global", null);
     });
   });
+
+  it("resets classicRunePageIndex, classicBuildIndex, and mayhemBuildIndex on filter changes", async () => {
+    vi.spyOn(aramIpc, "getAramTierList").mockResolvedValue(mockAramChampions);
+    const buildSpy = vi.spyOn(aramIpc, "getAramChampionBuild").mockResolvedValue(mockAhriBuild);
+
+    const { result } = renderHook(() =>
+      useAram(true, null, "pt_BR", { savedAramMode: "aram" })
+    );
+    await waitFor(() => expect(result.current.tierLists.aram).toEqual(mockAramChampions));
+
+    act(() => { result.current.selectClassicChampion(mockAramChampions[0]); });
+    await waitFor(() => expect(result.current.classicBuild).toBeTruthy());
+
+    act(() => {
+      result.current.setClassicRunePageIndex(1);
+      result.current.setClassicBuildIndex(1);
+      result.current.setMayhemBuildIndex(2);
+    });
+    expect(result.current.classicRunePageIndex).toBe(1);
+    expect(result.current.classicBuildIndex).toBe(1);
+
+    act(() => { result.current.handleClassicDetailFilterChange("position", "mid"); });
+    expect(result.current.classicRunePageIndex).toBe(1);
+    expect(result.current.classicBuildIndex).toBe(1);
+
+    act(() => { result.current.handleClassicDetailFilterChange("tier", "diamond_plus"); });
+    expect(result.current.classicRunePageIndex).toBe(0);
+    expect(result.current.classicBuildIndex).toBe(0);
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(2));
+
+    act(() => {
+      result.current.setClassicRunePageIndex(1);
+      result.current.setClassicBuildIndex(1);
+    });
+    act(() => { result.current.handlePatchProtectionChange(); });
+    expect(result.current.classicRunePageIndex).toBe(0);
+    expect(result.current.classicBuildIndex).toBe(0);
+    expect(result.current.mayhemBuildIndex).toBe(0);
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(3));
+  });
 });

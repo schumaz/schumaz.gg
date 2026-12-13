@@ -7,11 +7,7 @@ import type { AppLocale, ArenaTierListResponse, ChampionBuild } from "../../../t
 import { arenaIpc } from "../../../services/ipc";
 import { useArena } from "../useArena";
 import { defaultAppInvokeMock, resetMockAppSettings } from "../../../__tests__/appTestFixtures";
-import {
-  mockArenaLuluBuild,
-  mockArenaMasterYiBuild,
-  mockArenaTierResponse,
-} from "./arenaFixtures";
+import { mockArenaLuluBuild, mockArenaMasterYiBuild, mockArenaTierResponse } from "./arenaFixtures";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -24,15 +20,9 @@ describe("ArenaTab App integration & repeated dock click", () => {
     (listen as any).mockImplementation(async () => vi.fn());
     (invoke as any).mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === "get_arena_tier_list") {
-        return {
-          ...mockArenaTierResponse,
-          active_patch: (args?.patch as string | null) ?? mockArenaTierResponse.active_patch,
-        };
+        return { ...mockArenaTierResponse, active_patch: (args?.patch as string | null) ?? mockArenaTierResponse.active_patch };
       }
-      if (cmd === "get_arena_champion_build") {
-        if (args?.championId === 117) return mockArenaLuluBuild;
-        return mockArenaMasterYiBuild;
-      }
+      if (cmd === "get_arena_champion_build") return args?.championId === 117 ? mockArenaLuluBuild : mockArenaMasterYiBuild;
       return defaultAppInvokeMock(cmd, args);
     });
   });
@@ -64,11 +54,8 @@ describe("ArenaTab App integration & repeated dock click", () => {
     });
 
     // Ensure no LCU injection is triggered from read-only Arena tab consultation
-    const injectedCalls = (invoke as any).mock.calls.filter(
-      ([cmd]: [string]) =>
-        cmd === "inject_item_set" ||
-        cmd === "inject_rune_page" ||
-        cmd === "inject_summoner_spells"
+    const injectedCalls = (invoke as any).mock.calls.filter(([cmd]: [string]) =>
+      ["inject_item_set", "inject_rune_page", "inject_summoner_spells"].includes(cmd)
     );
     expect(injectedCalls).toHaveLength(0);
 
@@ -93,17 +80,10 @@ describe("ArenaTab App integration & repeated dock click", () => {
   it("hydrates Arena patch and tier filters from NavigationState and persists changes via update_navigation_state without localStorage", async () => {
     resetMockAppSettings({
       navigation: {
-        savedAramMode: null,
-        profileMatchModeFilter: "all",
-        aramMayhemLastChampion: null,
-        rankedFilterRegion: "global",
-        rankedFilterTier: "emerald_plus",
-        rankedFilterLane: "all",
-        rankedFilterPatch: null,
-        rankedChampionTierFilter: "all",
-        arenaFilterPatch: "16.21",
-        arenaChampionTierFilter: "1",
-        lastSummonerId: null,
+        savedAramMode: null, profileMatchModeFilter: "all", aramMayhemLastChampion: null,
+        rankedFilterRegion: "global", rankedFilterTier: "emerald_plus", rankedFilterLane: "all",
+        rankedFilterPatch: null, rankedChampionTierFilter: "all", arenaFilterPatch: "16.21",
+        arenaChampionTierFilter: "1", lastSummonerId: null,
       },
     });
 
@@ -240,5 +220,28 @@ describe("ArenaTab App integration & repeated dock click", () => {
       expect(tierSpy).toHaveBeenCalledTimes(6);
       expect(buildSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("resets selectedBuildIndex when Arena patch filter or patch protection changes", async () => {
+    const tierSpy = vi.spyOn(arenaIpc, "getArenaTierList").mockResolvedValue(mockArenaTierResponse);
+    const buildSpy = vi.spyOn(arenaIpc, "getArenaChampionBuild").mockResolvedValue(mockArenaMasterYiBuild);
+    const { result } = renderHook(() => useArena(true, true, "pt_BR"));
+    await waitFor(() => expect(tierSpy).toHaveBeenCalledTimes(1));
+
+    act(() => { result.current.selectChampion(mockArenaTierResponse.champions[0]); });
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(1));
+
+    act(() => { result.current.setSelectedBuildIndex(2); });
+    expect(result.current.selectedBuildIndex).toBe(2);
+    act(() => { result.current.handleDetailFilterChange("tier", "diamond_plus"); });
+    expect(result.current.selectedBuildIndex).toBe(2);
+    act(() => { result.current.handleDetailFilterChange("patch", "16.21"); });
+    expect(result.current.selectedBuildIndex).toBe(0);
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(2));
+
+    act(() => { result.current.setSelectedBuildIndex(1); });
+    act(() => { result.current.handlePatchProtectionChange(); });
+    expect(result.current.selectedBuildIndex).toBe(0);
+    await waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(3));
   });
 });
