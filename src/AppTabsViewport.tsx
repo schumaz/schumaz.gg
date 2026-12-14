@@ -123,6 +123,10 @@ export function AppTabsViewport({
           selectedSpellPairIndex={lcu.selectedSpellPairIndex}
           selectedRunePageIndex={lcu.selectedRunePageIndex}
           selectedBuildIndex={lcu.selectedBuildIndex}
+          injectionReport={lcu.injectionReport}
+          autoInjectRunes={preferences.autoInjectRunes}
+          autoInjectSpells={preferences.autoInjectSpells}
+          autoInjectItems={preferences.autoInjectItems}
           onFilterChange={lcu.handleFilterChange}
           onSelectRunePage={lcu.handleSelectRunePage}
           onInvertSpells={onInvertSpells}

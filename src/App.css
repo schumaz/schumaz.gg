@@ -10,6 +10,7 @@
 @import "./components/ui/SearchInput.css";
 @import "./components/ui/Modal.css";
 @import "./components/ui/PatchProtectionIndicator.css";
+@import "./components/ui/InjectionStatusPills.css";
 @import "./components/ui/LobbySlotsBar.css";
 @import "./components/ui/ArenaPanel.css";
 @import "./components/ui/RuneTree.css";

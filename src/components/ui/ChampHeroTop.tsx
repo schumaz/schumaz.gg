@@ -1,7 +1,11 @@
 import { useTranslation } from "../../i18n";
-import { ChampionBuild, ChampSelectedPayload } from "../../types";
+import { BuildInjected, ChampionBuild, ChampSelectedPayload } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getChampionTierClass, getChampionTierLabel } from "./championTier";
+import {
+  AutoInjectPreferences,
+  InjectionStatusPills,
+} from "./InjectionStatusPills";
 
 interface ChampHeroTopProps {
   build: ChampionBuild;
@@ -14,6 +18,9 @@ interface ChampHeroTopProps {
   protectionTooltipText: string;
   onBackToTierList?: () => void;
   backButtonTitle?: string;
+  injectionReport?: BuildInjected | null;
+  autoInjectPrefs?: AutoInjectPreferences;
+  hideSpellsInjectionPill?: boolean;
 }
 
 /**
@@ -31,6 +38,9 @@ export function ChampHeroTop({
   protectionTooltipText,
   onBackToTierList,
   backButtonTitle,
+  injectionReport,
+  autoInjectPrefs,
+  hideSpellsInjectionPill = false,
 }: ChampHeroTopProps) {
   const { t } = useTranslation();
 
@@ -85,7 +95,19 @@ export function ChampHeroTop({
       </div>
 
       <div className="champ-hero-right">
-        <span className={resolvedTagClass}>{resolvedTagText}</span>
+        <div className="champ-hero-status-row">
+          {injectionReport && (
+            <InjectionStatusPills
+              report={injectionReport}
+              supportsRunes={!isArena && build.supports_runes !== false}
+              supportsSpells={
+                !isArena && build.supports_spells !== false && !hideSpellsInjectionPill
+              }
+              autoInjectPrefs={autoInjectPrefs}
+            />
+          )}
+          <span className={resolvedTagClass}>{resolvedTagText}</span>
+        </div>
 
         <div className="champ-meta-row">
           <span className="badge-meta">{resolvedQueueLabel}</span>

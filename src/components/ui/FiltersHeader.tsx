@@ -1,7 +1,8 @@
 import { useId, useMemo } from "react";
 import { useTranslation } from "../../i18n";
-import { ChampionBuild, ChampSelectedPayload } from "../../types";
+import { BuildInjected, ChampionBuild, ChampSelectedPayload } from "../../types";
 import { ChampHeroTop, resolveChampHeroQueueLabel } from "./ChampHeroTop";
+import type { AutoInjectPreferences } from "./InjectionStatusPills";
 import { FilterDropdown } from "./FilterDropdown";
 import { LoadingBar } from "./LoadingIndicators";
 import { LobbySlotsBar } from "./LobbySlotsBar";
@@ -28,6 +29,9 @@ interface FiltersHeaderProps {
   readOnly?: boolean;
   onSelectMatchupChampion?: (championId: number) => void;
   onSelectLobbySlot?: (slotIndex: number) => void;
+  injectionReport?: BuildInjected | null;
+  autoInjectPrefs?: AutoInjectPreferences;
+  hideSpellsInjectionPill?: boolean;
 }
 
 export function FiltersHeader({
@@ -43,6 +47,9 @@ export function FiltersHeader({
   readOnly = false,
   onSelectMatchupChampion,
   onSelectLobbySlot,
+  injectionReport,
+  autoInjectPrefs,
+  hideSpellsInjectionPill = false,
 }: FiltersHeaderProps) {
   const { t } = useTranslation();
   const baseId = useId();
@@ -112,6 +119,9 @@ export function FiltersHeader({
         protectionTooltipText={protectionTooltipText}
         onBackToTierList={onBackToTierList}
         backButtonTitle={backButtonTitle}
+        injectionReport={readOnly ? null : injectionReport}
+        autoInjectPrefs={autoInjectPrefs}
+        hideSpellsInjectionPill={hideSpellsInjectionPill}
       />
 
       {champSelect?.is_lobby_preselect && (champSelect.lobby_slots?.length ?? 0) > 0 && (

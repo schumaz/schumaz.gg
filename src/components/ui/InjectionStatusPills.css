@@ -1,0 +1,102 @@
+/* Read-Only Champ Select Auto-Injection Status Strip */
+.injection-status-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  min-height: 1.82rem;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  background-color: rgba(19, 20, 26, 0.78);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.injection-status-strip.is-all-injected {
+  background-color: rgba(52, 211, 153, 0.08);
+  border-color: rgba(52, 211, 153, 0.24);
+}
+
+.injection-status-strip.has-failed {
+  background-color: rgba(251, 191, 36, 0.08);
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+.injection-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.injection-status-pill.is-injected {
+  color: rgba(243, 244, 246, 0.92);
+}
+
+.injection-status-pill.is-injected .injection-status-symbol {
+  color: var(--accent-success);
+  font-weight: 800;
+}
+
+.ui-tooltip-trigger.injection-status-pill.is-injected:hover,
+.ui-tooltip-trigger.injection-status-pill.is-injected:focus-visible {
+  background-color: rgba(52, 211, 153, 0.12);
+}
+
+.injection-status-pill.is-disabled {
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.injection-status-pill.is-disabled .injection-status-symbol {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.ui-tooltip-trigger.injection-status-pill.is-disabled:hover,
+.ui-tooltip-trigger.injection-status-pill.is-disabled:focus-visible {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.injection-status-pill.is-failed {
+  color: var(--accent-warning);
+  background-color: rgba(251, 191, 36, 0.12);
+  cursor: help;
+}
+
+.injection-status-pill.is-failed .injection-status-symbol {
+  color: var(--accent-warning);
+  font-weight: 800;
+}
+
+.ui-tooltip-trigger.injection-status-pill.is-failed:hover,
+.ui-tooltip-trigger.injection-status-pill.is-failed:focus-visible {
+  background-color: rgba(251, 191, 36, 0.22);
+}
+
+.ui-tooltip-trigger.injection-status-pill:focus-visible {
+  outline: 1.5px solid var(--accent-primary-hover);
+  outline-offset: 1px;
+  border-radius: 9999px;
+}
+
+.injection-status-sep {
+  color: rgba(255, 255, 255, 0.22);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.injection-tooltip-detail {
+  color: var(--accent-warning);
+  font-weight: 500;
+}

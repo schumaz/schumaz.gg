@@ -1,6 +1,7 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import {
+  BuildInjected,
   ChampionBuild,
   ChampSelectedPayload,
   FlashKeyPreference,
@@ -31,6 +32,10 @@ interface ChampSelectTabProps {
   selectedSpellPairIndex: number;
   selectedRunePageIndex: number;
   selectedBuildIndex: number;
+  injectionReport?: BuildInjected | null;
+  autoInjectRunes?: boolean;
+  autoInjectSpells?: boolean;
+  autoInjectItems?: boolean;
   onFilterChange: (
     filterType: "position" | "tier" | "region" | "patch",
     value: string
@@ -55,6 +60,10 @@ export const ChampSelectTab = memo(function ChampSelectTab({
   selectedSpellPairIndex,
   selectedRunePageIndex,
   selectedBuildIndex,
+  injectionReport = null,
+  autoInjectRunes = true,
+  autoInjectSpells = true,
+  autoInjectItems = true,
   onFilterChange,
   onSelectRunePage,
   onInvertSpells,
@@ -63,9 +72,18 @@ export const ChampSelectTab = memo(function ChampSelectTab({
   onSelectLobbySlot,
 }: ChampSelectTabProps) {
   const isArena = isArenaBuildContext(build, champSelect);
-  const isSpellsReadOnly =
-    isSpellsLockedPhase(gameflowPhase, champSelect?.is_lobby_preselect) ||
-    build?.supports_spells === false;
+  const isSpellsLocked = isSpellsLockedPhase(gameflowPhase, champSelect?.is_lobby_preselect);
+  const isSpellsReadOnly = isSpellsLocked || build?.supports_spells === false;
+  const hideSpellsInjectionPill = Boolean(
+    champSelect?.is_lobby_preselect &&
+      isSpellsLocked &&
+      injectionReport &&
+      !injectionReport.spells_injected
+  );
+  const autoInjectPrefs = useMemo(
+    () => ({ runes: autoInjectRunes, spells: autoInjectSpells, items: autoInjectItems }),
+    [autoInjectRunes, autoInjectSpells, autoInjectItems]
+  );
   const subviewMotionClass = useSubviewTransition(
     build ? "dashboard" : "idle",
     build ? 1 : 0,
@@ -88,6 +106,9 @@ export const ChampSelectTab = memo(function ChampSelectTab({
             loading={loading}
             onFilterChange={onFilterChange}
             onSelectLobbySlot={onSelectLobbySlot}
+            injectionReport={injectionReport}
+            autoInjectPrefs={autoInjectPrefs}
+            hideSpellsInjectionPill={hideSpellsInjectionPill}
           />
 
           <InlineErrorAlert message={errorMsg} testId="champ-select-inline-error" />

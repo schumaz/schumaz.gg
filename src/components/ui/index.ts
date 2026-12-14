@@ -1,4 +1,5 @@
 export * from "./FilterDropdown";
+export * from "./InjectionStatusPills";
 export * from "./LobbySlotsBar";
 export * from "./SearchInput";
 export * from "./RegionFlag";

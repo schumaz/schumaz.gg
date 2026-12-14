@@ -117,4 +117,29 @@ export interface BuildTranslations {
     synergiesEmpty: string;
     synergiesCount: string;
   };
+  injection: {
+    statusAriaLabel: string;
+    runesLabel: string;
+    spellsLabel: string;
+    itemsLabel: string;
+    injectedStateLabel: string;
+    disabledStateLabel: string;
+    failedStateLabel: string;
+    runesInjectedTitle: string;
+    spellsInjectedTitle: string;
+    itemsInjectedTitle: string;
+    injectedDesc: string;
+    runesDisabledTitle: string;
+    spellsDisabledTitle: string;
+    itemsDisabledTitle: string;
+    runesDisabledDesc: string;
+    spellsDisabledDesc: string;
+    itemsDisabledDesc: string;
+    runesFailedTitle: string;
+    spellsFailedTitle: string;
+    itemsFailedTitle: string;
+    runesFailedDesc: string;
+    spellsFailedDesc: string;
+    itemsFailedDesc: string;
+  };
 }

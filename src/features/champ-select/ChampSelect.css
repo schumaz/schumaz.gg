@@ -51,6 +51,9 @@
     width: 100%;
     align-items: flex-start;
   }
+  .champ-hero-status-row {
+    justify-content: flex-start;
+  }
   .champ-meta-row {
     justify-content: flex-start;
   }
