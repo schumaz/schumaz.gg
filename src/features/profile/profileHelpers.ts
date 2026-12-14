@@ -64,6 +64,7 @@ export interface WinLossStats {
 }
 
 export interface HighlightedChampion {
+  championId: number;
   name: string;
   icon: string;
   games: number;
@@ -160,6 +161,7 @@ export function computeHighlightedChampion(
       cur.kdaSum += kda;
     } else {
       byChamp.set(m.champion_id, {
+        championId: m.champion_id,
         name: m.champion_name,
         icon: m.champion_icon_url,
         games: 1,

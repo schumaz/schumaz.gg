@@ -262,6 +262,40 @@
   gap: 8px;
 }
 
+.highlighted-champ-btn {
+  width: 100%;
+  font-family: inherit;
+  text-align: left;
+  color: inherit;
+  outline: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.highlighted-champ-btn.is-clickable {
+  cursor: pointer;
+}
+
+.highlighted-champ-btn:disabled {
+  cursor: default;
+}
+
+.highlighted-champ-btn.is-clickable:hover {
+  background-color: var(--bg-card-hover);
+  border-color: var(--border-highlight);
+}
+
+.profile-layout .highlighted-champ-btn.is-clickable:hover {
+  background-color: rgba(34, 36, 52, 0.42);
+}
+
+.highlighted-champ-btn.is-clickable:hover .highlighted-champ-text strong {
+  color: var(--accent-primary-hover);
+}
+
+.highlighted-champ-btn.is-clickable:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--accent-primary);
+}
+
 .highlighted-champ-frame {
   width: clamp(28px, calc(28px + var(--ui-grow) * 2.0), 54px);
   height: clamp(28px, calc(28px + var(--ui-grow) * 2.0), 54px);

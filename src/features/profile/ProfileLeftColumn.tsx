@@ -34,6 +34,19 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
   const winArcLength =
     winLossStats.total > 0 ? (winLossStats.wins / winLossStats.total) * donutCircumference : 0;
 
+  const getBuildButtonProps = (baseClassName: string, target: ProfileChampionTarget) => {
+    const canOpen = Boolean(onOpenChampionBuild && target.championId > 0);
+    const label = canOpen ? t("profile.openRankedBuildAria", { name: target.championName }) : undefined;
+    return {
+      type: "button" as const,
+      className: `${baseClassName}${canOpen ? " is-clickable" : ""}`,
+      disabled: !canOpen,
+      "aria-label": label,
+      title: label,
+      onClick: canOpen ? () => onOpenChampionBuild?.(target) : undefined,
+    };
+  };
+
   return (
     <div className="profile-col profile-col-left">
       <section
@@ -64,24 +77,14 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
                   })}
                 >
                   <circle
-                    cx="50"
-                    cy="50"
-                    r={donutRadius}
-                    fill="transparent"
-                    stroke="var(--accent-danger)"
-                    strokeOpacity="0.35"
-                    strokeWidth="10"
+                    cx="50" cy="50" r={donutRadius} fill="transparent"
+                    stroke="var(--accent-danger)" strokeOpacity="0.35" strokeWidth="10"
                   />
                   <circle
-                    cx="50"
-                    cy="50"
-                    r={donutRadius}
-                    fill="transparent"
-                    stroke="var(--accent-success)"
-                    strokeWidth="10"
+                    cx="50" cy="50" r={donutRadius} fill="transparent"
+                    stroke="var(--accent-success)" strokeWidth="10"
                     strokeDasharray={`${winArcLength} ${donutCircumference}`}
-                    strokeLinecap="round"
-                    transform="rotate(-90 50 50)"
+                    strokeLinecap="round" transform="rotate(-90 50 50)"
                   />
                   <text x="50" y="48" textAnchor="middle" className="donut-center-value">
                     {winLossStats.winRate}%
@@ -104,7 +107,14 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
                   <strong data-testid="loss-count">{winLossStats.losses}</strong>
                 </div>
                 {highlightedChampion && (
-                  <div className="highlighted-champ-box" data-testid="highlighted-champion">
+                  <button
+                    {...getBuildButtonProps("highlighted-champ-box highlighted-champ-btn", {
+                      championId: highlightedChampion.championId,
+                      championName: highlightedChampion.name,
+                      championIconUrl: highlightedChampion.icon,
+                    })}
+                    data-testid="highlighted-champion"
+                  >
                     {highlightedChampion.icon && (
                       <div className="dd-icon-frame highlighted-champ-frame">
                         <img
@@ -127,7 +137,7 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
                         })}
                       </span>
                     </div>
-                  </div>
+                  </button>
                 )}
               </div>
             </div>
@@ -184,27 +194,12 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
             {profile.top_masteries.map((mastery, idx) => (
               <button
                 key={mastery.champion_id}
-                type="button"
-                className={`mastery-row mastery-row-btn${onOpenChampionBuild ? " is-clickable" : ""}`}
+                {...getBuildButtonProps("mastery-row mastery-row-btn", {
+                  championId: mastery.champion_id,
+                  championName: mastery.champion_name,
+                  championIconUrl: mastery.champion_icon_url,
+                })}
                 data-testid={`mastery-item-${idx + 1}`}
-                disabled={!onOpenChampionBuild}
-                aria-label={
-                  onOpenChampionBuild
-                    ? t("profile.openRankedBuildAria", { name: mastery.champion_name })
-                    : undefined
-                }
-                title={
-                  onOpenChampionBuild
-                    ? t("profile.openRankedBuildAria", { name: mastery.champion_name })
-                    : undefined
-                }
-                onClick={() =>
-                  onOpenChampionBuild?.({
-                    championId: mastery.champion_id,
-                    championName: mastery.champion_name,
-                    championIconUrl: mastery.champion_icon_url,
-                  })
-                }
               >
                 <span className={`mastery-rank rank-${idx + 1}`}>#{idx + 1}</span>
                 {mastery.champion_icon_url ? (

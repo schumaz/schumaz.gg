@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { I18nProvider } from "../../../i18n";
 import type { PlayerProfile } from "../../../types";
 import { ProfileTab } from "../ProfileTab";
+import { computeHighlightedChampion } from "../profileHelpers";
 import profileTabCss from "../ProfileTab.css?raw";
 import profileLeftColumnCss from "../ProfileLeftColumn.css?raw";
 import { mockProfile, mockSummoner } from "./profileFixtures";
@@ -160,5 +161,60 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
     expect(profileTabCss).toMatch(
       /@media\s*\(max-width:\s*860px\)\s*\{[\s\S]*?\.profile-split-grid\s*\{[^}]*grid-template-rows:\s*auto;/
     );
+  });
+});
+
+describe("FEAT-02.2 — HighlightedChampion click shortcut", () => {
+  it("includes championId in computeHighlightedChampion and opens build when clicked", () => {
+    const highlighted = computeHighlightedChampion(mockProfile.recent_matches);
+    expect(highlighted).not.toBeNull();
+    expect(highlighted?.championId).toBe(103);
+    expect(highlighted?.name).toBe("Ahri");
+
+    const onOpenChampionBuild = vi.fn();
+    const { rerender } = render(
+      <I18nProvider locale="pt_BR">
+        <ProfileTab
+          summoner={mockSummoner}
+          profile={mockProfile}
+          loading={false}
+          errorMsg={null}
+          onRefresh={vi.fn()}
+          onOpenChampionBuild={onOpenChampionBuild}
+        />
+      </I18nProvider>
+    );
+
+    const highlightedBtn = screen.getByTestId("highlighted-champion");
+    expect(highlightedBtn.tagName).toBe("BUTTON");
+    expect(highlightedBtn).toBeEnabled();
+    expect(highlightedBtn).toHaveClass("is-clickable");
+    expect(highlightedBtn).toHaveAttribute("aria-label", "Abrir build de Ahri na Ranqueada");
+    expect(highlightedBtn).toHaveAttribute("title", "Abrir build de Ahri na Ranqueada");
+
+    fireEvent.click(highlightedBtn);
+    expect(onOpenChampionBuild).toHaveBeenCalledTimes(1);
+    expect(onOpenChampionBuild).toHaveBeenCalledWith({
+      championId: 103,
+      championName: "Ahri",
+      championIconUrl: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png",
+    });
+
+    rerender(
+      <I18nProvider locale="en_US">
+        <ProfileTab
+          summoner={mockSummoner}
+          profile={mockProfile}
+          loading={false}
+          errorMsg={null}
+          onRefresh={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const disabledBtn = screen.getByTestId("highlighted-champion");
+    expect(disabledBtn).toBeDisabled();
+    expect(disabledBtn).not.toHaveClass("is-clickable");
+    expect(disabledBtn).not.toHaveAttribute("aria-label");
   });
 });
