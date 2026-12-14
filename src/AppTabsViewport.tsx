@@ -149,6 +149,7 @@ export function AppTabsViewport({
           buildError={ranked.buildError}
           orderedSpells={ranked.orderedSpells}
           flashKey={preferences.flashKey}
+          selectedSpellPairIndex={ranked.selectedSpellPairIndex}
           selectedRunePageIndex={ranked.selectedRunePageIndex}
           selectedBuildIndex={ranked.selectedBuildIndex}
           onTierListFilterChange={ranked.handleTierListFilterChange}
@@ -157,6 +158,7 @@ export function AppTabsViewport({
           onBackToTierList={ranked.clearSelectedChampion}
           onRetryTierList={ranked.retryTierList}
           onRetryBuild={ranked.retryChampionBuild}
+          onSelectSpellPair={ranked.setSelectedSpellPairIndex}
           onSelectRunePage={ranked.setSelectedRunePageIndex}
           onSelectBuild={ranked.setSelectedBuildIndex}
           onSelectMatchupChampion={ranked.selectChampionById}

@@ -1,7 +1,24 @@
 import type {
   AramAugmentEntry_Serialize,
   AramChampionRank_Serialize,
+  ChampionBuild,
 } from "../../../types";
+import { mockAhriBuild } from "../../../__tests__/mockAhriBuildFixture";
+
+export const aramClassicAhriBuild: ChampionBuild = {
+  ...mockAhriBuild,
+  active_position: "",
+  active_tier: "all",
+  supports_runes: true,
+};
+
+export const aramMayhemAhriBuild: ChampionBuild = {
+  ...mockAhriBuild,
+  active_position: "",
+  active_tier: "all",
+  supports_runes: false,
+  rune_pages: [],
+};
 
 export const mockAramChampions: AramChampionRank_Serialize[] = [
   {

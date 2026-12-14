@@ -33,6 +33,7 @@ interface RankedTabProps {
   buildError: string | null;
   orderedSpells: SpellMetadata[];
   flashKey?: FlashKeyPreference;
+  selectedSpellPairIndex?: number;
   selectedRunePageIndex: number;
   selectedBuildIndex: number;
   onTierListFilterChange: (
@@ -47,6 +48,7 @@ interface RankedTabProps {
   onBackToTierList: () => void;
   onRetryTierList: () => void;
   onRetryBuild: () => void;
+  onSelectSpellPair?: (pairIndex: number) => void;
   onSelectRunePage: (pageIndex: number) => void;
   onSelectBuild: (index: number) => void;
   onSelectMatchupChampion?: (championId: number) => void;
@@ -66,6 +68,7 @@ export const RankedTab = memo(function RankedTab({
   buildError,
   orderedSpells,
   flashKey,
+  selectedSpellPairIndex = 0,
   selectedRunePageIndex,
   selectedBuildIndex,
   onTierListFilterChange,
@@ -74,6 +77,7 @@ export const RankedTab = memo(function RankedTab({
   onBackToTierList,
   onRetryTierList,
   onRetryBuild,
+  onSelectSpellPair,
   onSelectRunePage,
   onSelectBuild,
   onSelectMatchupChampion,
@@ -160,11 +164,13 @@ export const RankedTab = memo(function RankedTab({
           detailStatusTag={detailStatusTag}
           orderedSpells={orderedSpells}
           flashKey={flashKey}
+          selectedSpellPairIndex={selectedSpellPairIndex}
           selectedRunePageIndex={selectedRunePageIndex}
           selectedBuildIndex={selectedBuildIndex}
           onDetailFilterChange={onDetailFilterChange}
           onBackToTierList={onBackToTierList}
           onRetryBuild={onRetryBuild}
+          onSelectSpellPair={onSelectSpellPair}
           onSelectRunePage={onSelectRunePage}
           onSelectBuild={onSelectBuild}
           onSelectMatchupChampion={onSelectMatchupChampion}

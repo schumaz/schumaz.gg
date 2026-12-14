@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { vi } from "vitest";
 import { AramMayhemPanel, AramTab } from "../AramTab";
+import { computeOrderedSpells } from "../../../utils/spells";
 import { mockAhriAugments, mockAramChampions, mockMayhemChampions } from "./aramFixtures";
 import type { AramChampionRank, ChampionBuild } from "../../../types";
 
@@ -27,6 +28,7 @@ export function ControlledClassicAramTab({
   onBackToList?: () => void;
   onRetryBuild?: () => void;
 }) {
+  const [spellPairIndex, setSpellPairIndex] = useState(0);
   const [runePageIndex, setRunePageIndex] = useState(0);
   const [buildIndex, setBuildIndex] = useState(0);
   return (
@@ -39,12 +41,14 @@ export function ControlledClassicAramTab({
         build,
         buildLoading,
         buildError,
-        orderedSpells: build?.spells ?? [],
+        orderedSpells: computeOrderedSpells(build?.spells, spellPairIndex, build?.spell_options, "D", false),
+        spellPairIndex,
         runePageIndex,
         buildIndex,
         onSelectChampion,
         onBackToList,
         onRetryBuild,
+        onSelectSpellPair: setSpellPairIndex,
         onSelectRunePage: setRunePageIndex,
         onSelectBuild: setBuildIndex,
       }}
@@ -68,6 +72,7 @@ export function ControlledMayhemAramTab({
   onRetryBuild?: () => void;
 }) {
   const [panel, setPanel] = useState<AramMayhemPanel>("augments");
+  const [spellPairIndex, setSpellPairIndex] = useState(0);
   const [buildIndex, setBuildIndex] = useState(0);
   const activePanel = controlledPanel ?? panel;
   const activeBuild = buildsByChampion.ahri ?? null;
@@ -88,8 +93,10 @@ export function ControlledMayhemAramTab({
         buildsByChampion,
         buildLoading,
         buildError,
-        orderedSpells: activeBuild?.spells ?? [],
+        orderedSpells: computeOrderedSpells(activeBuild?.spells, spellPairIndex, activeBuild?.spell_options, "D", false),
+        spellPairIndex,
         buildIndex,
+        onSelectSpellPair: setSpellPairIndex,
         onSelectBuild: setBuildIndex,
         onRetryBuild,
       }}

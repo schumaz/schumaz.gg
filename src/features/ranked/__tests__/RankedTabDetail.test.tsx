@@ -12,6 +12,7 @@ describe("RankedTab Detail & Loading States", () => {
     const onBackToTierList = vi.fn();
     const onDetailFilterChange = vi.fn();
     const onSelectMatchupChampion = vi.fn();
+    const onSelectSpellPair = vi.fn();
 
     render(
       <RankedTab
@@ -25,6 +26,7 @@ describe("RankedTab Detail & Loading States", () => {
         buildLoading={false}
         buildError={null}
         orderedSpells={mockAhriBuild.spells}
+        selectedSpellPairIndex={0}
         selectedRunePageIndex={0}
         selectedBuildIndex={0}
         onTierListFilterChange={vi.fn()}
@@ -33,6 +35,7 @@ describe("RankedTab Detail & Loading States", () => {
         onBackToTierList={onBackToTierList}
         onRetryTierList={vi.fn()}
         onRetryBuild={vi.fn()}
+        onSelectSpellPair={onSelectSpellPair}
         onSelectRunePage={vi.fn()}
         onSelectBuild={vi.fn()}
         onSelectMatchupChampion={onSelectMatchupChampion}
@@ -66,18 +69,22 @@ describe("RankedTab Detail & Loading States", () => {
     );
     expect(within(view).queryByText("Opções")).not.toBeInTheDocument();
     expect(within(view).queryByTestId("invert-spells-btn")).not.toBeInTheDocument();
-    expect(within(view).queryByTestId("spell-pair-btn-0")).not.toBeInTheDocument();
-    expect(within(view).queryByTestId("spell-pair-btn-1")).not.toBeInTheDocument();
+    expect(within(view).queryByTestId("spell-pair-info-0")).not.toBeInTheDocument();
+    expect(within(view).queryByTestId("spell-pair-info-1")).not.toBeInTheDocument();
 
-    const pair0 = within(view).getByTestId("spell-pair-info-0");
-    const pair1 = within(view).getByTestId("spell-pair-info-1");
-    expect(pair0.tagName).toBe("DIV");
-    expect(pair0).toHaveClass("spell-pair-card", "is-readonly", "active");
+    const pair0 = within(view).getByTestId("spell-pair-btn-0");
+    const pair1 = within(view).getByTestId("spell-pair-btn-1");
+    expect(pair0.tagName).toBe("BUTTON");
+    expect(pair0).toHaveClass("spell-pair-card", "active");
+    expect(pair0).toHaveAttribute("aria-pressed", "true");
     expect(within(pair0).getByText("D")).toBeInTheDocument();
     expect(within(pair0).getByText("F")).toBeInTheDocument();
-    expect(pair1.tagName).toBe("DIV");
-    expect(pair1).toHaveClass("spell-pair-card", "is-readonly");
+    expect(pair1.tagName).toBe("BUTTON");
+    expect(pair1).toHaveClass("spell-pair-card");
     expect(pair1).not.toHaveClass("active");
+    expect(pair1).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(pair1);
+    expect(onSelectSpellPair).toHaveBeenCalledWith(1);
 
     const readonlySwap = within(view).getByTestId("invert-spells-readonly");
     expect(readonlySwap.tagName).toBe("SPAN");

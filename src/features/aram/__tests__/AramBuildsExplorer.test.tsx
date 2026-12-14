@@ -3,25 +3,11 @@ import { fireEvent, render, renderHook, screen, waitFor, within, act } from "@te
 import { useAram } from "../useAram";
 import { useAramBuilds } from "../useAramBuilds";
 import { aramIpc, buildIpc, injectorIpc } from "../../../services/ipc";
-import { mockAhriBuild } from "../../../__tests__/mockAhriBuildFixture";
-import { mockAhriAugments, mockAramChampions, mockMayhemChampions } from "./aramFixtures";
+import {
+  aramClassicAhriBuild, aramMayhemAhriBuild, mockAhriAugments, mockAramChampions, mockMayhemChampions,
+} from "./aramFixtures";
 import { ControlledClassicAramTab, ControlledMayhemAramTab } from "./aramTestHarnesses";
 import type { ChampionBuild } from "../../../types";
-
-const aramClassicAhriBuild: ChampionBuild = {
-  ...mockAhriBuild,
-  active_position: "",
-  active_tier: "all",
-  supports_runes: true,
-};
-
-const aramMayhemAhriBuild: ChampionBuild = {
-  ...mockAhriBuild,
-  active_position: "",
-  active_tier: "all",
-  supports_runes: false,
-  rune_pages: [],
-};
 
 describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Toggle", () => {
   beforeEach(() => {
@@ -64,10 +50,17 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     expect(within(detail).getByText("Aprimoramento Glacial")).toBeInTheDocument();
     expect(within(detail).queryByText("Eletrocutar")).not.toBeInTheDocument();
 
-    expect(within(detail).getByTestId("spell-pair-info-0")).toBeInTheDocument();
+    const classicPair0 = within(detail).getByTestId("spell-pair-btn-0");
+    const classicPair1 = within(detail).getByTestId("spell-pair-btn-1");
+    expect(classicPair0).toHaveAttribute("aria-pressed", "true");
+    expect(within(classicPair0).getByText("D")).toBeInTheDocument();
     expect(within(detail).getByTestId("invert-spells-readonly")).toBeInTheDocument();
-    expect(within(detail).queryByTestId("spell-pair-btn-0")).not.toBeInTheDocument();
+    expect(within(detail).queryByTestId("spell-pair-info-0")).not.toBeInTheDocument();
     expect(within(detail).queryByTestId("invert-spells-btn")).not.toBeInTheDocument();
+    fireEvent.click(classicPair1);
+    expect(classicPair1).toHaveAttribute("aria-pressed", "true");
+    expect(within(classicPair1).getByText("D")).toBeInTheDocument();
+    expect(within(classicPair0).queryByText("D")).not.toBeInTheDocument();
 
     expect(within(detail).getByText("Build Recomendada")).toBeInTheDocument();
     fireEvent.click(within(detail).getByTestId("build-opt-btn-1"));
@@ -89,8 +82,16 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     fireEvent.click(buildTab);
     expect(buildTab).toHaveAttribute("aria-selected", "true");
     const buildPanel = screen.getByTestId("aram-mayhem-build-panel");
-    expect(within(buildPanel).getByTestId("spell-pair-info-0")).toBeInTheDocument();
+    const mayhemPair0 = within(buildPanel).getByTestId("spell-pair-btn-0");
+    const mayhemPair1 = within(buildPanel).getByTestId("spell-pair-btn-1");
+    expect(mayhemPair0).toHaveAttribute("aria-pressed", "true");
+    expect(within(mayhemPair0).getByText("D")).toBeInTheDocument();
     expect(within(buildPanel).getByTestId("invert-spells-readonly")).toBeInTheDocument();
+    expect(within(buildPanel).queryByTestId("invert-spells-btn")).not.toBeInTheDocument();
+    fireEvent.click(mayhemPair1);
+    expect(mayhemPair1).toHaveAttribute("aria-pressed", "true");
+    expect(within(mayhemPair1).getByText("D")).toBeInTheDocument();
+    expect(within(mayhemPair0).queryByText("D")).not.toBeInTheDocument();
     expect(within(buildPanel).queryByTestId("runes-tree")).not.toBeInTheDocument();
     expect(within(buildPanel).getByText("Build Recomendada")).toBeInTheDocument();
     expect(within(buildPanel).getByText(/1\. Itens Iniciais/i)).toBeInTheDocument();
@@ -133,13 +134,16 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     await waitFor(() => expect(classicHook.result.current.tierLists.aram).toHaveLength(2));
 
     act(() => { classicHook.result.current.selectClassicChampion(mockAramChampions[0]); });
-    await waitFor(() => {
-      expect(buildSpy).toHaveBeenCalledWith(50, "aram", null, "global", null);
-      expect(classicHook.result.current.classicBuild?.champion_name).toBe("Ahri");
-    });
+    await waitFor(() => expect(classicHook.result.current.classicBuild?.champion_name).toBe("Ahri"));
+    expect(buildSpy).toHaveBeenCalledWith(50, "aram", null, "global", null);
+
+    act(() => { classicHook.result.current.setClassicSpellPairIndex(1); });
+    expect(classicHook.result.current.classicSpellPairIndex).toBe(1);
+    expect(classicHook.result.current.classicOrderedSpells.map((s) => s.id)).toEqual([4, 12]);
 
     act(() => { classicHook.result.current.handleClassicDetailFilterChange("tier", "diamond_plus"); });
     await waitFor(() => expect(buildSpy).toHaveBeenCalledWith(50, "aram", "diamond_plus", "global", null));
+    expect(classicHook.result.current.classicSpellPairIndex).toBe(0);
 
     act(() => { classicHook.result.current.clearSelectedClassicChampion(); });
     expect(classicHook.result.current.selectedClassicChampion).toBeNull();
@@ -155,14 +159,17 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
     expect(buildSpy).not.toHaveBeenCalled();
 
     await act(async () => { mayhemHook.result.current.setMayhemPanel("build"); });
-    await waitFor(() => {
-      expect(buildSpy).toHaveBeenCalledWith(103, "aram_mayhem", null, "global", null);
-      expect(mayhemHook.result.current.mayhemBuildsByChampion.ahri).toBeDefined();
-    });
+    await waitFor(() => expect(mayhemHook.result.current.mayhemBuildsByChampion.ahri).toBeDefined());
+    expect(buildSpy).toHaveBeenCalledWith(103, "aram_mayhem", null, "global", null);
+
+    act(() => { mayhemHook.result.current.setMayhemSpellPairIndex(1); });
+    expect(mayhemHook.result.current.mayhemSpellPairIndex).toBe(1);
+    expect(mayhemHook.result.current.mayhemOrderedSpells.map((s) => s.id)).toEqual([4, 12]);
 
     act(() => { mayhemHook.result.current.setMayhemPanel("augments"); });
     act(() => { mayhemHook.result.current.setMayhemPanel("build"); });
     expect(buildSpy).toHaveBeenCalledTimes(1);
+    expect(mayhemHook.result.current.mayhemSpellPairIndex).toBe(1);
     mayhemHook.unmount();
 
     expect(injectRunesSpy).not.toHaveBeenCalled();
@@ -186,16 +193,11 @@ describe("P13.2 — Classic ARAM Build Explorer & ARAM Mayhem Build/Augments Tog
 
       fireEvent.error(getImg());
       expect(screen.queryByRole("img", { name: "Coice" })).not.toBeInTheDocument();
-
-      act(() => {
-        vi.advanceTimersByTime(400);
-      });
+      act(() => { vi.advanceTimersByTime(400); });
       expect(getImg()).toHaveAttribute("src", "https://example.com/recoil.png?retry=1");
 
       fireEvent.error(getImg());
-      act(() => {
-        vi.advanceTimersByTime(1000);
-      });
+      act(() => { vi.advanceTimersByTime(1000); });
       expect(getImg()).toHaveAttribute("src", "https://example.com/recoil.png?retry=2");
 
       fireEvent.error(getImg());

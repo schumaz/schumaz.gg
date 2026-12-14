@@ -36,7 +36,9 @@ interface AramMayhemViewProps {
   mayhemBuildError?: string | null;
   mayhemOrderedSpells?: SpellMetadata[];
   flashKey?: FlashKeyPreference;
+  mayhemSpellPairIndex?: number;
   mayhemBuildIndex?: number;
+  onSelectMayhemSpellPair?: (pairIndex: number) => void;
   onSelectMayhemBuild?: (index: number) => void;
   onRetryMayhemBuild?: () => void;
   isTabActive?: boolean;
@@ -51,7 +53,8 @@ export const AramMayhemView = memo(function AramMayhemView({
   rarityFilter, onSelectRarityFilter, augmentSearch, onAugmentSearchChange, augmentsLoading,
   augmentsError, currentAugments, onRetryAugments, activePanel = "augments", onSelectPanel,
   mayhemBuild = null, mayhemBuildLoading = false, mayhemBuildError = null,
-  mayhemOrderedSpells = [], flashKey, mayhemBuildIndex = 0, onSelectMayhemBuild, onRetryMayhemBuild,
+  mayhemOrderedSpells = [], flashKey, mayhemSpellPairIndex = 0, mayhemBuildIndex = 0,
+  onSelectMayhemSpellPair, onSelectMayhemBuild, onRetryMayhemBuild,
   isTabActive = true, motionClassName,
 }: AramMayhemViewProps) {
   const { t } = useTranslation();
@@ -213,7 +216,9 @@ export const AramMayhemView = memo(function AramMayhemView({
                     error={mayhemBuildError}
                     orderedSpells={mayhemOrderedSpells}
                     flashKey={flashKey}
+                    selectedSpellPairIndex={mayhemSpellPairIndex}
                     selectedBuildIndex={mayhemBuildIndex}
+                    onSelectSpellPair={onSelectMayhemSpellPair}
                     onSelectBuild={onSelectMayhemBuild ?? noop}
                     onRetryBuild={onRetryMayhemBuild ?? noop}
                   />

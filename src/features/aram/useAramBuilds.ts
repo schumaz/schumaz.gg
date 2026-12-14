@@ -27,12 +27,14 @@ export function useAramBuilds({
   const [classicBuildLoading, setClassicBuildLoading] = useState(false);
   const [classicBuildError, setClassicBuildError] = useState<string | null>(null);
   const [classicRunePageIndex, setClassicRunePageIndex] = useState(0);
+  const [classicSpellPairIndex, setClassicSpellPairIndex] = useState(0);
   const [classicBuildIndex, setClassicBuildIndex] = useState(0);
 
   const [mayhemPanel, setMayhemPanel] = useState<AramMayhemPanel>("augments");
   const [mayhemBuildsByChampion, setMayhemBuildsByChampion] = useState<Record<string, ChampionBuild>>({});
   const [mayhemBuildLoading, setMayhemBuildLoading] = useState(false);
   const [mayhemBuildError, setMayhemBuildError] = useState<string | null>(null);
+  const [mayhemSpellPairIndex, setMayhemSpellPairIndex] = useState(0);
   const [mayhemBuildIndex, setMayhemBuildIndex] = useState(0);
 
   const classicBuildSeqRef = useRef(0);
@@ -110,7 +112,10 @@ export function useAramBuilds({
     [locale]
   );
 
-  useEffect(() => { setMayhemBuildIndex(0); }, [selectedMayhemChampion?.key]);
+  useEffect(() => {
+    setMayhemBuildIndex(0);
+    setMayhemSpellPairIndex(0);
+  }, [selectedMayhemChampion?.key]);
 
   useEffect(() => {
     if (prevLocaleRef.current === locale) return;
@@ -138,14 +143,19 @@ export function useAramBuilds({
     }
   }, [isActive, showChooser, savedMode, mayhemPanel, selectedMayhemChampion, selectedClassicChampion, fetchClassicBuild, fetchMayhemBuild]);
 
+  const resetClassicSelections = useCallback(() => {
+    setClassicRunePageIndex(0);
+    setClassicSpellPairIndex(0);
+    setClassicBuildIndex(0);
+  }, []);
+
   const selectClassicChampion = useCallback((champ: AramChampionRank) => {
     setSelectedClassicChampion(champ);
     setClassicBuild(null);
     setClassicBuildError(null);
-    setClassicRunePageIndex(0);
-    setClassicBuildIndex(0);
+    resetClassicSelections();
     void fetchClassicBuild(champ, classicFiltersRef.current);
-  }, [fetchClassicBuild]);
+  }, [fetchClassicBuild, resetClassicSelections]);
 
   const clearSelectedClassicChampion = useCallback(() => {
     classicBuildSeqRef.current += 1;
@@ -172,9 +182,8 @@ export function useAramBuilds({
   const applyClassicFilters = useCallback((nextFilters: AramClassicBuildFilters) => {
     classicFiltersRef.current = nextFilters;
     setClassicFilters(nextFilters);
-    setClassicRunePageIndex(0);
-    setClassicBuildIndex(0);
-  }, []);
+    resetClassicSelections();
+  }, [resetClassicSelections]);
 
   const handleClassicDetailFilterChange = useCallback(
     (filterType: "position" | "tier" | "region" | "patch", value: string) => {
@@ -186,23 +195,17 @@ export function useAramBuilds({
           : filterType === "region" ? { ...prev, region: trimmed || "global" }
           : { ...prev, patch: trimmed || null };
       applyClassicFilters(nextFilters);
-      if (selectedClassicChampionRef.current) {
-        void fetchClassicBuild(selectedClassicChampionRef.current, nextFilters);
-      }
+      if (selectedClassicChampionRef.current) void fetchClassicBuild(selectedClassicChampionRef.current, nextFilters);
     },
     [applyClassicFilters, fetchClassicBuild]
   );
 
   const retryClassicBuild = useCallback(() => {
-    if (selectedClassicChampionRef.current) {
-      void fetchClassicBuild(selectedClassicChampionRef.current, classicFiltersRef.current);
-    }
+    if (selectedClassicChampionRef.current) void fetchClassicBuild(selectedClassicChampionRef.current, classicFiltersRef.current);
   }, [fetchClassicBuild]);
 
   const retryMayhemBuild = useCallback(() => {
-    if (selectedMayhemChampionRef.current) {
-      void fetchMayhemBuild(selectedMayhemChampionRef.current, true);
-    }
+    if (selectedMayhemChampionRef.current) void fetchMayhemBuild(selectedMayhemChampionRef.current, true);
   }, [fetchMayhemBuild]);
 
   const handlePatchProtectionChange = useCallback(() => {
@@ -211,21 +214,18 @@ export function useAramBuilds({
     mayhemBuildCacheRef.current = {};
     setMayhemBuildsByChampion({});
     setMayhemBuildIndex(0);
+    setMayhemSpellPairIndex(0);
     if (isActive) {
-      if (selectedClassicChampionRef.current) {
-        void fetchClassicBuild(selectedClassicChampionRef.current, nextFilters);
-      }
-      if (mayhemPanelRef.current === "build" && selectedMayhemChampionRef.current) {
-        void fetchMayhemBuild(selectedMayhemChampionRef.current, true);
-      }
+      if (selectedClassicChampionRef.current) void fetchClassicBuild(selectedClassicChampionRef.current, nextFilters);
+      if (mayhemPanelRef.current === "build" && selectedMayhemChampionRef.current) void fetchMayhemBuild(selectedMayhemChampionRef.current, true);
     } else {
       staleClassicBuildRef.current = Boolean(selectedClassicChampionRef.current);
     }
   }, [isActive, applyClassicFilters, fetchClassicBuild, fetchMayhemBuild]);
 
   const classicOrderedSpells = useMemo(
-    () => computeOrderedSpells(classicBuild?.spells, 0, classicBuild?.spell_options, flashKey, false),
-    [classicBuild?.spells, classicBuild?.spell_options, flashKey]
+    () => computeOrderedSpells(classicBuild?.spells, classicSpellPairIndex, classicBuild?.spell_options, flashKey, false),
+    [classicBuild?.spells, classicSpellPairIndex, classicBuild?.spell_options, flashKey]
   );
 
   const activeMayhemBuild = selectedMayhemChampion
@@ -233,17 +233,18 @@ export function useAramBuilds({
     : null;
 
   const mayhemOrderedSpells = useMemo(
-    () => computeOrderedSpells(activeMayhemBuild?.spells, 0, activeMayhemBuild?.spell_options, flashKey, false),
-    [activeMayhemBuild?.spells, activeMayhemBuild?.spell_options, flashKey]
+    () => computeOrderedSpells(activeMayhemBuild?.spells, mayhemSpellPairIndex, activeMayhemBuild?.spell_options, flashKey, false),
+    [activeMayhemBuild?.spells, mayhemSpellPairIndex, activeMayhemBuild?.spell_options, flashKey]
   );
 
   return {
     selectedClassicChampion, classicBuild, classicBuildLoading, classicBuildError,
-    classicRunePageIndex, classicBuildIndex, classicOrderedSpells,
-    setClassicRunePageIndex, setClassicBuildIndex, selectClassicChampion,
+    classicRunePageIndex, classicSpellPairIndex, classicBuildIndex, classicOrderedSpells,
+    setClassicRunePageIndex, setClassicSpellPairIndex, setClassicBuildIndex, selectClassicChampion,
     clearSelectedClassicChampion, handleClassicDetailFilterChange, retryClassicBuild,
     mayhemPanel, setMayhemPanel, mayhemBuildsByChampion, mayhemBuildLoading,
-    mayhemBuildError, mayhemBuildIndex, mayhemOrderedSpells, setMayhemBuildIndex,
+    mayhemBuildError, mayhemSpellPairIndex, mayhemBuildIndex, mayhemOrderedSpells,
+    setMayhemSpellPairIndex, setMayhemBuildIndex,
     retryMayhemBuild, handlePatchProtectionChange, invalidateBuildsCache,
   };
 }

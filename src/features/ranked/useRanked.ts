@@ -37,6 +37,7 @@ export function useRanked(
 ) {
   const onNavigationPatch = persistence?.onNavigationPatch;
   const [selectedRunePageIndex, setSelectedRunePageIndex] = useState<number>(0);
+  const [selectedSpellPairIndex, setSelectedSpellPairIndex] = useState<number>(0);
   const autoLaneRef = useRef(false);
 
   const {
@@ -92,7 +93,10 @@ export function useRanked(
         rankedFilterLane: next.lane,
         rankedFilterPatch: next.patch ?? "",
       }),
-    onResetDetailSelections: () => setSelectedRunePageIndex(0),
+    onResetDetailSelections: () => {
+      setSelectedRunePageIndex(0);
+      setSelectedSpellPairIndex(0);
+    },
     onBuildLoaded: (build, champion, updateSelectedChampion) => {
       if (!autoLaneRef.current) return;
       const resolved = extractValidRankedLane(build.active_position);
@@ -173,8 +177,15 @@ export function useRanked(
   }, [triggerPatchProtectionChange, latestRef]);
 
   const orderedSpells = useMemo(
-    () => computeOrderedSpells(championBuild?.spells, 0, championBuild?.spell_options, flashKey, false),
-    [championBuild?.spells, championBuild?.spell_options, flashKey]
+    () =>
+      computeOrderedSpells(
+        championBuild?.spells,
+        selectedSpellPairIndex,
+        championBuild?.spell_options,
+        flashKey,
+        false
+      ),
+    [championBuild?.spells, selectedSpellPairIndex, championBuild?.spell_options, flashKey]
   );
 
   return {
@@ -187,9 +198,11 @@ export function useRanked(
     buildLoading,
     buildError,
     selectedRunePageIndex,
+    selectedSpellPairIndex,
     selectedBuildIndex,
     orderedSpells,
     setSelectedRunePageIndex,
+    setSelectedSpellPairIndex,
     setSelectedBuildIndex,
     handleTierListFilterChange,
     handleDetailFilterChange,

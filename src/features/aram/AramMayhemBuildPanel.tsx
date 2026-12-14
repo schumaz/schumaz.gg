@@ -12,7 +12,9 @@ interface AramMayhemBuildPanelProps {
   error: string | null;
   orderedSpells: SpellMetadata[];
   flashKey?: FlashKeyPreference;
+  selectedSpellPairIndex?: number;
   selectedBuildIndex: number;
+  onSelectSpellPair?: (pairIndex: number) => void;
   onSelectBuild: (index: number) => void;
   onRetryBuild: () => void;
 }
@@ -27,7 +29,9 @@ export const AramMayhemBuildPanel = memo(function AramMayhemBuildPanel({
   error,
   orderedSpells,
   flashKey,
+  selectedSpellPairIndex = 0,
   selectedBuildIndex,
+  onSelectSpellPair,
   onSelectBuild,
   onRetryBuild,
 }: AramMayhemBuildPanelProps) {
@@ -55,7 +59,9 @@ export const AramMayhemBuildPanel = memo(function AramMayhemBuildPanel({
           <SpellsBar
             orderedSpells={orderedSpells}
             spellOptions={build.spell_options}
+            selectedSpellPairIndex={selectedSpellPairIndex}
             flashKey={flashKey}
+            onSelectSpellPair={onSelectSpellPair}
             readOnly={true}
           />
           <ItemBlocks

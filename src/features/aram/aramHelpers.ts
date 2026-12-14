@@ -49,6 +49,7 @@ export interface AramClassicModel {
   buildLoading?: boolean;
   buildError?: string | null;
   orderedSpells?: SpellMetadata[];
+  spellPairIndex?: number;
   runePageIndex?: number;
   buildIndex?: number;
   onSelectChampion?: (champion: AramChampionRank) => void;
@@ -58,6 +59,7 @@ export interface AramClassicModel {
     value: string
   ) => void;
   onRetryBuild?: () => void;
+  onSelectSpellPair?: (pairIndex: number) => void;
   onSelectRunePage?: (pageIndex: number) => void;
   onSelectBuild?: (index: number) => void;
 }
@@ -75,7 +77,9 @@ export interface AramMayhemModel {
   buildLoading?: boolean;
   buildError?: string | null;
   orderedSpells?: SpellMetadata[];
+  spellPairIndex?: number;
   buildIndex?: number;
+  onSelectSpellPair?: (pairIndex: number) => void;
   onSelectBuild?: (index: number) => void;
   onRetryBuild?: () => void;
 }

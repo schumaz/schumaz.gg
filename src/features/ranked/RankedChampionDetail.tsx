@@ -21,6 +21,7 @@ interface RankedChampionDetailProps {
   detailStatusTag: string;
   orderedSpells: SpellMetadata[];
   flashKey?: FlashKeyPreference;
+  selectedSpellPairIndex?: number;
   selectedRunePageIndex: number;
   selectedBuildIndex: number;
   onDetailFilterChange: (
@@ -29,6 +30,7 @@ interface RankedChampionDetailProps {
   ) => void;
   onBackToTierList: () => void;
   onRetryBuild: () => void;
+  onSelectSpellPair?: (pairIndex: number) => void;
   onSelectRunePage: (pageIndex: number) => void;
   onSelectBuild: (index: number) => void;
   onSelectMatchupChampion?: (championId: number) => void;
@@ -43,11 +45,13 @@ export function RankedChampionDetail({
   detailStatusTag,
   orderedSpells,
   flashKey,
+  selectedSpellPairIndex = 0,
   selectedRunePageIndex,
   selectedBuildIndex,
   onDetailFilterChange,
   onBackToTierList,
   onRetryBuild,
+  onSelectSpellPair,
   onSelectRunePage,
   onSelectBuild,
   onSelectMatchupChampion,
@@ -93,7 +97,9 @@ export function RankedChampionDetail({
               <SpellsBar
                 orderedSpells={orderedSpells}
                 spellOptions={championBuild.spell_options}
+                selectedSpellPairIndex={selectedSpellPairIndex}
                 flashKey={flashKey}
+                onSelectSpellPair={onSelectSpellPair}
                 readOnly={true}
               />
             </div>
