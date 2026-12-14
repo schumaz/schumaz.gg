@@ -18,6 +18,7 @@ export const DOCK_TAB_ORDER = [
 interface NavigationDockProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
+  hasActiveChampSelect?: boolean;
   onRankedClick?: () => void;
   onArenaClick?: () => void;
   onAramClick?: () => void;
@@ -27,6 +28,7 @@ interface NavigationDockProps {
 export const NavigationDock = memo(function NavigationDock({
   activeTab,
   onTabChange,
+  hasActiveChampSelect = false,
   onRankedClick,
   onArenaClick,
   onAramClick,
@@ -35,6 +37,7 @@ export const NavigationDock = memo(function NavigationDock({
   const { t, locale } = useTranslation();
   const navRef = useRef<HTMLElement | null>(null);
   const pill = useDockPillIndicator(navRef, activeTab, locale);
+  const showRunesChampSelectDot = hasActiveChampSelect && activeTab !== "runes";
 
   return (
     <nav
@@ -103,6 +106,13 @@ export const NavigationDock = memo(function NavigationDock({
           <polyline points="2 12 12 17 22 12" />
         </svg>
         <span>{t("nav.runes")}</span>
+        {showRunesChampSelectDot && (
+          <span
+            className="dock-champ-select-dot"
+            data-testid="dock-runes-champ-select-dot"
+            aria-hidden="true"
+          />
+        )}
       </button>
 
       <button

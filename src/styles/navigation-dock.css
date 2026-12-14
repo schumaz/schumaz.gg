@@ -151,6 +151,20 @@
   color: var(--accent-primary-hover);
 }
 
+.dock-champ-select-dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--accent-primary-hover);
+  box-shadow: 0 0 6px rgba(167, 139, 250, 0.7);
+  pointer-events: none;
+  animation: none;
+  transition: none;
+}
+
 .dock-icon-img {
   width: var(--icon-dock-size);
   height: var(--icon-dock-size);

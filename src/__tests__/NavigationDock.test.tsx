@@ -137,4 +137,33 @@ describe("NavigationDock unified static amethyst stylesheet", () => {
     });
     expect(container.querySelector(".dock-active-pill")).not.toHaveClass("is-animated");
   });
+
+  it("renders a static amethyst dot on the Runas button only when Champ Select is active outside the Runas tab", () => {
+    injectedStyleEl = document.createElement("style");
+    injectedStyleEl.textContent = `${tokensShellCss}\n${navigationDockCss}`;
+    document.head.appendChild(injectedStyleEl);
+
+    const { container, rerender } = render(
+      <NavigationDock activeTab="profile" onTabChange={vi.fn()} hasActiveChampSelect />
+    );
+
+    const runesBtn = container.querySelector('button[aria-keyshortcuts="Control+2"]') as HTMLButtonElement;
+    expect(runesBtn).toHaveAccessibleName(/^runas$/i);
+
+    const dot = container.querySelector('[data-testid="dock-runes-champ-select-dot"]') as HTMLElement;
+    expect(dot).not.toBeNull();
+    expect(runesBtn.contains(dot)).toBe(true);
+    expect(dot).toHaveClass("dock-champ-select-dot");
+    expect(dot).toHaveAttribute("aria-hidden", "true");
+
+    const dotStyle = window.getComputedStyle(dot);
+    expect(dotStyle.animationName).toBe("none");
+    expect(dotStyle.transitionProperty).toBe("none");
+
+    rerender(<NavigationDock activeTab="runes" onTabChange={vi.fn()} hasActiveChampSelect />);
+    expect(container.querySelector('[data-testid="dock-runes-champ-select-dot"]')).toBeNull();
+
+    rerender(<NavigationDock activeTab="profile" onTabChange={vi.fn()} hasActiveChampSelect={false} />);
+    expect(container.querySelector('[data-testid="dock-runes-champ-select-dot"]')).toBeNull();
+  });
 });

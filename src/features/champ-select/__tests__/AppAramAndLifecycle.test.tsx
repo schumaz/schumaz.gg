@@ -185,9 +185,11 @@ describe("App — ARAM Modes & Match Lifecycle Navigation", () => {
     await waitFor(() => {
       expect(runesBtn).toHaveAttribute("aria-current", "page");
     });
+    expect(screen.queryByTestId("dock-runes-champ-select-dot")).not.toBeInTheDocument();
 
     fireEvent.click(settingsBtn);
     expect(settingsBtn).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("dock-runes-champ-select-dot")).toBeInTheDocument();
 
     await act(async () => {
       eventListeners["champ-selected"]({
@@ -201,12 +203,17 @@ describe("App — ARAM Modes & Match Lifecycle Navigation", () => {
       eventListeners["recommended-build"]({ payload: mockAhriBuild });
     });
     expect(settingsBtn).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("dock-runes-champ-select-dot")).toBeInTheDocument();
 
     fireEvent.click(runesBtn);
+    expect(screen.queryByTestId("dock-runes-champ-select-dot")).not.toBeInTheDocument();
     await act(async () => {
       eventListeners["gameflow-phase-changed"]({ payload: "InProgress" });
       eventListeners["champ-select-ended"]({ payload: null });
     });
+    fireEvent.click(settingsBtn);
+    expect(screen.queryByTestId("dock-runes-champ-select-dot")).not.toBeInTheDocument();
+    fireEvent.click(runesBtn);
     expect(screen.getByTestId("champ-hero")).toBeInTheDocument();
     expect(screen.getByTestId("spell-pair-info-0")).toBeInTheDocument();
     expect(screen.getByTestId("invert-spells-readonly")).toBeInTheDocument();

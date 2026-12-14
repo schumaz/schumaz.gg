@@ -14,7 +14,7 @@ import { computeOrderedSpells } from "./utils/spells";
 import { ARAM_DOCK_ICON_URL, ErrorBoundary, isArenaBuildContext, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock, TooltipProvider } from "./components/ui";
 import { FlashOnboardingModal, LanguageOnboardingModal, profileBlurPercentToPx, usePreferences } from "./features/settings";
 import { ProfileWallpaperBackdrop, usePlayerProfile } from "./features/profile";
-import { isSpellsLockedPhase, useLcuEvents } from "./features/champ-select";
+import { isInGamePhase, isSpellsLockedPhase, useLcuEvents } from "./features/champ-select";
 import { useAram } from "./features/aram";
 import { useArena } from "./features/arena";
 import { useRanked } from "./features/ranked";
@@ -68,9 +68,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
     rootEl.classList.toggle("app-minimized", graphics.shellClassName === "app-minimized");
     rootEl.classList.toggle("app-unfocused", graphics.shellClassName === "app-unfocused");
     rootEl.classList.toggle("gpu-effects-disabled", isGpuEffectsDisabled);
-    return () => {
-      rootEl.classList.remove("app-minimized", "app-unfocused", "gpu-effects-disabled");
-    };
+    return () => rootEl.classList.remove("app-minimized", "app-unfocused", "gpu-effects-disabled");
   }, [graphics.shellClassName, isGpuEffectsDisabled]);
 
   const updater = useAppUpdater({
@@ -214,6 +212,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
           <NavigationDock
             activeTab={activeTab}
+            hasActiveChampSelect={lcu.champSelect !== null && !isInGamePhase(lcu.gameflowPhase)}
             onTabChange={handleSelectTab}
             onRankedClick={nav.handleRankedDockClick}
             onArenaClick={nav.handleArenaDockClick}
