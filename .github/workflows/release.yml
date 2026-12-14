@@ -7,17 +7,93 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish (e.g. v0.1.0). Defaults to v<version> from tauri.conf.json."
+        description: "Release tag to publish (e.g. v0.7.0). Defaults to v<version> from tauri.conf.json."
         required: false
         type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release-windows:
-    name: Build & Publish Windows Release
+  validate:
+    name: Validate Metadata, Frontend & Changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Resolve & validate release tag, manifests, and CHANGELOG.md
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('src-tauri/tauri.conf.json', 'utf8')).version")
+          if [[ -z "$VERSION" ]]; then
+            echo "Could not read version from src-tauri/tauri.conf.json" >&2
+            exit 1
+          fi
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            TRIMMED_TAG="${INPUT_TAG#"${INPUT_TAG%%[![:space:]]*}"}"
+            TRIMMED_TAG="${TRIMMED_TAG%"${TRIMMED_TAG##*[![:space:]]}"}"
+            TAG="${TRIMMED_TAG:-v$VERSION}"
+          else
+            TAG="$REF_NAME"
+          fi
+
+          node scripts/check-version-sync.mjs --tag "$TAG"
+          node scripts/generate-release-notes.mjs --tag "$TAG" --updater-out "$RUNNER_TEMP/check-updater-notes.txt"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify file line limits (350 Rust / 250 TS-TSX / 450 CSS / 350 MJS)
+        run: node scripts/check-line-limits.mjs
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck & Vite production bundle
+        run: npm run build
+
+      - name: Run Vitest suite (frontend + scripts)
+        run: npx vitest run --reporter=dot
+
+      - name: Upload built frontend dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  rust-checks:
+    name: Rust Gatekeeper (Clippy, Tests & Bindings)
+    needs: validate
     runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_WARNINGS: deny
     defaults:
       run:
         shell: pwsh
@@ -26,28 +102,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve and validate release tag
-        id: meta
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies (shared with CI)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri"
+          shared-key: "ci-windows"
+
+      - name: Verify TypeScript IPC bindings sync
+        working-directory: src-tauri
         run: |
-          $conf = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-          $version = $conf.version
-          if (-not $version) {
-            throw "Could not read version from src-tauri/tauri.conf.json"
+          cargo run -p schumaz-models --bin export_bindings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- ../src/types/bindings.ts
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "src/types/bindings.ts is out of sync. Run 'cargo run --bin export_bindings' in src-tauri/ and commit the updated file."
+            exit $LASTEXITCODE
           }
 
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            if ("${{ inputs.tag }}".Trim()) { "${{ inputs.tag }}".Trim() } else { "v$version" }
-          } else {
-            "${{ github.ref_name }}"
-          }
+      - name: Run cargo clippy (workspace + portable)
+        working-directory: src-tauri
+        run: |
+          cargo clippy --workspace --all-targets --message-format=short
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy -p schumazgg --all-targets --features portable --message-format=short
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          if ($tag -ne "v$version") {
-            throw "Tag '$tag' does not match tauri.conf.json version '$version' (expected 'v$version')."
-          }
+      - name: Run cargo test (workspace unit & integration)
+        working-directory: src-tauri
+        run: |
+          cargo test --workspace -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+  build-nsis:
+    name: Build Signed NSIS Installer
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    defaults:
+      run:
+        shell: pwsh
 
+    steps:
       - name: Verify signing key secret
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -55,6 +158,9 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
             throw "Repository secret TAURI_SIGNING_PRIVATE_KEY is missing."
           }
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -64,112 +170,201 @@ jobs:
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
 
-      - name: Cache Cargo dependencies
+      - name: Cache Cargo release dependencies (NSIS)
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "src-tauri"
+          shared-key: "release-nsis"
 
-      - name: Install frontend dependencies
+      - name: Install Tauri CLI dependencies
         run: npm ci
 
-      - name: Run code gatekeeper
-        run: |
-          Push-Location src-tauri
-          try {
-            cargo clippy --all-targets --message-format=short -- -D warnings
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            cargo clippy -p schumazgg --all-targets --features portable --message-format=short -- -D warnings
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            cargo test -q
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally {
-            Pop-Location
-          }
-          npx tsc --noEmit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx vitest run --reporter=dot
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Download built frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
 
-      - name: Build signed NSIS installer, Portable executable, latest.json & SHA256SUMS.txt
+      - name: Build signed Windows NSIS installer
         env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $updaterNotesFile = Join-Path $env:RUNNER_TEMP "updater-notes.txt"
-          node scripts/generate-release-notes.mjs --tag "$tag" --updater-out "$updaterNotesFile"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/build-desktop.mjs --tag "$tag" --notes-file "$updaterNotesFile"
+          node scripts/build-desktop.mjs --only nsis --skip-frontend --tag "$env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Validate dist-release artifacts
-        run: |
-          $setup = Get-ChildItem "dist-release/*-setup.exe" | Select-Object -First 1
-          $sig = Get-ChildItem "dist-release/*-setup.exe.sig" | Select-Object -First 1
-          $portable = Get-ChildItem "dist-release/*-portable.exe" | Select-Object -First 1
-          $sums = Get-Item "dist-release/SHA256SUMS.txt" -ErrorAction Stop
-          $latest = Get-Item "dist-release/latest.json" -ErrorAction Stop
-
-          if (-not $setup -or -not $sig -or -not $portable) {
-            throw "Missing expected artifacts in dist-release/."
-          }
-
-          $sumsText = Get-Content $sums.FullName -Raw
-          if ($sumsText -match "latest\.json" -or $sumsText -match "SHA256SUMS\.txt") {
-            throw "SHA256SUMS.txt must not include latest.json or itself."
-          }
-
-          $manifest = Get-Content $latest.FullName -Raw | ConvertFrom-Json
-          if ($manifest.version -ne "${{ steps.meta.outputs.version }}") {
-            throw "latest.json version mismatch: $($manifest.version)"
-          }
-          if (-not $manifest.platforms.'windows-x86_64'.signature -or -not $manifest.platforms.'windows-x86_64'.url) {
-            throw "latest.json is missing windows-x86_64 signature or url."
-          }
-
-          Get-ChildItem "dist-release" | Format-Table Name, Length
-
-      - name: Prepare bilingual release notes
-        id: notes
-        run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $setupName = (Get-ChildItem "dist-release/*-setup.exe" | Select-Object -First 1).Name
-          $portableName = (Get-ChildItem "dist-release/*-portable.exe" | Select-Object -First 1).Name
-          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
-
-          node scripts/generate-release-notes.mjs --tag "$tag" --setup "$setupName" --portable "$portableName" --out "$notesFile"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
-      - name: Upload workflow build artifacts
+      - name: Upload NSIS installer & signature
         uses: actions/upload-artifact@v4
         with:
-          name: dist-release-${{ steps.meta.outputs.tag }}
+          name: release-nsis
+          path: dist-release/*
+          retention-days: 1
+          if-no-files-found: error
+
+  build-portable:
+    name: Build Portable Executable
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo release dependencies (Portable)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri"
+          shared-key: "release-portable"
+
+      - name: Install Tauri CLI dependencies
+        run: npm ci
+
+      - name: Download built frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Build Windows Portable executable
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          node scripts/build-desktop.mjs --only portable --skip-frontend --no-sign --tag "$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-portable
+          path: dist-release/*
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Package & Publish GitHub Release
+    needs:
+      - validate
+      - rust-checks
+      - build-nsis
+      - build-portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download NSIS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-nsis
+          path: dist-release
+
+      - name: Download Portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-portable
+          path: dist-release
+
+      - name: Generate latest.json, SHA256SUMS.txt & validate artifacts
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          UPDATER_NOTES="$RUNNER_TEMP/updater-notes.txt"
+          node scripts/generate-release-notes.mjs --tag "$RELEASE_TAG" --updater-out "$UPDATER_NOTES"
+          node scripts/build-desktop.mjs --package-only --target x86_64-pc-windows-msvc --tag "$RELEASE_TAG" --notes-file "$UPDATER_NOTES"
+
+          SETUP=$(find dist-release -maxdepth 1 -name '*-setup.exe' | head -n 1)
+          SIG=$(find dist-release -maxdepth 1 -name '*-setup.exe.sig' | head -n 1)
+          PORTABLE=$(find dist-release -maxdepth 1 -name '*-portable.exe' | head -n 1)
+
+          if [[ -z "$SETUP" || -z "$SIG" || -z "$PORTABLE" || ! -f dist-release/SHA256SUMS.txt || ! -f dist-release/latest.json ]]; then
+            echo "Missing expected artifacts in dist-release/." >&2
+            ls -la dist-release
+            exit 1
+          fi
+
+          if grep -Eq 'latest\.json|SHA256SUMS\.txt' dist-release/SHA256SUMS.txt; then
+            echo "SHA256SUMS.txt must not include latest.json or itself." >&2
+            exit 1
+          fi
+
+          node -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync("dist-release/latest.json", "utf8"));
+            if (manifest.version !== process.env.RELEASE_VERSION) {
+              throw new Error(`latest.json version mismatch: ${manifest.version}`);
+            }
+            if (!manifest.notes) {
+              throw new Error("latest.json is missing release notes.");
+            }
+            const win = manifest.platforms?.["windows-x86_64"];
+            if (!win?.signature || !win?.url) {
+              throw new Error("latest.json is missing windows-x86_64 signature or url.");
+            }
+          '
+
+          ls -lh dist-release
+
+      - name: Prepare compact bilingual release notes
+        id: notes
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          SETUP_NAME=$(basename "$(find dist-release -maxdepth 1 -name '*-setup.exe' | head -n 1)")
+          PORTABLE_NAME=$(basename "$(find dist-release -maxdepth 1 -name '*-portable.exe' | head -n 1)")
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+
+          node scripts/generate-release-notes.mjs --tag "$RELEASE_TAG" --setup "$SETUP_NAME" --portable "$PORTABLE_NAME" --out "$NOTES_FILE"
+          echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload final release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-release-${{ needs.validate.outputs.tag }}
           path: dist-release/*
           if-no-files-found: error
 
       - name: Publish GitHub Release via gh CLI
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $notesFile = "${{ steps.notes.outputs.notes_file }}"
-          $assets = Get-ChildItem "dist-release/*" -File | ForEach-Object { $_.FullName }
+          mapfile -t ASSETS < <(find dist-release -maxdepth 1 -type f | sort)
 
-          $exists = $false
-          try {
-            gh release view $tag *> $null
-            if ($LASTEXITCODE -eq 0) { $exists = $true }
-          } catch {
-            $exists = $false
-          }
-
-          if ($exists) {
-            gh release upload $tag @assets --clobber
-            gh release edit $tag --title "schumaz.gg $tag" --notes-file "$notesFile" --latest
-          } else {
-            gh release create $tag @assets --title "schumaz.gg $tag" --notes-file "$notesFile" --latest
-          }
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --title "schumaz.gg $RELEASE_TAG" --notes-file "$NOTES_FILE" --latest
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" --title "schumaz.gg $RELEASE_TAG" --notes-file "$NOTES_FILE" --latest
+          fi

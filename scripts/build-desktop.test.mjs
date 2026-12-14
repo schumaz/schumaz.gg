@@ -36,6 +36,9 @@ describe("build-desktop CLI and helpers", () => {
     expect(
       parseCliArgs([
         "--no-sign",
+        "--skip-frontend",
+        "--only",
+        "nsis",
         "--target",
         "x86_64-pc-windows-msvc",
         "--tag",
@@ -46,6 +49,9 @@ describe("build-desktop CLI and helpers", () => {
     ).toEqual({
       help: false,
       noSign: true,
+      skipFrontend: true,
+      packageOnly: false,
+      only: "nsis",
       target: "x86_64-pc-windows-msvc",
       tag: "v0.1.0",
       notes: "Initial release",
@@ -53,15 +59,28 @@ describe("build-desktop CLI and helpers", () => {
     });
 
     expect(
-      parseCliArgs(["--tag=v0.2.0", "--notes=Custom notes", "--notes-file=CHANGELOG.md"])
+      parseCliArgs([
+        "--package-only",
+        "--tag=v0.2.0",
+        "--notes=Custom notes",
+        "--notes-file=CHANGELOG.md",
+      ])
     ).toEqual({
       help: false,
       noSign: false,
+      skipFrontend: false,
+      packageOnly: true,
+      only: null,
       target: null,
       tag: "v0.2.0",
       notes: "Custom notes",
       notesFile: "CHANGELOG.md",
     });
+
+    expect(() => parseCliArgs(["--only", "msi"])).toThrow("Invalid --only value");
+    expect(() => parseCliArgs(["--package-only", "--only", "nsis"])).toThrow(
+      "--package-only cannot be combined with --only"
+    );
   });
 
   it("throws when --tag or --notes is missing a value", () => {
@@ -164,19 +183,23 @@ describe("latest.json and SHA256SUMS.txt generation", () => {
     ).toThrow("Updater signature cannot be empty");
   });
 
-  it("generates bilingual release notes with SmartScreen, Installer vs Portable, and SHA256 instructions", () => {
+  it("generates compact bilingual release notes with download links, SmartScreen, collapsible changelogs, and SHA256 instructions", () => {
     const body = buildBilingualReleaseNotes({
       tag: "v0.1.0",
       setupName: "schumaz.gg_0.1.0_x64-setup.exe",
       portableName: "schumaz.gg_0.1.0_x64-portable.exe",
     });
 
-    expect(body).toContain("## English");
-    expect(body).toContain("## Português (BR)");
+    expect(body).toContain("### Download · `v0.1.0`");
+    expect(body).toContain("Full Changelog — English (v0.1.0)");
+    expect(body).toContain("Changelog Completo — Português (BR) (v0.1.0)");
     expect(body).toContain("schumaz.gg_0.1.0_x64-setup.exe");
     expect(body).toContain("schumaz.gg_0.1.0_x64-portable.exe");
     expect(body).toContain("Windows SmartScreen");
     expect(body).toContain("SHA256SUMS.txt");
     expect(body).toContain("```powershell");
+    expect(body.indexOf("schumaz.gg_0.1.0_x64-setup.exe")).toBeLessThan(
+      body.indexOf("<details>")
+    );
   });
 });

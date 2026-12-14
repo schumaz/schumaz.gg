@@ -21,7 +21,7 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
 - **Rust Resilience:** Never use `.unwrap()` or `.expect()` in network, LCU, or WebSocket flows. Return `Result` and use retries across client screen transitions.
 - **Strict File Line Limits (enforced by `npm run check:lines`):**
   - **Rust (`src-tauri/src/**/*.rs`, `src-tauri/crates/**/*.rs`):** max **350 lines** per file (extract `*_tests.rs` or cohesive submodules whenever exceeded).
-  - **Frontend (`src/**/*.ts`, `src/**/*.tsx`, `src/**/*.css`):** max **250 lines** per `.ts`/`.tsx` file (sole exception: `src/types/bindings.ts`) and max **450 lines** per `.css` file (grandfathered legacy files capped in `LEGACY_BASELINE`).
+  - **Frontend (`src/**/*.ts`, `src/**/*.tsx`, `src/**/*.css`):** max **250 lines** per `.ts`/`.tsx` file (sole exception: `src/types/bindings.ts`) and max **450 lines** per `.css` file (zero CSS entries in `LEGACY_BASELINE`).
   - **Scripts (`scripts/**/*.mjs`):** max **350 lines** per file (grandfathered legacy files capped in `LEGACY_BASELINE`).
 - **Rust 2018+ Module Layout (`src-tauri/` workspace):** Use `module.rs` + `module/` directory across all workspace crates (`src-tauri/src/` and `src-tauri/crates/*/src/`). Never create `mod.rs` files.
 - **Dev Build & SSD Protection (`src-tauri/`):**
@@ -70,7 +70,7 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
 5. Root: `npx vitest run --reporter=dot` *(or `<affected-files>` when changes are isolated to a single feature/script; full suite when shared modules changed)*
 
 **Always:**
-6. Root: `npm run check:lines`
+6. Root: `npm run check:lines` and `npm run check:versions`
 7. Root *(if Cargo commands ran)*: `npm run tauri:sweep:auto` *(prunes only orphaned `incremental/` sessions beyond the 3 newest per crate; NEVER deletes active `deps/`)*
 
 ## 5. Testing Rules
@@ -80,9 +80,9 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
 
 ## 6. Release & Version Bump Checklist
 Before creating and pushing tag `v<version>`:
-1. **Bump version in the 3 manifests & sync lockfiles via CLI (never hand-edit lockfiles):**
-   - Update `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `package.json`.
-   - Sync lockfiles: `npm install --package-lock-only` (root) and `cargo check` (`src-tauri/`).
+1. **Bump version in all workspace manifests & sync lockfiles via CLI (never hand-edit lockfiles):**
+   - Update `version` in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/crates/schumaz-models/Cargo.toml`, and `src-tauri/crates/schumaz-domain/Cargo.toml`.
+   - Sync lockfiles: `npm install --package-lock-only` (root) and `cargo check --workspace` (`src-tauri/`).
    - Clean orphaned incremental/toolchain artifacts from the previous version hash without wiping active `deps/` (root): `npm run tauri:sweep -- --allow-missing` *(prunes orphan `incremental/` sessions + uninstalled toolchains + `>30d` stale artifacts)*.
 2. **Update `CHANGELOG.md` (single source for release notes):**
    - Add `## [<version>] - YYYY-MM-DD` following Keep a Changelog with bilingual `### English` and `### Português (BR)` subsections.

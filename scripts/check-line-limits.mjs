@@ -13,8 +13,6 @@ export const EXCLUDED_FILES = new Set(["src/types/bindings.ts"]);
 // Strict 350/250 ceiling on Rust and TS/TSX; pre-existing CSS (>450) and MJS (>350)
 // files are capped here to prevent growth until modularized.
 export const LEGACY_BASELINE = {
-  "scripts/build-desktop.mjs": 436,
-  "scripts/generate-release-notes.mjs": 401,
   "scripts/sweep-cargo-target.mjs": 487,
 };
 

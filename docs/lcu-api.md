@@ -47,4 +47,5 @@ Tópicos de objetivos/missões: `/lol-objectives/v1/ready`, `/lol-objectives/v1/
   "current": true
 }
 ```
-> Sempre reutilizar página com `isDeletable == true` cujo `name` contenha `" | schumaz.gg"`.
+> Sempre reutilizar página com `isDeletable == true` cujo `name` contenha `" | schumaz.gg"`. Se `POST /lol-perks/v1/pages` falhar e não houver página deletável, propagar o erro (mantendo retries na reconciliação). A reconciliação final preserva edições manuais de runas já aplicadas e serializa todas as injeções sob `inject_lock`.
+> Conexão/descoberta: usar `LcuConnection::connect_async()` (acionando `spawn_blocking`/`sysinfo` apenas em cache miss de credenciais) e propagar `discovery::maybe_invalidate_on_error(&err)` nos endpoints que usam `raw_client()`.

@@ -1,24 +1,54 @@
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { isMainEntrypoint, parseValueFlag, resolveRepoRoot } from "./cli-utils.mjs";
-import { normalizeTag } from "./generate-release-notes.mjs";
+import {
+  buildReleaseAssetUrl,
+  createUpdaterManifest,
+  DEFAULT_GITHUB_REPO,
+  defaultReleaseNotes,
+  defaultReleaseTag,
+  derivePlatformKey,
+  derivePortableFileName,
+  EXCLUDED_CHECKSUM_FILES,
+  findNsisSetupFile,
+  getChecksumArtifactNames,
+  packageExistingArtifacts,
+  printArtifactsSummary,
+  resolveReleaseNotes as resolveReleaseNotesBase,
+  sha256File,
+  writeLatestManifest,
+  writeSha256Sums,
+} from "./release-artifacts.mjs";
 
 const ROOT_DIR = resolveRepoRoot(import.meta.url);
 
-export const DEFAULT_GITHUB_REPO = "schumaz/schumaz.gg";
-export const EXCLUDED_CHECKSUM_FILES = new Set(["SHA256SUMS.txt", "latest.json"]);
+export {
+  buildReleaseAssetUrl,
+  createUpdaterManifest,
+  DEFAULT_GITHUB_REPO,
+  defaultReleaseNotes,
+  defaultReleaseTag,
+  derivePlatformKey,
+  derivePortableFileName,
+  EXCLUDED_CHECKSUM_FILES,
+  getChecksumArtifactNames,
+  sha256File,
+  writeLatestManifest,
+  writeSha256Sums,
+};
+
+export function resolveReleaseNotes(options) {
+  return resolveReleaseNotesBase({ cwd: ROOT_DIR, ...options });
+}
 
 function printHelp() {
   console.log(`Usage: node scripts/build-desktop.mjs [options]
@@ -27,6 +57,9 @@ Builds the Windows NSIS installer and Portable executable into dist-release/.
 
 Options:
   --no-sign            Skip updater/binary signing for local unsigned testing
+  --skip-frontend      Skip running 'npm run build' (reuses existing dist/)
+  --only <target>      Build only 'nsis' or 'portable' artifact (for parallel CI)
+  --package-only       Generate latest.json & SHA256SUMS.txt from existing dist-release/
   --target <triple>    Cargo target triple (defaults to host target)
   --tag <tag>          GitHub release tag used in latest.json URL (default: v<version>)
   --notes <text>       Release notes string embedded in latest.json
@@ -36,16 +69,22 @@ Options:
 }
 
 const CLI_VALUE_FLAGS = {
+  "--only": "only",
   "--target": "target",
   "--tag": "tag",
   "--notes": "notes",
   "--notes-file": "notesFile",
 };
 
+const VALID_ONLY_TARGETS = new Set(["nsis", "portable"]);
+
 export function parseCliArgs(argv) {
   const options = {
     help: false,
     noSign: false,
+    skipFrontend: false,
+    packageOnly: false,
+    only: null,
     target: null,
     tag: null,
     notes: null,
@@ -56,6 +95,14 @@ export function parseCliArgs(argv) {
     const arg = argv[i];
     if (arg === "--no-sign") {
       options.noSign = true;
+      continue;
+    }
+    if (arg === "--skip-frontend") {
+      options.skipFrontend = true;
+      continue;
+    }
+    if (arg === "--package-only") {
+      options.packageOnly = true;
       continue;
     }
     if (arg === "-h" || arg === "--help") {
@@ -69,6 +116,13 @@ export function parseCliArgs(argv) {
       continue;
     }
     throw new Error(`Unknown option: ${arg}`);
+  }
+
+  if (options.only !== null && !VALID_ONLY_TARGETS.has(options.only)) {
+    throw new Error(`Invalid --only value '${options.only}'. Expected 'nsis' or 'portable'.`);
+  }
+  if (options.packageOnly && options.only !== null) {
+    throw new Error("--package-only cannot be combined with --only.");
   }
 
   return options;
@@ -134,163 +188,6 @@ function runTauriBuild(args, label) {
   runCommand(process.execPath, [tauriCliPath, "build", ...args], label);
 }
 
-function findNsisSetupFile(nsisDir, version) {
-  if (!existsSync(nsisDir)) {
-    throw new Error(`NSIS bundle directory not found: ${nsisDir}`);
-  }
-
-  const candidates = readdirSync(nsisDir)
-    .filter((name) => name.toLowerCase().endsWith("-setup.exe"))
-    .map((name) => ({
-      name,
-      fullPath: path.join(nsisDir, name),
-      mtimeMs: statSync(path.join(nsisDir, name)).mtimeMs,
-    }))
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-  const versionMatches = version
-    ? candidates.filter((entry) => entry.name.includes(version))
-    : candidates;
-
-  const chosen = versionMatches[0] ?? candidates[0];
-  if (!chosen) {
-    throw new Error(`No *-setup.exe installer found in ${nsisDir}`);
-  }
-  return chosen;
-}
-
-export function derivePortableFileName(setupFileName, productName, version, target) {
-  if (/-setup\.exe$/i.test(setupFileName)) {
-    return setupFileName.replace(/-setup\.exe$/i, "-portable.exe");
-  }
-  const arch = target?.includes("aarch64") || process.arch === "arm64" ? "arm64" : "x64";
-  return `${productName}_${version}_${arch}-portable.exe`;
-}
-
-export function derivePlatformKey(target, hostArch = process.arch) {
-  if (target?.includes("aarch64") || (!target && hostArch === "arm64")) {
-    return "windows-aarch64";
-  }
-  return "windows-x86_64";
-}
-
-export function defaultReleaseTag(version) {
-  return normalizeTag(version);
-}
-
-export function defaultReleaseNotes(version) {
-  return `Release v${version} — Automated Champion Select runes, summoner spells & item sets, Ranked & ARAM/ARAM Mayhem builds, and Summoner Profile analytics.`;
-}
-
-export function buildReleaseAssetUrl(tag, assetFileName, repoSlug = DEFAULT_GITHUB_REPO) {
-  const cleanRepo = repoSlug.replace(/^\/+|\/+$/g, "");
-  return `https://github.com/${cleanRepo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetFileName)}`;
-}
-
-export function createUpdaterManifest({
-  version,
-  notes,
-  pubDate = new Date().toISOString(),
-  platformKey,
-  url,
-  signature,
-}) {
-  const trimmedSignature = signature.trim();
-  if (!trimmedSignature) {
-    throw new Error("Updater signature cannot be empty when generating latest.json");
-  }
-  return {
-    version,
-    notes: notes ?? defaultReleaseNotes(version),
-    pub_date: pubDate,
-    platforms: {
-      [platformKey]: {
-        signature: trimmedSignature,
-        url,
-      },
-    },
-  };
-}
-
-export function resolveReleaseNotes({ version, notes, notesFile, cwd = ROOT_DIR }) {
-  if (notesFile) {
-    const resolvedPath = path.isAbsolute(notesFile) ? notesFile : path.resolve(cwd, notesFile);
-    if (!existsSync(resolvedPath)) {
-      throw new Error(`Notes file not found: ${resolvedPath}`);
-    }
-    const content = readFileSync(resolvedPath, "utf8").trim();
-    if (!content) {
-      throw new Error(`Notes file is empty: ${resolvedPath}`);
-    }
-    return content;
-  }
-  if (typeof notes === "string" && notes.trim().length > 0) {
-    return notes.trim();
-  }
-  return defaultReleaseNotes(version);
-}
-
-export function sha256File(filePath) {
-  const hash = createHash("sha256");
-  hash.update(readFileSync(filePath));
-  return hash.digest("hex");
-}
-
-export function getChecksumArtifactNames(distReleaseDir) {
-  return readdirSync(distReleaseDir)
-    .filter((name) => !EXCLUDED_CHECKSUM_FILES.has(name))
-    .sort((a, b) => a.localeCompare(b));
-}
-
-export function writeSha256Sums(distReleaseDir) {
-  const artifactNames = getChecksumArtifactNames(distReleaseDir);
-  const checksumLines = artifactNames.map((name) => {
-    const fullPath = path.join(distReleaseDir, name);
-    return `${sha256File(fullPath)}  ${name}`;
-  });
-  writeFileSync(
-    path.join(distReleaseDir, "SHA256SUMS.txt"),
-    `${checksumLines.join("\n")}\n`,
-    "utf8"
-  );
-  return artifactNames;
-}
-
-export function writeLatestManifest({
-  distReleaseDir,
-  version,
-  tag,
-  notes,
-  setupFileName,
-  sigFilePath,
-  target,
-  repoSlug = process.env.GITHUB_REPOSITORY || DEFAULT_GITHUB_REPO,
-  pubDate = new Date().toISOString(),
-}) {
-  if (!existsSync(sigFilePath)) {
-    throw new Error(`Expected updater signature not found: ${sigFilePath}`);
-  }
-  const signature = readFileSync(sigFilePath, "utf8");
-  const resolvedTag = tag || defaultReleaseTag(version);
-  const platformKey = derivePlatformKey(target);
-  const manifest = createUpdaterManifest({
-    version,
-    notes,
-    pubDate,
-    platformKey,
-    url: buildReleaseAssetUrl(resolvedTag, setupFileName, repoSlug),
-    signature,
-  });
-
-  const manifestPath = path.join(distReleaseDir, "latest.json");
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-  return manifest;
-}
-
-function formatSizeMb(bytes) {
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
 function main() {
   const options = parseCliArgs(process.argv.slice(2));
   if (options.help) {
@@ -298,17 +195,7 @@ function main() {
     return;
   }
 
-  if (process.platform !== "win32") {
-    throw new Error("scripts/build-desktop.mjs targets Windows NSIS & Portable builds.");
-  }
-
   loadEnvIfNeeded();
-
-  if (!options.noSign && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
-    throw new Error(
-      "TAURI_SIGNING_PRIVATE_KEY is not set. Set it in .env / environment for signed release artifacts, or pass --no-sign for local unsigned builds."
-    );
-  }
 
   const { productName, version, binName } = readPackageMetadata();
   const releaseTag = options.tag || defaultReleaseTag(version);
@@ -317,8 +204,33 @@ function main() {
     notes: options.notes,
     notesFile: options.notesFile,
   });
-
   const distReleaseDir = path.join(ROOT_DIR, "dist-release");
+
+  if (options.packageOnly) {
+    packageExistingArtifacts({
+      distReleaseDir,
+      version,
+      releaseTag,
+      releaseNotes,
+      noSign: options.noSign,
+      target: options.target,
+    });
+    return;
+  }
+
+  if (process.platform !== "win32") {
+    throw new Error("scripts/build-desktop.mjs targets Windows NSIS & Portable builds.");
+  }
+
+  const buildNsis = options.only === null || options.only === "nsis";
+  const buildPortable = options.only === null || options.only === "portable";
+
+  if (buildNsis && !options.noSign && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
+    throw new Error(
+      "TAURI_SIGNING_PRIVATE_KEY is not set. Set it in .env / environment for signed release artifacts, or pass --no-sign for local unsigned builds."
+    );
+  }
+
   const targetReleaseDir = options.target
     ? path.join(ROOT_DIR, "src-tauri", "target", options.target, "release")
     : path.join(ROOT_DIR, "src-tauri", "target", "release");
@@ -331,95 +243,79 @@ function main() {
     `schumazgg-tauri-build-${process.pid}-${Date.now()}.json`
   );
   const overrideConfig = {
-    build: {
-      beforeBuildCommand: "",
-    },
-    ...(options.noSign
-      ? {
-          bundle: {
-            createUpdaterArtifacts: false,
-          },
-        }
-      : {}),
+    build: { beforeBuildCommand: "" },
+    ...(options.noSign || !buildNsis ? { bundle: { createUpdaterArtifacts: false } } : {}),
   };
   writeFileSync(overrideConfigPath, JSON.stringify(overrideConfig, null, 2), "utf8");
 
   try {
-    // 1. Run frontend build once
-    runNpmBuild();
+    if (!options.skipFrontend) {
+      runNpmBuild();
+    } else if (!existsSync(path.join(ROOT_DIR, "dist", "index.html"))) {
+      throw new Error("--skip-frontend was set, but dist/index.html was not found.");
+    }
 
-    // 2. Build NSIS installer and extract *-setup.exe (+ .sig) BEFORE portable overwrites schumazgg.exe
     const commonTauriArgs = ["--config", overrideConfigPath];
     if (options.target) {
       commonTauriArgs.push("--target", options.target);
     }
-    if (options.noSign) {
+    if (options.noSign || !buildNsis) {
       commonTauriArgs.push("--no-sign");
     }
 
-    runTauriBuild(
-      ["--bundles", "nsis", ...commonTauriArgs],
-      `Building Windows NSIS installer (${options.noSign ? "unsigned" : "signed"})`
-    );
+    let setupEntry = null;
+    const producedFiles = [];
 
-    const nsisDir = path.join(targetReleaseDir, "bundle", "nsis");
-    const setupEntry = findNsisSetupFile(nsisDir, version);
-    const destSetupPath = path.join(distReleaseDir, setupEntry.name);
-    copyFileSync(setupEntry.fullPath, destSetupPath);
+    if (buildNsis) {
+      runTauriBuild(
+        ["--bundles", "nsis", ...commonTauriArgs],
+        `Building Windows NSIS installer (${options.noSign ? "unsigned" : "signed"})`
+      );
+      const nsisDir = path.join(targetReleaseDir, "bundle", "nsis");
+      setupEntry = findNsisSetupFile(nsisDir, version);
+      copyFileSync(setupEntry.fullPath, path.join(distReleaseDir, setupEntry.name));
+      producedFiles.push(setupEntry.name);
 
-    const sigFileName = `${setupEntry.name}.sig`;
-    const srcSigPath = path.join(nsisDir, sigFileName);
-    const destSigPath = path.join(distReleaseDir, sigFileName);
-    if (existsSync(srcSigPath)) {
-      copyFileSync(srcSigPath, destSigPath);
-    } else if (!options.noSign) {
-      throw new Error(`Expected updater signature not found: ${srcSigPath}`);
+      const sigFileName = `${setupEntry.name}.sig`;
+      const srcSigPath = path.join(nsisDir, sigFileName);
+      if (existsSync(srcSigPath)) {
+        copyFileSync(srcSigPath, path.join(distReleaseDir, sigFileName));
+        producedFiles.push(sigFileName);
+      } else if (!options.noSign) {
+        throw new Error(`Expected updater signature not found: ${srcSigPath}`);
+      }
     }
 
-    // 3. Build Portable standalone executable (--features portable --no-bundle)
-    runTauriBuild(
-      ["--features", "portable", "--no-bundle", ...commonTauriArgs],
-      "Building Windows Portable executable (--features portable)"
-    );
-
-    const portableSrcPath = path.join(targetReleaseDir, `${binName}.exe`);
-    if (!existsSync(portableSrcPath)) {
-      throw new Error(`Portable binary not found at ${portableSrcPath}`);
+    if (buildPortable) {
+      runTauriBuild(
+        ["--features", "portable", "--no-bundle", ...commonTauriArgs],
+        "Building Windows Portable executable (--features portable)"
+      );
+      const portableSrcPath = path.join(targetReleaseDir, `${binName}.exe`);
+      if (!existsSync(portableSrcPath)) {
+        throw new Error(`Portable binary not found at ${portableSrcPath}`);
+      }
+      const portableFileName = derivePortableFileName(
+        setupEntry?.name ?? null,
+        productName,
+        version,
+        options.target
+      );
+      copyFileSync(portableSrcPath, path.join(distReleaseDir, portableFileName));
+      producedFiles.push(portableFileName);
     }
 
-    const portableFileName = derivePortableFileName(
-      setupEntry.name,
-      productName,
-      version,
-      options.target
-    );
-    const destPortablePath = path.join(distReleaseDir, portableFileName);
-    copyFileSync(portableSrcPath, destPortablePath);
-
-    // 4. Generate latest.json for signed builds (must remain excluded from SHA256SUMS.txt)
-    const generatedExtraFiles = [];
-    if (!options.noSign) {
-      writeLatestManifest({
+    if (options.only === null) {
+      packageExistingArtifacts({
         distReleaseDir,
         version,
-        tag: releaseTag,
-        notes: releaseNotes,
-        setupFileName: setupEntry.name,
-        sigFilePath: destSigPath,
+        releaseTag,
+        releaseNotes,
+        noSign: options.noSign,
         target: options.target,
       });
-      generatedExtraFiles.push("latest.json");
-    }
-
-    // 5. Generate SHA256SUMS.txt (excluding SHA256SUMS.txt and latest.json)
-    const checksummedArtifacts = writeSha256Sums(distReleaseDir);
-    generatedExtraFiles.push("SHA256SUMS.txt");
-
-    console.log("\nRelease artifacts generated in dist-release/:");
-    for (const name of [...checksummedArtifacts, ...generatedExtraFiles]) {
-      const fullPath = path.join(distReleaseDir, name);
-      const size = statSync(fullPath).size;
-      console.log(`  - ${name} (${formatSizeMb(size)})`);
+    } else {
+      printArtifactsSummary(distReleaseDir, producedFiles);
     }
   } finally {
     rmSync(overrideConfigPath, { force: true });

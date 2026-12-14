@@ -5,18 +5,85 @@ on:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  preflight:
+    name: Line Limits, Versions & Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.scope.outputs.frontend }}
+      rust: ${{ steps.scope.outputs.rust }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify file line limits (350 Rust / 250 TS-TSX / 450 CSS / 350 MJS)
+        run: node scripts/check-line-limits.mjs
+
+      - name: Verify workspace manifest version parity
+        run: node scripts/check-version-sync.mjs
+
+      - name: Classify changed scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "Non-PR trigger ($EVENT_NAME): running full CI."
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+
+          FRONTEND=false
+          RUST=false
+
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            case "$file" in
+              src/*|scripts/*|package.json|package-lock.json|vite.config.ts|tsconfig.json|index.html|.github/workflows/ci.yml)
+                FRONTEND=true
+                ;;
+            esac
+            case "$file" in
+              src-tauri/*|src/types/bindings.ts|.github/workflows/ci.yml)
+                RUST=true
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
+          echo "rust=$RUST" >> "$GITHUB_OUTPUT"
+          echo "Detected PR scope -> frontend=$FRONTEND rust=$RUST"
+
   frontend:
-    name: Frontend & Line Limits
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
+    name: Frontend Build & Tests
+    needs: preflight
+    if: needs.preflight.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
@@ -31,24 +98,22 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: TypeScript typecheck
-        run: |
-          npx tsc --noEmit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: TypeScript typecheck & Vite production bundle
+        run: npm run build
 
-      - name: Run Vitest suite
-        run: |
-          npx vitest run --reporter=dot
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Verify file line limits (350 Rust / 250 TS-TSX)
-        run: |
-          node scripts/check-line-limits.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Vitest suite (frontend + scripts)
+        run: npx vitest run --reporter=dot
 
   rust:
     name: Rust Clippy, Tests & IPC Bindings
+    needs: preflight
+    if: needs.preflight.outputs.rust == 'true'
     runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_WARNINGS: deny
     defaults:
       run:
         shell: pwsh
@@ -66,42 +131,29 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "src-tauri"
-
-      - name: Run cargo clippy (default and portable)
-        env:
-          CARGO_BUILD_WARNINGS: deny
-        run: |
-          Push-Location src-tauri
-          try {
-            cargo clippy --all-targets --message-format=short
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            cargo clippy -p schumazgg --all-targets --features portable --message-format=short
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally {
-            Pop-Location
-          }
-
-      - name: Run cargo test
-        run: |
-          Push-Location src-tauri
-          try {
-            cargo test -q
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally {
-            Pop-Location
-          }
+          shared-key: "ci-windows"
 
       - name: Verify TypeScript IPC bindings sync
+        working-directory: src-tauri
         run: |
-          Push-Location src-tauri
-          try {
-            cargo run --bin export_bindings
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally {
-            Pop-Location
-          }
-          git diff --exit-code -- src/types/bindings.ts
+          cargo run -p schumaz-models --bin export_bindings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- ../src/types/bindings.ts
           if ($LASTEXITCODE -ne 0) {
             Write-Error "src/types/bindings.ts is out of sync. Run 'cargo run --bin export_bindings' in src-tauri/ and commit the updated file."
             exit $LASTEXITCODE
           }
+
+      - name: Run cargo clippy (workspace + portable)
+        working-directory: src-tauri
+        run: |
+          cargo clippy --workspace --all-targets --message-format=short
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy -p schumazgg --all-targets --features portable --message-format=short
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run cargo test (workspace unit & integration)
+        working-directory: src-tauri
+        run: |
+          cargo test --workspace -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

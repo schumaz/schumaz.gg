@@ -46,7 +46,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 ## 2. Regras de Modularização e Limites
 - **Teto de linhas por arquivo (`npm run check:lines`):**
   - **Rust (`src-tauri/src/` e `src-tauri/crates/`):** máximo de **350 linhas** por arquivo (extraindo `*_tests.rs` ou submódulos coesos).
-  - **Frontend (`src/`):** máximo de **250 linhas** por arquivo `.ts`/`.tsx` (exceto `src/types/bindings.ts`, gerado automaticamente) e **450 linhas** por arquivo `.css` (legados listados em `LEGACY_BASELINE`).
+  - **Frontend (`src/`):** máximo de **250 linhas** por arquivo `.ts`/`.tsx` (exceto `src/types/bindings.ts`, gerado automaticamente) e **450 linhas** por arquivo `.css` (`LEGACY_BASELINE` de CSS zerado).
   - **Scripts (`scripts/`):** máximo de **350 linhas** por arquivo `.mjs` (legados listados em `LEGACY_BASELINE`).
 - **Padrão de módulos Rust 2018+:** usar `modulo.rs` + diretório `modulo/` em vez de `mod.rs` genéricos.
 - **Isolamento IPC no Frontend:** toda chamada a `invoke`, `listen`, `convertFileSrc` e consumo de `src/types/bindings.ts`, `@tauri-apps/api` ou `@tauri-apps/plugin-*` fica encapsulada em `src/services/ipc/`. Componentes `.tsx` nunca importam pacotes `@tauri-apps/*` diretamente.
@@ -76,7 +76,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── assets/                          # Ícones locais e bandeiras SVG (`flags/`, `spells/`, `app-icon.png`)
 │   ├── components/
 │   │   ├── index.ts
-│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FilterDropdown*, FiltersHeader, InjectionStatusPills, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
+│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FilterDropdown*, FiltersHeader, InjectionStatusPills, InlineErrorAlert, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, TooltipProvider, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
 │   ├── features/                        # Domínios isolados (componentes, hooks, helpers, CSS e `__tests__/`)
 │   │   ├── aram/
 │   │   ├── arena/

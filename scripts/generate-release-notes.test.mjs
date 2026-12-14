@@ -57,7 +57,7 @@ describe("generate-release-notes", () => {
     );
   });
 
-  it("supports explicit EN and PT-BR subsections inside a version section", () => {
+  it("supports explicit EN and PT-BR subsections inside compact collapsible release notes", () => {
     const body = buildBilingualReleaseNotes({
       tag: "v0.2.0",
       setupName: "schumaz.gg_0.2.0_x64-setup.exe",
@@ -65,9 +65,15 @@ describe("generate-release-notes", () => {
       changelogContent: SAMPLE_CHANGELOG,
     });
 
-    expect(body).toContain("### What's New in v0.2.0");
+    expect(body).toContain("### Download · `v0.2.0`");
+    expect(body).toContain("releases/download/v0.2.0/schumaz.gg_0.2.0_x64-setup.exe");
+    expect(body).toContain("releases/download/v0.2.0/schumaz.gg_0.2.0_x64-portable.exe");
+    expect(body).toContain("### Highlights / Destaques");
+    expect(body).toContain("<summary><strong>Full Changelog — English (v0.2.0)</strong></summary>");
     expect(body).toContain("**System Tray**: minimize to tray");
-    expect(body).toContain("### Novidades da versão v0.2.0");
+    expect(body).toContain(
+      "<summary><strong>Changelog Completo — Português (BR) (v0.2.0)</strong></summary>"
+    );
     expect(body).toContain("**Bandeja do Sistema**: minimizar para a bandeja");
     expect(body).not.toContain("v0.1.0");
   });
