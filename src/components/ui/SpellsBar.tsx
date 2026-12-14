@@ -31,7 +31,7 @@ export function SpellsBar({
 }: SpellsBarProps) {
   const { t } = useTranslation();
 
-  const canSelectPair = !readOnly && Boolean(onSelectSpellPair);
+  const canSelectPair = Boolean(onSelectSpellPair);
   const canInvertSpells = !readOnly && Boolean(onInvertSpells);
 
   const validOptions = (spellOptions ?? [])

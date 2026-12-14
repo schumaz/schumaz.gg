@@ -4,34 +4,18 @@ import { SpellsBar } from "../components/ui/SpellsBar";
 import { SpellMetadata, SpellPairOption } from "../types";
 
 describe("SpellsBar", () => {
-  const flash: SpellMetadata = {
-    id: 4,
-    name: "Flash",
-    icon_url: "flash.png",
-    description: "Teleporta seu Campeão por uma curta distância na direção do cursor.",
-    cooldown_secs: 300,
-  };
-  const ignite: SpellMetadata = {
-    id: 14,
-    name: "Incendiar",
-    icon_url: "ignite.png",
-    description: "Incendeia o Campeão inimigo, causando Dano Verdadeiro ao longo de 5s.",
-    cooldown_secs: 180,
-  };
-  const teleport: SpellMetadata = {
-    id: 12,
-    name: "Teleporte",
-    icon_url: "teleport.png",
-    description: "Após canalizar brevemente, teleporta seu Campeão até uma estrutura aliada.",
-    cooldown_secs: 300,
-  };
-  const heal: SpellMetadata = {
-    id: 7,
-    name: "Curar",
-    icon_url: "heal.png",
-    description: "Restaura Vida do Campeão e de um aliado.",
-    cooldown_secs: 240,
-  };
+  const makeSpell = (
+    id: number,
+    name: string,
+    icon_url: string,
+    description: string,
+    cooldown_secs: number
+  ): SpellMetadata => ({ id, name, icon_url, description, cooldown_secs });
+
+  const flash = makeSpell(4, "Flash", "flash.png", "Teleporta seu Campeão por uma curta distância na direção do cursor.", 300);
+  const ignite = makeSpell(14, "Incendiar", "ignite.png", "Incendeia o Campeão inimigo, causando Dano Verdadeiro ao longo de 5s.", 180);
+  const teleport = makeSpell(12, "Teleporte", "teleport.png", "Após canalizar brevemente, teleporta seu Campeão até uma estrutura aliada.", 300);
+  const heal = makeSpell(7, "Curar", "heal.png", "Restaura Vida do Campeão e de um aliado.", 240);
 
   const mockSpells: SpellMetadata[] = [flash, ignite];
   const mockOptions: SpellPairOption[] = [
@@ -144,8 +128,7 @@ describe("SpellsBar", () => {
     expect(handleSelectPair).toHaveBeenCalledWith(1);
   });
 
-  it("renders non-clickable hover-only spell cards and swap indicator with identical visual layout in readOnly mode", async () => {
-    const handleSelectPair = vi.fn();
+  it("renders non-clickable hover-only spell cards and swap indicator when readOnly without onSelectSpellPair", async () => {
     const handleInvert = vi.fn();
 
     render(
@@ -153,7 +136,6 @@ describe("SpellsBar", () => {
         orderedSpells={mockSpells}
         spellOptions={mockOptions}
         selectedSpellPairIndex={1}
-        onSelectSpellPair={handleSelectPair}
         onInvertSpells={handleInvert}
         readOnly={true}
       />
@@ -197,9 +179,6 @@ describe("SpellsBar", () => {
     expect(pairTooltip).toHaveTextContent("28.6%");
     fireEvent.mouseLeave(info1);
 
-    fireEvent.click(info1);
-    expect(handleSelectPair).not.toHaveBeenCalled();
-
     const readonlySwap = screen.getByTestId("invert-spells-readonly");
     expect(readonlySwap.tagName).toBe("SPAN");
     expect(readonlySwap).toHaveClass("invert-spells-btn", "is-readonly");
@@ -231,5 +210,38 @@ describe("SpellsBar", () => {
     frames.forEach((frame) => {
       expect(frame.querySelector(".dd-icon-frame")).toBeNull();
     });
+  });
+
+  it("allows selecting spell pairs in readOnly mode when onSelectSpellPair is provided while keeping swap disabled", () => {
+    const handleSelectPair = vi.fn();
+    const handleInvert = vi.fn();
+
+    render(
+      <SpellsBar
+        orderedSpells={[flash, teleport]}
+        spellOptions={mockOptions}
+        selectedSpellPairIndex={1}
+        onSelectSpellPair={handleSelectPair}
+        onInvertSpells={handleInvert}
+        readOnly={true}
+      />
+    );
+
+    const btn0 = screen.getByTestId("spell-pair-btn-0");
+    const btn1 = screen.getByTestId("spell-pair-btn-1");
+    expect(btn0).toHaveAttribute("aria-pressed", "false");
+    expect(btn1).toHaveClass("spell-pair-card", "active");
+    expect(btn1).toHaveAttribute("aria-pressed", "true");
+    expect(within(btn1).getByText("D")).toBeInTheDocument();
+    expect(within(btn1).getByText("F")).toBeInTheDocument();
+    expect(within(btn0).queryByText("D")).not.toBeInTheDocument();
+
+    fireEvent.click(btn0);
+    expect(handleSelectPair).toHaveBeenCalledWith(0);
+
+    expect(screen.queryByTestId("invert-spells-btn")).not.toBeInTheDocument();
+    const readonlySwap = screen.getByTestId("invert-spells-readonly");
+    fireEvent.click(readonlySwap);
+    expect(handleInvert).not.toHaveBeenCalled();
   });
 });
