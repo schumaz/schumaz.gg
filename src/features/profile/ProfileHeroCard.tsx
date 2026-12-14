@@ -1,12 +1,11 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo } from "react";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { LoadingBar } from "../../components/ui/LoadingIndicators";
 import { ProfileRefreshButton } from "./ProfileRefreshButton";
 import { getRankedCrestUrl, getRankedMiniCrestUrl } from "./profileHelpers";
-
-const COPIED_FEEDBACK_RESET_MS = 1800;
+import { useCopyRiotId } from "./useCopyRiotId";
 
 interface ProfileHeroCardProps {
   summoner: SummonerInfo | null;
@@ -28,9 +27,6 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
   onRefresh,
 }: ProfileHeroCardProps) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  const isMountedRef = useRef(true);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const summonerName = displaySummoner.gameName || displaySummoner.displayName;
   const riotId = summonerName
@@ -39,43 +35,7 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
       : summonerName
     : "";
 
-  const clearCopyTimer = useCallback(() => {
-    if (copyTimerRef.current !== null) {
-      clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      clearCopyTimer();
-    };
-  }, [clearCopyTimer]);
-
-  useEffect(() => {
-    clearCopyTimer();
-    setCopied(false);
-  }, [riotId, clearCopyTimer]);
-
-  const handleCopyRiotId = useCallback(async () => {
-    if (!riotId || !navigator.clipboard?.writeText) return;
-    try {
-      await navigator.clipboard.writeText(riotId);
-      if (!isMountedRef.current) return;
-      clearCopyTimer();
-      setCopied(true);
-      copyTimerRef.current = setTimeout(() => {
-        if (isMountedRef.current) {
-          setCopied(false);
-        }
-        copyTimerRef.current = null;
-      }, COPIED_FEEDBACK_RESET_MS);
-    } catch {
-      // Clipboard writes may be rejected in restricted WebView environments.
-    }
-  }, [riotId, clearCopyTimer]);
+  const { copied, handleCopyRiotId } = useCopyRiotId(riotId);
 
   return (
     <section className="card profile-hero-card">

@@ -116,6 +116,13 @@
   line-height: 1.18;
 }
 
+.sb-riot-id-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
 .sb-riot-id {
   font-size: 0.74rem;
   font-weight: 600;
@@ -125,10 +132,58 @@
   text-overflow: ellipsis;
 }
 
+.sb-riot-id-btn {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.14s ease;
+}
+
+.sb-riot-id-btn:hover:not(:disabled),
+.sb-riot-id-btn:focus-visible {
+  color: var(--accent-primary-hover);
+}
+
+.sb-riot-id-btn:hover:not(:disabled) .sb-riot-tag,
+.sb-riot-id-btn:focus-visible .sb-riot-tag {
+  color: var(--accent-primary-hover);
+}
+
+.sb-riot-id-btn:focus-visible {
+  outline: 1.5px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.sb-riot-id-btn:disabled {
+  cursor: default;
+}
+
+.sb-riot-id-copied {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background-color: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: var(--accent-success);
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
 .sb-riot-tag {
   font-size: 0.66rem;
   font-weight: 500;
   color: var(--text-muted);
+  transition: color 0.14s ease;
 }
 
 .sb-player-sub {

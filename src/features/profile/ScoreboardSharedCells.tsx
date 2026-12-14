@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { resolveChampionShortcutDestination } from "../../utils/championRouting";
 import type { ProfileChampionTarget } from "./profileHelpers";
+import { useCopyRiotId } from "./useCopyRiotId";
 
 function getOpenBuildAriaKey(gameModeKey?: string) {
   const destination = resolveChampionShortcutDestination(gameModeKey);
@@ -79,14 +80,37 @@ export function ScoreboardPlayerName({
   const fullName = participant.riot_id_tag
     ? `${participant.riot_id_name}#${participant.riot_id_tag}`
     : participant.riot_id_name;
+  const { copied, handleCopyRiotId } = useCopyRiotId(fullName);
   const openAriaLabel = t(getOpenBuildAriaKey(gameModeKey), { name: participant.champion_name });
 
   return (
     <div className="sb-player-name-wrap">
-      <span className="sb-riot-id" title={fullName}>
-        {participant.riot_id_name}
-        {participant.riot_id_tag && <span className="sb-riot-tag">#{participant.riot_id_tag}</span>}
-      </span>
+      <div className="sb-riot-id-row">
+        <button
+          type="button"
+          className="sb-riot-id sb-riot-id-btn"
+          data-testid={`scoreboard-copy-riot-id-${participant.participant_id}`}
+          onClick={() => {
+            void handleCopyRiotId();
+          }}
+          disabled={!fullName}
+          title={fullName ? t("profile.copyRiotIdTitle", { riotId: fullName }) : undefined}
+          aria-label={fullName ? t("profile.copyRiotIdAria", { riotId: fullName }) : undefined}
+        >
+          {participant.riot_id_name}
+          {participant.riot_id_tag && <span className="sb-riot-tag">#{participant.riot_id_tag}</span>}
+        </button>
+        {copied && (
+          <span
+            className="sb-riot-id-copied"
+            role="status"
+            aria-live="polite"
+            data-testid={`scoreboard-riot-id-copied-${participant.participant_id}`}
+          >
+            {t("profile.riotIdCopied")}
+          </span>
+        )}
+      </div>
       <div className="sb-player-sub">
         {onOpenChampionBuild && participant.champion_id > 0 ? (
           <button
