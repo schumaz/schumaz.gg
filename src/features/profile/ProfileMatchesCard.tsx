@@ -122,20 +122,29 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
                   className={`match-card ${resultClass} ${isExpanded ? "expanded" : ""}`}
                   data-testid={`match-item-${match.game_id}`}
                 >
-                  <button
-                    type="button"
-                    className="match-row-btn"
-                    onClick={() => setExpandedGameId(isExpanded ? null : match.game_id)}
-                    aria-expanded={isExpanded}
+                  <div
+                    className="match-row"
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest("button")) return;
+                      setExpandedGameId(isExpanded ? null : match.game_id);
+                    }}
                   >
+                    <button
+                      type="button"
+                      className="match-row-btn"
+                      onClick={() => setExpandedGameId(isExpanded ? null : match.game_id)}
+                      aria-expanded={isExpanded}
+                      aria-label={`${match.champion_name} · ${match.game_mode_label}`}
+                    />
                     <MatchRowSummary
                       match={match}
                       itemMetadata={itemMetadata}
                       runeMetadata={runeMetadata}
                       spellMetadata={spellMetadata}
                       augmentMetadata={augmentMetadata}
+                      onOpenChampionBuild={onOpenChampionBuild}
                     />
-                  </button>
+                  </div>
 
                   {isExpanded && (
                     <MatchScoreboardDrawer

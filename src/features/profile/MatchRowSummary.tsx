@@ -15,6 +15,8 @@ import {
   formatDuration,
   getArenaPlacementTone,
   getMultiKillBadge,
+  getOpenBuildAriaKey,
+  type ProfileChampionTarget,
 } from "./profileHelpers";
 
 interface MatchRowSummaryProps {
@@ -23,11 +25,12 @@ interface MatchRowSummaryProps {
   runeMetadata?: RuneMetadataMap;
   spellMetadata?: SpellMetadataMap;
   augmentMetadata?: AugmentMetadataMap;
+  onOpenChampionBuild?: (target: ProfileChampionTarget) => void;
 }
 
 /**
- * Compact match row body rendered inside `.match-row-btn`.
- * All tooltips pass `focusable={false}` to keep HTML inside `<button>` valid in React 19.
+ * Compact match row body rendered inside `.match-row` alongside `.match-row-btn`.
+ * Tooltips pass `focusable={false}` to keep row keyboard navigation clean (expand row, then champion portrait).
  */
 export const MatchRowSummary = memo(function MatchRowSummary({
   match,
@@ -35,6 +38,7 @@ export const MatchRowSummary = memo(function MatchRowSummary({
   runeMetadata,
   spellMetadata,
   augmentMetadata,
+  onOpenChampionBuild,
 }: MatchRowSummaryProps) {
   const { t, locale, formatRelativeTime } = useTranslation();
   const isRemake = match.remake === true;
@@ -51,21 +55,48 @@ export const MatchRowSummary = memo(function MatchRowSummary({
           ratio: ((match.kills + match.assists) / match.deaths).toFixed(2),
         });
 
+  const canOpenBuild = Boolean(onOpenChampionBuild && match.champion_id > 0);
+  const openAriaLabel = canOpenBuild
+    ? t(getOpenBuildAriaKey(match.game_mode_key), { name: match.champion_name })
+    : undefined;
+  const portrait = match.champion_icon_url ? (
+    <div className="dd-icon-frame match-champ-frame">
+      <img
+        src={resolveCachedAssetUrl(match.champion_icon_url)}
+        alt={match.champion_name}
+        className="match-champ-icon"
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+  ) : (
+    <div className="match-champ-placeholder">{match.champion_name.charAt(0)}</div>
+  );
+
   return (
     <>
       <div className="match-champ-col">
-        {match.champion_icon_url ? (
-          <div className="dd-icon-frame match-champ-frame">
-            <img
-              src={resolveCachedAssetUrl(match.champion_icon_url)}
-              alt={match.champion_name}
-              className="match-champ-icon"
-              loading="lazy"
-              decoding="async"
-            />
-          </div>
+        {canOpenBuild ? (
+          <button
+            type="button"
+            className="match-champ-btn"
+            data-testid={`match-champ-btn-${match.game_id}`}
+            aria-label={openAriaLabel}
+            title={openAriaLabel}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenChampionBuild?.({
+                championId: match.champion_id,
+                championName: match.champion_name,
+                championIconUrl: match.champion_icon_url,
+                ...(match.game_mode_key ? { gameModeKey: match.game_mode_key } : {}),
+              });
+            }}
+          >
+            {portrait}
+          </button>
         ) : (
-          <div className="match-champ-placeholder">{match.champion_name.charAt(0)}</div>
+          portrait
         )}
 
         <MatchLoadoutSlots

@@ -1,5 +1,6 @@
 import { AppLocale, ChampionMasteryInfo, PlayerProfile, RecentMatchInfo } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { resolveChampionShortcutDestination } from "../../utils/championRouting";
 import { normalizeChampionSearch } from "../../utils/championSearch";
 
 const CDRAGON_RANKED_EMBLEM_BASE =
@@ -236,4 +237,11 @@ export function computeMasteryProgressPercent(mastery: ChampionMasteryInfo): num
   const span = sinceLast + untilNext;
   if (span <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((sinceLast / span) * 100)));
+}
+
+export function getOpenBuildAriaKey(gameModeKey?: string) {
+  const destination = resolveChampionShortcutDestination(gameModeKey);
+  if (destination.tab === "arena") return "profile.openArenaBuildAria" as const;
+  if (destination.tab === "aram") return "profile.openAramBuildAria" as const;
+  return "profile.openRankedBuildAria" as const;
 }

@@ -1,16 +1,8 @@
 import { ScoreboardParticipant } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
-import { resolveChampionShortcutDestination } from "../../utils/championRouting";
-import type { ProfileChampionTarget } from "./profileHelpers";
+import { getOpenBuildAriaKey, type ProfileChampionTarget } from "./profileHelpers";
 import { useCopyRiotId } from "./useCopyRiotId";
-
-function getOpenBuildAriaKey(gameModeKey?: string) {
-  const destination = resolveChampionShortcutDestination(gameModeKey);
-  if (destination.tab === "arena") return "profile.openArenaBuildAria" as const;
-  if (destination.tab === "aram") return "profile.openAramBuildAria" as const;
-  return "profile.openRankedBuildAria" as const;
-}
 
 export function ScoreboardChampCell({
   participant,
