@@ -69,12 +69,23 @@ export function useAppNavigation({
       aram.clearSelectedClassicChampion();
       return true;
     }
+    if (
+      activeTab === "aram" &&
+      !aram.showChooser &&
+      aram.savedMode === "aram_mayhem" &&
+      aram.selectedChampionKey &&
+      aram.mayhemPanel === "build"
+    ) {
+      aram.setMayhemPanel("augments");
+      return true;
+    }
     return false;
   }, [
     activeTab,
     ranked.selectedChampion, ranked.clearSelectedChampion,
     arena.selectedChampion, arena.clearSelectedChampion,
     aram.showChooser, aram.savedMode, aram.selectedClassicChampion, aram.clearSelectedClassicChampion,
+    aram.selectedChampionKey, aram.mayhemPanel, aram.setMayhemPanel,
   ]);
 
   useDesktopShortcuts({

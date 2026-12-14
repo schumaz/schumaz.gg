@@ -23,9 +23,18 @@ function isEditableElement(node: EventTarget | null): boolean {
   );
 }
 
+function isSearchInputElement(node: EventTarget | null): boolean {
+  return node instanceof Element && node.matches('input[data-search-input="true"]');
+}
+
+function isNonSearchEditable(node: EventTarget | null): boolean {
+  return isEditableElement(node) && !isSearchInputElement(node);
+}
+
 /**
  * Registers desktop keyboard (`Ctrl+1..6`, `/` / `Ctrl+K`, `Alt+ArrowLeft`) and
- * mouse back button (`button === 3`) shortcuts while ignoring editable inputs and blocking modals.
+ * mouse back button (`button === 3`) shortcuts while ignoring editable inputs
+ * (except `Ctrl+1..6` in search inputs) and blocking modals.
  */
 export function useDesktopShortcuts({
   enabled,
@@ -53,14 +62,33 @@ export function useDesktopShortcuts({
       const current = latestRef.current;
       if (!current.enabled || event.defaultPrevented || event.isComposing) return;
       if (isBlockingModalOpen()) return;
+
+      const isTabSwitchShortcut =
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey &&
+        event.key >= "1" &&
+        event.key <= "6";
+
+      if (isTabSwitchShortcut) {
+        if (isNonSearchEditable(event.target) || isNonSearchEditable(document.activeElement)) {
+          return;
+        }
+        if (
+          document.activeElement instanceof HTMLElement &&
+          isSearchInputElement(document.activeElement)
+        ) {
+          document.activeElement.blur();
+        }
+        event.preventDefault();
+        current.onSelectTabIndex(Number(event.key) - 1);
+        return;
+      }
+
       if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
 
       if (event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
-        if (event.key >= "1" && event.key <= "6") {
-          event.preventDefault();
-          current.onSelectTabIndex(Number(event.key) - 1);
-          return;
-        }
         if (event.key.toLowerCase() === "k") {
           event.preventDefault();
           current.onFocusSearch();

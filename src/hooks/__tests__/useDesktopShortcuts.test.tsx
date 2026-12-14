@@ -93,7 +93,7 @@ describe("useDesktopShortcuts & focusActiveSearchInput", () => {
     expect(onBackToTierList).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores shortcuts when an editable element is focused or a blocking modal is open", () => {
+  it("allows Ctrl+1..6 while SearchInput is focused, blocks other editable shortcuts and modals", () => {
     const onSelectTabIndex = vi.fn();
     const onFocusSearch = vi.fn(() => true);
     const onBackToTierList = vi.fn(() => true);
@@ -109,15 +109,22 @@ describe("useDesktopShortcuts & focusActiveSearchInput", () => {
     const activeInput = screen.getByLabelText("Active search");
     activeInput.focus();
     fireEvent.keyDown(activeInput, { key: "/" });
-    fireEvent.keyDown(activeInput, { key: "1", ctrlKey: true });
     fireEvent.keyDown(activeInput, { key: "k", ctrlKey: true });
     fireEvent.keyDown(activeInput, { key: "ArrowLeft", altKey: true });
+    expect(onFocusSearch).not.toHaveBeenCalled();
+    expect(onBackToTierList).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(activeInput, { key: "1", ctrlKey: true });
+    expect(onSelectTabIndex).toHaveBeenCalledTimes(1);
+    expect(onSelectTabIndex).toHaveBeenLastCalledWith(0);
+    expect(document.activeElement).not.toBe(activeInput);
 
     const textarea = screen.getByLabelText("Notes");
     textarea.focus();
     fireEvent.keyDown(textarea, { key: "/" });
+    fireEvent.keyDown(textarea, { key: "2", ctrlKey: true });
 
-    expect(onSelectTabIndex).not.toHaveBeenCalled();
+    expect(onSelectTabIndex).toHaveBeenCalledTimes(1);
     expect(onFocusSearch).not.toHaveBeenCalled();
     expect(onBackToTierList).not.toHaveBeenCalled();
 
@@ -131,13 +138,14 @@ describe("useDesktopShortcuts & focusActiveSearchInput", () => {
       />
     );
 
-    fireEvent.keyDown(window, { key: "2", ctrlKey: true });
+    activeInput.focus();
+    fireEvent.keyDown(activeInput, { key: "2", ctrlKey: true });
     fireEvent.keyDown(window, { key: "/" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
     fireEvent.mouseUp(window, { button: 3 });
 
-    expect(onSelectTabIndex).not.toHaveBeenCalled();
+    expect(onSelectTabIndex).toHaveBeenCalledTimes(1);
     expect(onFocusSearch).not.toHaveBeenCalled();
     expect(onBackToTierList).not.toHaveBeenCalled();
   });

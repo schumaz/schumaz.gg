@@ -35,6 +35,34 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "get_arena_tier_list") {
       return Promise.resolve({ active_patch: "15.10", available_patches: ["15.10"], patch_fallback_applied: false, patch_protection_remaining_hours: null, champions: [] });
     }
+    if (cmd === "get_aram_tier_list") {
+      return Promise.resolve([
+        {
+          id: 103,
+          key: "ahri",
+          name: "Ahri",
+          icon_url: "https://ddragon.leagueoflegends.com/cdn/15.10.1/img/champion/Ahri.png",
+          tier: 0,
+          rank: 1,
+          win_rate: 54.2,
+          pick_rate: 7.1,
+        },
+      ]);
+    }
+    if (cmd === "get_aram_mayhem_augments") {
+      return Promise.resolve([
+        {
+          id: 9001,
+          name: "Poro King's Favor",
+          icon_url: "https://ddragon.leagueoflegends.com/cdn/15.10.1/img/spell/SummonerFlash.png",
+          rarity: "prismatic",
+          tier: 0,
+          win_rate: 56.4,
+          pick_rate: 12.1,
+          performance_rate: 1.5,
+        },
+      ]);
+    }
     return defaultAppInvokeMock(cmd, args);
   }),
 }));
@@ -68,12 +96,14 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     fireEvent.keyDown(window, { key: "/" });
     expect(document.activeElement).toBe(rankedSearch);
 
-    // Shortcuts are ignored while SearchInput is focused
+    // Ctrl+1..6 still switches tabs while SearchInput is focused, and blurs search
     fireEvent.keyDown(rankedSearch, { key: "1", ctrlKey: true });
-    expect(screen.getByRole("button", { name: /^ranqueada$/i })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: /^perfil$/i })).toHaveAttribute("aria-current", "page");
+    expect(document.activeElement).not.toBe(rankedSearch);
 
-    // Blur search, verify Ctrl+K refocuses it
-    (rankedSearch as HTMLInputElement).blur();
+    // Return to Ranqueada and verify Ctrl+K focuses search again
+    fireEvent.keyDown(window, { key: "3", ctrlKey: true });
+    expect(screen.getByRole("button", { name: /^ranqueada$/i })).toHaveAttribute("aria-current", "page");
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(document.activeElement).toBe(rankedSearch);
     (rankedSearch as HTMLInputElement).blur();
@@ -109,6 +139,28 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     });
     fireEvent.keyDown(window, { key: "5", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^aram$/i })).toHaveAttribute("aria-current", "page");
+
+    // Open ARAM Desordem build panel and return to augments via Alt+ArrowLeft and Mouse Back
+    fireEvent.click(await screen.findByTestId("aram-choose-mayhem"));
+    fireEvent.click(await screen.findByTestId("mayhem-champ-ahri"));
+
+    const augmentsTab = await screen.findByTestId("mayhem-tab-augments");
+    const buildTab = screen.getByTestId("mayhem-tab-build");
+    fireEvent.click(buildTab);
+    expect(buildTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    await waitFor(() => {
+      expect(augmentsTab).toHaveAttribute("aria-selected", "true");
+    });
+
+    fireEvent.click(buildTab);
+    expect(buildTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.mouseUp(window, { button: 3 });
+    await waitFor(() => {
+      expect(augmentsTab).toHaveAttribute("aria-selected", "true");
+    });
+
     fireEvent.keyDown(window, { key: "2", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^runas$/i })).toHaveAttribute("aria-current", "page");
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
