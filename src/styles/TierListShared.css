@@ -247,3 +247,96 @@
   gap: 8px;
   flex-shrink: 0;
 }
+
+@media (max-height: 680px) {
+  .tierlist-layout,
+  .tierlist-detail-layout {
+    gap: 6px;
+  }
+
+  .tierlist-toolbar-card {
+    gap: 5px;
+    padding: 6px 14px;
+  }
+
+  .tierlist-toolbar-card.is-inline {
+    gap: 12px;
+    padding: 6px 14px;
+  }
+
+  .tierlist-toolbar-top {
+    gap: 12px;
+  }
+
+  .tierlist-toolbar-card .page-hero-title {
+    font-size: clamp(23px, 2.6vw, 28px);
+    line-height: 1.1;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  .tierlist-toolbar-card .tierlist-hero-right {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tierlist-toolbar-card .tierlist-hero-badges {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .tierlist-toolbar-card .tierlist-mode-badge {
+    padding: 3px 8px;
+    font-size: 0.7rem;
+  }
+
+  .tierlist-toolbar-card .search-input-wrap {
+    width: clamp(190px, 14rem, 250px);
+  }
+
+  .tierlist-toolbar-card .search-input-field {
+    height: 1.95rem;
+    font-size: 0.78rem;
+  }
+
+  .tierlist-toolbar-card .champ-filters-bar {
+    gap: 10px;
+    padding-top: 5px;
+  }
+
+  .tierlist-toolbar-card .filter-label {
+    font-size: 0.74rem;
+  }
+
+  .tierlist-toolbar-card .filter-dropdown-trigger {
+    min-height: 1.78rem;
+    padding: 2px 9px;
+    font-size: 0.78rem;
+  }
+
+  .tierlist-list-card {
+    padding: 8px;
+  }
+
+  .tierlist-list-scroll {
+    gap: var(--tierlist-scroll-gap, 10px);
+  }
+
+  .tierlist-tier-groups {
+    gap: var(--tierlist-groups-gap, 7px);
+  }
+
+  .tierlist-tier-group {
+    gap: 4px;
+  }
+
+  .tierlist-tier-rows {
+    gap: 3px;
+  }
+
+  .tierlist-champ-row {
+    padding: 5px 12px;
+    contain-intrinsic-block-size: auto 44px;
+  }
+}

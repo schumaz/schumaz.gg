@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import shellHeaderCss from "../styles/shell-header.css?raw";
 import shellViewportPowerCss from "../styles/shell-viewport-power.css?raw";
 import tierListSharedCss from "../styles/TierListShared.css?raw";
+import rankedTabCss from "../features/ranked/RankedTab.css?raw";
+import arenaTabCss from "../features/arena/ArenaTab.css?raw";
 import aramMayhemCss from "../features/aram/AramMayhem.css?raw";
 import settingsTabCss from "../features/settings/SettingsTab.css?raw";
 import profileTabCss from "../features/profile/ProfileTab.css?raw";
@@ -127,5 +129,28 @@ describe("Tab layout centering, grid track sizing, and block-only intrinsic sizi
 
     expect(profileHeroCardCss).toContain("@media (max-width: 1080px)");
     expect(profileHeroCardCss).not.toContain("@media (max-width: 860px)");
+  });
+
+  it("compacts tierlist toolbars and spacing under @media (max-height: 680px) without hiding filters", () => {
+    expect(tierListSharedCss).toContain("@media (max-height: 680px)");
+    expect(tierListSharedCss).toMatch(
+      /@media\s*\(max-height:\s*680px\)[\s\S]*\.tierlist-toolbar-card\s+\.tierlist-hero-right\s*\{[^}]*flex-direction:\s*row;/
+    );
+    expect(tierListSharedCss).toMatch(
+      /@media\s*\(max-height:\s*680px\)[\s\S]*\.tierlist-toolbar-card\s+\.champ-filters-bar\s*\{[^}]*padding-top:\s*5px;/
+    );
+    expect(tierListSharedCss).not.toMatch(
+      /@media\s*\(max-height:\s*680px\)[\s\S]*display:\s*none/
+    );
+
+    expect(rankedTabCss).toContain("@media (max-height: 680px)");
+    expect(rankedTabCss).toMatch(
+      /@media\s*\(max-height:\s*680px\)[\s\S]*\.ranked-lane-tabs-row\s*\{[^}]*padding-top:\s*5px;/
+    );
+
+    expect(arenaTabCss).toContain("@media (max-height: 680px)");
+    expect(arenaTabCss).toMatch(
+      /@media\s*\(max-height:\s*680px\)[\s\S]*--tierlist-scroll-gap:\s*8px;/
+    );
   });
 });
