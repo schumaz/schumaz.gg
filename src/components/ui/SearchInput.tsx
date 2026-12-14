@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type KeyboardEvent, useRef } from "react";
 import { useTranslation } from "../../i18n";
 
 interface SearchInputProps {
@@ -50,6 +50,17 @@ export function SearchInput({
     inputRef.current?.focus();
   };
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (value.length > 0) {
+      onChange("");
+      return;
+    }
+    e.currentTarget.blur();
+  };
+
   return (
     <div className={`search-input-wrap ${className}`.trim()} data-testid={testId}>
       <svg
@@ -72,6 +83,7 @@ export function SearchInput({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={handleKeyDown}
         aria-label={ariaLabel}
         aria-keyshortcuts="/ Control+K"
         data-search-input="true"
