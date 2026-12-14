@@ -1,5 +1,6 @@
 import {
   ActiveChampSelectSnapshot,
+  BuildInjected,
   ChampSelectReconciledPayload,
   ChampSelectedPayload,
 } from "../../types";
@@ -35,6 +36,7 @@ export async function applyChampSelectReconciledPayload(
     deps.invalidateLobbySlotSeq();
     ctx.setSpellsInverted(false);
     deps.resetBuildSelections();
+    ctx.setInjectionReportsByChamp({});
     ctx.champSelectRef.current = champ_selected;
     ctx.setChampSelect(champ_selected);
     if (reconciledBuild && reconciledBuild.champion_id === champ_selected.champion_id) {
@@ -108,6 +110,7 @@ export async function hydrateActiveChampSelectSnapshot(
   if (champSelectChanged) {
     ctx.setSpellsInverted(false);
     deps.resetBuildSelections();
+    ctx.setInjectionReportsByChamp({});
   }
   ctx.setChampSelect(payload);
 
@@ -118,6 +121,7 @@ export async function hydrateActiveChampSelectSnapshot(
     ) {
       if (prevChampId !== null && prevChampId !== snapshot.build.champion_id) {
         ctx.setSpellsInverted(false);
+        ctx.setInjectionReportsByChamp({});
       }
       deps.resetBuildSelections();
     }
@@ -134,4 +138,43 @@ export async function hydrateActiveChampSelectSnapshot(
 
   const fetchSeq = ++ctx.latestFetchSeqRef.current;
   await deps.fetchBuildForPayload(payload, fetchSeq);
+}
+
+/**
+ * Stores the latest `build-injected` report for the active champion while ignoring empty
+ * or stale reports belonging to a different champion.
+ */
+export function applyBuildInjectedReport(
+  ctx: LcuListenersContext,
+  report: BuildInjected
+): void {
+  if (!report.champion_name) return;
+  const activeChampId = ctx.activeChampIdRef.current;
+  const activeBuild = ctx.buildRef.current;
+  if (activeChampId === null && activeBuild === null) return;
+  if (activeBuild) {
+    const buildMatchesActive = activeChampId === null || activeBuild.champion_id === activeChampId;
+    if (
+      buildMatchesActive
+        ? activeBuild.champion_name !== report.champion_name
+        : activeBuild.champion_name === report.champion_name
+    ) {
+      return;
+    }
+  }
+  ctx.setInjectionReportsByChamp((prev) => ({ ...prev, [report.champion_name]: report }));
+}
+
+/**
+ * Drops stale champion injection reports when switching to `championName`, preserving any
+ * report already received for `championName` during an asynchronous build fetch.
+ */
+export function pruneInjectionReportsForChampion(
+  prev: Record<string, BuildInjected>,
+  championName: string
+): Record<string, BuildInjected> {
+  const keys = Object.keys(prev);
+  if (keys.length === 0) return prev;
+  if (keys.length === 1 && keys[0] === championName) return prev;
+  return prev[championName] ? { [championName]: prev[championName] } : {};
 }

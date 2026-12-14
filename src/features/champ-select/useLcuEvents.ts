@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppLocale,
+  BuildInjected,
   ChampionBuild,
   ChampSelectedPayload,
   FlashKeyPreference,
@@ -43,6 +44,7 @@ export function useLcuEvents(
   const [selectedSpellPairIndex, setSelectedSpellPairIndex] = useState<number>(0);
   const [selectedRunePageIndex, setSelectedRunePageIndex] = useState<number>(0);
   const [selectedBuildIndex, setSelectedBuildIndex] = useState<number>(0);
+  const [injectionReportsByChamp, setInjectionReportsByChamp] = useState<Record<string, BuildInjected>>({});
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -155,7 +157,7 @@ export function useLcuEvents(
       lobbySlotSeqRef, expectedLobbySlotRef, hasAutoNavigatedRef, gameflowPhaseRef,
       onChampionPulledRef, onMatchEndedRef, setSummoner, setChampSelect, setBuild,
       setGameflowPhase, setSpellsInverted, setSelectedSpellPairIndex,
-      setSelectedRunePageIndex, setSelectedBuildIndex, setLoading, setErrorMsg,
+      setSelectedRunePageIndex, setSelectedBuildIndex, setInjectionReportsByChamp, setLoading, setErrorMsg,
     });
 
     const bootstrapLcu = async () => {
@@ -188,6 +190,13 @@ export function useLcuEvents(
     () => (isArena ? [] : computeOrderedSpells(build?.spells, selectedSpellPairIndex, build?.spell_options, flashKey, spellsInverted)),
     [isArena, build?.spells, selectedSpellPairIndex, build?.spell_options, flashKey, spellsInverted]
   );
+
+  const injectionReport = useMemo(() => {
+    if (build?.champion_name) return injectionReportsByChamp[build.champion_name] ?? null;
+    if (!champSelect) return null;
+    const reports = Object.values(injectionReportsByChamp);
+    return reports.length > 0 ? reports[reports.length - 1] : null;
+  }, [build?.champion_name, champSelect, injectionReportsByChamp]);
 
   const handleSelectSpellPair = useCallback(async (pairIndex: number) => {
     if (isArena || build?.supports_spells === false || isSpellsLockedPhase(gameflowPhaseRef.current, champSelectRef.current?.is_lobby_preselect)) return;
@@ -225,7 +234,7 @@ export function useLcuEvents(
     activeChampIdRef.current = next.champion_id;
     champSelectRef.current = next;
     setChampSelect(next);
-    if (changed) { setSpellsInverted(false); resetSelections(); }
+    if (changed) { setSpellsInverted(false); resetSelections(); setInjectionReportsByChamp({}); }
     if (snap.build && snap.build.champion_id === next.champion_id) {
       latestFetchSeqRef.current += 1;
       buildRef.current = snap.build;
@@ -235,7 +244,7 @@ export function useLcuEvents(
 
   return {
     summoner, lcuInitialChecked, champSelect, build, gameflowPhase, spellsInverted, setSpellsInverted,
-    selectedSpellPairIndex, selectedRunePageIndex, selectedBuildIndex, loading, errorMsg, orderedSpells,
+    selectedSpellPairIndex, selectedRunePageIndex, selectedBuildIndex, injectionReport, loading, errorMsg, orderedSpells,
     handleFilterChange, handleSelectSpellPair, handleSelectRunePage, handleSelectBuild, handleSelectLobbySlot,
   };
 }

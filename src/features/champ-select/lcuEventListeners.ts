@@ -1,8 +1,13 @@
 import { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { ActiveChampSelectSnapshot, ChampionBuild, ChampSelectedPayload, SummonerInfo } from "../../types";
-import { buildIpc, lcuIpc, type UnlistenFn } from "../../services/ipc";
+import { ActiveChampSelectSnapshot, BuildInjected, ChampionBuild, ChampSelectedPayload, SummonerInfo } from "../../types";
+import { buildIpc, injectorIpc, lcuIpc, type UnlistenFn } from "../../services/ipc";
 import { fetchRecommendedPayloadBuild, isInGamePhase, isSpellsLockedPhase } from "./lcuBuildActions";
-import { applyChampSelectReconciledPayload, hydrateActiveChampSelectSnapshot } from "./lcuSnapshotHydration";
+import {
+  applyBuildInjectedReport,
+  applyChampSelectReconciledPayload,
+  hydrateActiveChampSelectSnapshot,
+  pruneInjectionReportsForChampion,
+} from "./lcuSnapshotHydration";
 
 export { isInGamePhase, isSpellsLockedPhase };
 
@@ -26,6 +31,7 @@ export interface LcuListenersContext {
   setSelectedSpellPairIndex: Dispatch<SetStateAction<number>>;
   setSelectedRunePageIndex: Dispatch<SetStateAction<number>>;
   setSelectedBuildIndex: Dispatch<SetStateAction<number>>;
+  setInjectionReportsByChamp: Dispatch<SetStateAction<Record<string, BuildInjected>>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
   setErrorMsg: Dispatch<SetStateAction<string | null>>;
 }
@@ -80,6 +86,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     ctx.setBuild(null);
     ctx.setSpellsInverted(false);
     resetBuildSelections();
+    ctx.setInjectionReportsByChamp({});
   };
 
   const notifyChampionPulledOnce = () => {
@@ -94,6 +101,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     ctx.buildRef.current = nextBuild;
     if (prevBuildChampId !== nextBuild.champion_id) {
       resetBuildSelections();
+      ctx.setInjectionReportsByChamp((prev) => pruneInjectionReportsForChampion(prev, nextBuild.champion_name));
     }
     ctx.setBuild(nextBuild);
     notifyChampionPulledOnce();
@@ -173,6 +181,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
           cancelActiveLoading();
           ctx.setSpellsInverted(false);
           resetBuildSelections();
+          ctx.setInjectionReportsByChamp({});
         }
         ctx.champSelectRef.current = payload;
         ctx.setChampSelect(payload);
@@ -210,6 +219,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
         clearSessionState();
         ctx.onMatchEndedRef.current?.();
       }),
+      () => injectorIpc.onBuildInjected((report) => applyBuildInjectedReport(ctx, report)),
     ].map(track)
   ).then((results) => {
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");

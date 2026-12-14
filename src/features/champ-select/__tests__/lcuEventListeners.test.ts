@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildIpc, lcuIpc, type UnlistenFn } from "../../../services/ipc";
+import { buildIpc, injectorIpc, lcuIpc, type UnlistenFn } from "../../../services/ipc";
 import { subscribeToLcuEvents, type LcuListenersContext } from "../lcuEventListeners";
 
 vi.mock("../../../services/ipc", () => ({
@@ -16,6 +16,9 @@ vi.mock("../../../services/ipc", () => ({
     onRecommendedBuild: vi.fn(),
     getRecommendedBuildForChampion: vi.fn(),
     updateBuildFilters: vi.fn(),
+  },
+  injectorIpc: {
+    onBuildInjected: vi.fn(),
   },
 }));
 
@@ -56,6 +59,7 @@ function createContext(): LcuListenersContext {
     setSelectedSpellPairIndex: vi.fn(),
     setSelectedRunePageIndex: vi.fn(),
     setSelectedBuildIndex: vi.fn(),
+    setInjectionReportsByChamp: vi.fn(),
     setLoading: vi.fn(),
     setErrorMsg: vi.fn(),
   };
@@ -81,6 +85,7 @@ describe("subscribeToLcuEvents cleanup & allSettled resilience (MED-05.4)", () =
     const unlistenReconciled = vi.fn();
     const unlistenPhase = vi.fn();
     const unlistenMatchEnded = vi.fn();
+    const unlistenInjected = vi.fn();
     const lateMatchEnded = createDeferred<UnlistenFn>();
 
     vi.mocked(lcuIpc.onLcuConnected).mockResolvedValueOnce(unlistenConnected);
@@ -91,6 +96,7 @@ describe("subscribeToLcuEvents cleanup & allSettled resilience (MED-05.4)", () =
     vi.mocked(lcuIpc.onChampSelectReconciled).mockResolvedValueOnce(unlistenReconciled);
     vi.mocked(lcuIpc.onGameflowPhaseChanged).mockResolvedValueOnce(unlistenPhase);
     vi.mocked(lcuIpc.onMatchEnded).mockReturnValueOnce(lateMatchEnded.promise);
+    vi.mocked(injectorIpc.onBuildInjected).mockResolvedValueOnce(unlistenInjected);
 
     const sub = subscribeToLcuEvents(createContext());
     await flushMicrotasks();
@@ -125,6 +131,7 @@ describe("subscribeToLcuEvents cleanup & allSettled resilience (MED-05.4)", () =
     const unlistenRecommended = vi.fn();
     const unlistenReconciled = vi.fn();
     const unlistenPhase = vi.fn();
+    const unlistenInjected = vi.fn();
 
     const pendingPhase = createDeferred<UnlistenFn>();
     const pendingMatchEnded = createDeferred<UnlistenFn>();
@@ -137,6 +144,7 @@ describe("subscribeToLcuEvents cleanup & allSettled resilience (MED-05.4)", () =
     vi.mocked(lcuIpc.onChampSelectReconciled).mockResolvedValueOnce(unlistenReconciled);
     vi.mocked(lcuIpc.onGameflowPhaseChanged).mockReturnValueOnce(pendingPhase.promise);
     vi.mocked(lcuIpc.onMatchEnded).mockReturnValueOnce(pendingMatchEnded.promise);
+    vi.mocked(injectorIpc.onBuildInjected).mockResolvedValueOnce(unlistenInjected);
 
     const sub = subscribeToLcuEvents(createContext());
     await flushMicrotasks();
@@ -186,7 +194,7 @@ describe("subscribeToLcuEvents cleanup & allSettled resilience (MED-05.4)", () =
     const unlistenConnected = vi.fn().mockImplementation(() => {
       throw new Error("teardown boom");
     });
-    const unlistenOthers = Array.from({ length: 7 }, () => vi.fn());
+    const unlistenOthers = Array.from({ length: 8 }, () => vi.fn());
 
     vi.mocked(lcuIpc.onLcuConnected).mockResolvedValueOnce(unlistenConnected);
     vi.mocked(lcuIpc.onLcuDisconnected).mockResolvedValueOnce(unlistenOthers[0]);
@@ -196,6 +204,7 @@ describe("subscribeToLcuEvents cleanup & allSettled resilience (MED-05.4)", () =
     vi.mocked(lcuIpc.onChampSelectReconciled).mockResolvedValueOnce(unlistenOthers[4]);
     vi.mocked(lcuIpc.onGameflowPhaseChanged).mockResolvedValueOnce(unlistenOthers[5]);
     vi.mocked(lcuIpc.onMatchEnded).mockResolvedValueOnce(unlistenOthers[6]);
+    vi.mocked(injectorIpc.onBuildInjected).mockResolvedValueOnce(unlistenOthers[7]);
 
     const sub = subscribeToLcuEvents(createContext());
     await sub.ready;

@@ -37,6 +37,9 @@ vi.mock("../../../services/ipc", () => ({
     getRecommendedBuildForChampion: vi.fn(),
     updateBuildFilters: vi.fn(),
   },
+  injectorIpc: {
+    onBuildInjected: vi.fn().mockResolvedValue(() => {}),
+  },
 }));
 
 function createContext(): LcuListenersContext {
@@ -60,6 +63,7 @@ function createContext(): LcuListenersContext {
     setSelectedSpellPairIndex: vi.fn(),
     setSelectedRunePageIndex: vi.fn(),
     setSelectedBuildIndex: vi.fn(),
+    setInjectionReportsByChamp: vi.fn(),
     setLoading: vi.fn(),
     setErrorMsg: vi.fn(),
   };

@@ -143,4 +143,62 @@ describe("useLcuEvents lifecycle phases and auto-navigation", () => {
     });
     expect(onChampionPulled).toHaveBeenCalledTimes(2);
   });
+
+  it("stores latest build-injected status per champion and clears on champion switch, exit, and disconnect", async () => {
+    const { result } = renderHook(() => useLcuEvents("D"));
+    await waitFor(() => expect(listeners["build-injected"]).toBeDefined());
+
+    const makeReport = (champion_name: string, spells_injected = true, message = "OK") => ({
+      champion_name, runes_injected: true, spells_injected, items_injected: true, message,
+    });
+    const emit = (event: string, payload: unknown) => act(async () => { listeners[event]({ payload }); });
+
+    // Ignored outside Champ Select
+    await emit("build-injected", makeReport("Tristana"));
+    expect(result.current.injectionReport).toBeNull();
+
+    await act(async () => {
+      listeners["gameflow-phase-changed"]({ payload: "ChampSelect" });
+      listeners["champ-selected"]({ payload: { champion_id: 18, queue_id: 450, queue_mode: "Aram", locked_in: false } });
+      resolveTristana({ ...baseBuild, supports_runes: true });
+    });
+
+    await emit("build-injected", makeReport("Tristana", false, "Spells skipped"));
+    expect(result.current.injectionReport).toEqual(makeReport("Tristana", false, "Spells skipped"));
+
+    // Ignores empty/mismatched champion and overwrites with latest for same champion
+    await emit("build-injected", makeReport("Ahri", true, "Stale Ahri"));
+    await emit("build-injected", makeReport("", false, "Empty"));
+    await emit("build-injected", makeReport("Tristana", true, "All injected"));
+    expect(result.current.injectionReport?.message).toBe("All injected");
+    expect(result.current.injectionReport?.spells_injected).toBe(true);
+
+    // Champion switch clears previous status
+    await emit("champ-selected", { champion_id: 103, queue_id: 450, queue_mode: "Aram", locked_in: false });
+    expect(result.current.injectionReport).toBeNull();
+
+    // InProgress keeps status until match-ended
+    await emit("recommended-build", { ...baseBuild, champion_id: 103, champion_name: "Ahri", supports_runes: true });
+    await emit("build-injected", makeReport("Ahri", true, "Ahri ready"));
+    await emit("gameflow-phase-changed", "InProgress");
+    await emit("champ-select-ended", null);
+    expect(result.current.injectionReport?.champion_name).toBe("Ahri");
+    await emit("match-ended", null);
+    expect(result.current.injectionReport).toBeNull();
+
+    // Dodge and LCU disconnect clear status
+    await emit("gameflow-phase-changed", "ChampSelect");
+    await emit("recommended-build", { ...baseBuild, champion_id: 103, champion_name: "Ahri", supports_runes: true });
+    await emit("build-injected", makeReport("Ahri"));
+    await emit("gameflow-phase-changed", "Lobby");
+    await emit("champ-select-ended", null);
+    expect(result.current.injectionReport).toBeNull();
+
+    await emit("gameflow-phase-changed", "ChampSelect");
+    await emit("recommended-build", { ...baseBuild, champion_id: 103, champion_name: "Ahri", supports_runes: true });
+    await emit("build-injected", makeReport("Ahri"));
+    expect(result.current.injectionReport?.champion_name).toBe("Ahri");
+    await emit("lcu-disconnected", null);
+    expect(result.current.injectionReport).toBeNull();
+  });
 });
