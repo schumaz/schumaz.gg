@@ -47,7 +47,7 @@ tungstenite = { version = "0.26", features = ["__rustls-tls"] }
 http = "1.2"
 sysinfo = "0.33"
 tokio = { version = "1.54.1", features = ["full"] }
-reqwest = { version = "0.13.5", features = ["json", "rustls"] }
+reqwest = { version = "0.13.5", features = ["json", "rustls", "gzip", "brotli"] }
 bytes = "1.12.1"
 http-body-util = "0.1.5"
 hyper-util = { version = "0.1.21", features = ["client-legacy"] }

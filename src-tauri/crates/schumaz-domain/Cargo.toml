@@ -15,7 +15,7 @@ doctest = false
 bytes = "1.12.1"
 http = "1.2"
 lz4_flex = "0.11"
-reqwest = { version = "0.13.5", features = ["json", "rustls"] }
+reqwest = { version = "0.13.5", features = ["json", "rustls", "gzip", "brotli"] }
 rmp-serde = "1"
 schumaz-models = { path = "../schumaz-models" }
 serde = { version = "1", features = ["derive"] }
