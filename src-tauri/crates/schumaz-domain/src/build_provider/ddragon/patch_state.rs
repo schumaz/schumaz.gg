@@ -12,12 +12,23 @@ use std::time::{Duration, Instant};
 /// so DataDragon caches expire automatically when a new Riot patch launches.
 pub(super) const DDRAGON_PATCH_RECHECK_INTERVAL: Duration =
     Duration::from_secs(crate::storage::VERSIONS_DISK_TTL_SECS);
+/// Minimum backoff between consecutive `/api/versions.json` probe attempts,
+/// enforced even when `cached_mm != opgg_mm` or after a failed probe.
+pub(super) const DDRAGON_PATCH_RECHECK_MIN_BACKOFF: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
 struct DdragonPatchState {
     latest_known_version: Option<String>,
     last_version_check_at: Option<Instant>,
+    last_attempt_at: Option<Instant>,
     bg_in_flight_locales: HashSet<AppLocale>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub(super) struct DdragonPatchSnapshot {
+    pub(super) latest_known_version: Option<String>,
+    pub(super) last_check_elapsed: Option<Duration>,
+    pub(super) last_attempt_elapsed: Option<Duration>,
 }
 
 static DDRAGON_PATCH_STATE: OnceLock<RwLock<DdragonPatchState>> = OnceLock::new();
@@ -30,41 +41,61 @@ pub(super) fn clear_patch_state() {
     if let Ok(mut guard) = patch_state_store().write() {
         guard.latest_known_version = None;
         guard.last_version_check_at = None;
+        guard.last_attempt_at = None;
         guard.bg_in_flight_locales.clear();
     }
 }
 
-pub(super) fn latest_known_ddragon_version() -> Option<String> {
+pub(super) fn patch_state_snapshot() -> DdragonPatchSnapshot {
     patch_state_store()
         .read()
         .ok()
-        .and_then(|g| g.latest_known_version.clone())
+        .map(|g| DdragonPatchSnapshot {
+            latest_known_version: g.latest_known_version.clone(),
+            last_check_elapsed: g.last_version_check_at.map(|ts| ts.elapsed()),
+            last_attempt_elapsed: g.last_attempt_at.map(|ts| ts.elapsed()),
+        })
+        .unwrap_or_default()
 }
 
-pub(super) fn last_version_check_elapsed() -> Option<Duration> {
-    patch_state_store()
-        .read()
-        .ok()
-        .and_then(|g| g.last_version_check_at.map(|ts| ts.elapsed()))
-}
-
-pub(super) fn record_latest_known_version(version: &str) {
+pub(super) fn record_version_check_attempt() {
     if let Ok(mut guard) = patch_state_store().write() {
-        guard.latest_known_version = Some(version.to_string());
-        guard.last_version_check_at = Some(Instant::now());
+        guard.last_attempt_at = Some(Instant::now());
     }
 }
 
-pub(super) fn claim_bg_patch_check(locale: AppLocale) -> bool {
-    patch_state_store()
-        .write()
-        .map(|mut g| g.bg_in_flight_locales.insert(locale))
-        .unwrap_or(false)
+pub(super) fn record_latest_known_version(version: &str) {
+    let now = Instant::now();
+    if let Ok(mut guard) = patch_state_store().write() {
+        guard.latest_known_version = Some(version.to_string());
+        guard.last_version_check_at = Some(now);
+        guard.last_attempt_at = Some(now);
+    }
 }
 
-pub(super) fn release_bg_patch_check(locale: AppLocale) {
-    if let Ok(mut g) = patch_state_store().write() {
-        g.bg_in_flight_locales.remove(&locale);
+/// RAII guard for `DdragonPatchState::bg_in_flight_locales` that guarantees the
+/// claimed locale is released on normal completion, panic unwind, or task cancellation.
+#[derive(Debug)]
+pub(super) struct BgPatchCheckGuard {
+    locale: AppLocale,
+}
+
+impl BgPatchCheckGuard {
+    pub(super) fn try_claim(locale: AppLocale) -> Option<Self> {
+        let claimed = patch_state_store()
+            .write()
+            .map(|mut g| g.bg_in_flight_locales.insert(locale))
+            .unwrap_or(false);
+        claimed.then_some(Self { locale })
+    }
+}
+
+impl Drop for BgPatchCheckGuard {
+    fn drop(&mut self) {
+        let mut g = patch_state_store()
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        g.bg_in_flight_locales.remove(&self.locale);
     }
 }
 
@@ -83,13 +114,29 @@ pub(super) fn is_ddragon_version_current(
 }
 
 /// Returns `true` when a background `/api/versions.json` verification should run:
-/// - Immediately when the latest known OP.GG patch (`major.minor`) differs from `cached_version`, or
-/// - When no live check has occurred yet or `DDRAGON_PATCH_RECHECK_INTERVAL` has elapsed.
+/// - Never while `last_attempt_elapsed` (or `last_check_elapsed`) is below
+///   `DDRAGON_PATCH_RECHECK_MIN_BACKOFF`, even on patch mismatch or after a failed probe.
+/// - Once the minimum backoff has passed, immediately when the latest known OP.GG patch
+///   (`major.minor`) differs from `cached_version`.
+/// - Otherwise when no live check has succeeded yet or `DDRAGON_PATCH_RECHECK_INTERVAL` has elapsed.
 pub(super) fn should_recheck_current_patch(
     cached_version: &str,
     last_check_elapsed: Option<Duration>,
+    last_attempt_elapsed: Option<Duration>,
     latest_opgg_patch: Option<&str>,
 ) -> bool {
+    let effective_attempt_elapsed = match (last_attempt_elapsed, last_check_elapsed) {
+        (Some(attempt), Some(check)) => Some(attempt.min(check)),
+        (Some(attempt), None) => Some(attempt),
+        (None, Some(check)) => Some(check),
+        (None, None) => None,
+    };
+    if effective_attempt_elapsed
+        .is_some_and(|elapsed| elapsed < DDRAGON_PATCH_RECHECK_MIN_BACKOFF)
+    {
+        return false;
+    }
+
     if let Some(opgg_patch) = latest_opgg_patch.map(str::trim).filter(|p| !p.is_empty())
         && let (Some(cached_mm), Some(opgg_mm)) = (
             derive_patch_major_minor(cached_version),

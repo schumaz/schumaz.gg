@@ -59,5 +59,8 @@ mod enrichment_tests;
 #[path = "ddragon/parsers_tests.rs"]
 mod parsers_tests;
 #[cfg(test)]
+#[path = "ddragon/patch_state_tests.rs"]
+mod patch_state_tests;
+#[cfg(test)]
 #[path = "ddragon/tooltip_parser_tests.rs"]
 mod tooltip_parser_tests;

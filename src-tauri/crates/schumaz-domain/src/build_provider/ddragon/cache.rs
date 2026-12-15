@@ -3,9 +3,8 @@ use super::super::models::DataDragonCache;
 use super::disk::{is_persistable_ddragon_cache, persist_ddragon_arc_if_complete};
 use super::fetch::{fetch_ddragon_versions, load_ddragon_bundle_for_version};
 use super::patch_state::{
-    claim_bg_patch_check, is_ddragon_version_current, last_version_check_elapsed,
-    latest_known_ddragon_version, needs_ddragon_backfill, record_latest_known_version,
-    release_bg_patch_check, should_recheck_current_patch,
+    BgPatchCheckGuard, is_ddragon_version_current, needs_ddragon_backfill, patch_state_snapshot,
+    record_latest_known_version, record_version_check_attempt, should_recheck_current_patch,
 };
 use crate::models::AppLocale;
 use std::collections::HashMap;
@@ -36,6 +35,7 @@ pub fn clear_ddragon_ram_cache() {
         guard.clear();
     }
     super::patch_state::clear_patch_state();
+    super::fetch::clear_ddragon_versions_cooldown_for_base(DDRAGON_BASE_URL);
 }
 
 /// Evicts DataDragon L1 RAM entries for locales other than `active_locale` and shrinks capacity.
@@ -63,13 +63,13 @@ fn evict_stale_patch_ram_entries(current_version: &str) {
 }
 
 fn spawn_background_patch_check(client: &reqwest::Client, locale: AppLocale) {
-    if !claim_bg_patch_check(locale) {
+    let Some(bg_guard) = BgPatchCheckGuard::try_claim(locale) else {
         return;
-    }
+    };
     let bg_client = client.clone();
     tokio::spawn(async move {
+        let _guard = bg_guard;
         let _ = refresh_ddragon_if_outdated(&bg_client, locale).await;
-        release_bg_patch_check(locale);
     });
 }
 
@@ -136,9 +136,15 @@ async fn refresh_ddragon_if_outdated_with_base_locked(
         },
     };
 
+    if base_url == DDRAGON_BASE_URL {
+        record_version_check_attempt();
+    }
     let version = match fetch_ddragon_versions(client, base_url).await {
         Ok(v) => v,
         Err(err) => {
+            if base_url == DDRAGON_BASE_URL {
+                record_version_check_attempt();
+            }
             if let Some(cached) = existing {
                 crate::logging::record_data_resolution(
                     "ddragon",
@@ -229,18 +235,18 @@ pub async fn get_or_init_ddragon_cache_for_locale(
 ) -> Result<Arc<DataDragonCache>, String> {
     let started = Instant::now();
     let detail = format!("locale={}", locale.as_str());
-    let latest_known = latest_known_ddragon_version();
-    let last_check_elapsed = last_version_check_elapsed();
+    let patch_snap = patch_state_snapshot();
     let latest_opgg_patch = peek_latest_cached_opgg_version("global");
 
     if let Ok(guard) = get_ddragon_cache_store().read()
         && let Some(cached) = guard.get(&locale)
-        && is_ddragon_version_current(&cached.version, latest_known.as_deref())
+        && is_ddragon_version_current(&cached.version, patch_snap.latest_known_version.as_deref())
     {
         if !is_persistable_ddragon_cache(cached)
             || should_recheck_current_patch(
                 &cached.version,
-                last_check_elapsed,
+                patch_snap.last_check_elapsed,
+                patch_snap.last_attempt_elapsed,
                 latest_opgg_patch.as_deref(),
             )
         {
@@ -251,10 +257,10 @@ pub async fn get_or_init_ddragon_cache_for_locale(
     }
 
     let init_guard = get_ddragon_fetch_mutex().lock().await;
-    let latest_known = latest_known_ddragon_version();
+    let patch_snap = patch_state_snapshot();
     if let Ok(guard) = get_ddragon_cache_store().read()
         && let Some(cached) = guard.get(&locale)
-        && is_ddragon_version_current(&cached.version, latest_known.as_deref())
+        && is_ddragon_version_current(&cached.version, patch_snap.latest_known_version.as_deref())
     {
         if !is_persistable_ddragon_cache(cached) {
             spawn_background_patch_check(client, locale);
@@ -264,7 +270,10 @@ pub async fn get_or_init_ddragon_cache_for_locale(
     }
 
     if let Some(disk_cached) = prewarm_ddragon_from_disk_async(locale).await {
-        if !is_ddragon_version_current(&disk_cached.version, latest_known.as_deref()) {
+        if !is_ddragon_version_current(
+            &disk_cached.version,
+            patch_snap.latest_known_version.as_deref(),
+        ) {
             let dir = crate::storage::global_paths().map(|p| p.ddragon_dir.as_path());
             return refresh_ddragon_if_outdated_with_base_locked(
                 client,
@@ -278,7 +287,8 @@ pub async fn get_or_init_ddragon_cache_for_locale(
         if !is_persistable_ddragon_cache(&disk_cached)
             || should_recheck_current_patch(
                 &disk_cached.version,
-                last_check_elapsed,
+                patch_snap.last_check_elapsed,
+                patch_snap.last_attempt_elapsed,
                 latest_opgg_patch.as_deref(),
             )
         {
@@ -293,6 +303,7 @@ pub async fn get_or_init_ddragon_cache_for_locale(
         return Ok(disk_cached);
     }
 
+    record_version_check_attempt();
     let bundle =
         load_ddragon_bundle_from_base_url_for_locale(client, DDRAGON_BASE_URL, locale).await?;
     let version = bundle.ddragon.version.clone();

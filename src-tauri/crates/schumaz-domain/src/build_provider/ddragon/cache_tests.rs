@@ -264,45 +264,30 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
 
 #[test]
 fn test_ddragon_patch_expiration_helpers() {
-    assert!(super::patch_state::is_ddragon_version_current(
-        "16.30.1", None
-    ));
-    assert!(super::patch_state::is_ddragon_version_current(
-        "16.30.1",
-        Some("16.30.1")
-    ));
-    assert!(!super::patch_state::is_ddragon_version_current(
-        "16.30.1",
-        Some("16.31.1")
-    ));
-    assert!(!super::patch_state::is_ddragon_version_current(
-        "16.30.1",
-        Some("16.30.2")
-    ));
+    use super::patch_state::{
+        DDRAGON_PATCH_RECHECK_MIN_BACKOFF, is_ddragon_version_current, should_recheck_current_patch,
+    };
+
+    assert!(is_ddragon_version_current("16.30.1", None));
+    assert!(is_ddragon_version_current("16.30.1", Some("16.30.1")));
+    assert!(!is_ddragon_version_current("16.30.1", Some("16.31.1")));
+    assert!(!is_ddragon_version_current("16.30.1", Some("16.30.2")));
+
+    let one_min = Some(Duration::from_secs(60));
+    let backoff = Some(DDRAGON_PATCH_RECHECK_MIN_BACKOFF);
+    let interval = Some(Duration::from_secs(crate::storage::VERSIONS_DISK_TTL_SECS));
 
     // Same patch within recheck window -> no unnecessary recheck.
-    assert!(!super::patch_state::should_recheck_current_patch(
-        "16.30.1",
-        Some(Duration::from_secs(60)),
-        Some("16.30")
-    ));
-    // Newer OP.GG patch major.minor -> triggers immediate patch recheck even within window.
-    assert!(super::patch_state::should_recheck_current_patch(
-        "16.30.1",
-        Some(Duration::from_secs(60)),
-        Some("16.31")
-    ));
+    assert!(!should_recheck_current_patch("16.30.1", one_min, one_min, Some("16.30")));
+    // Mismatch within min backoff -> suppressed to prevent probe storms; allowed once backoff elapses.
+    assert!(!should_recheck_current_patch("16.30.1", one_min, one_min, Some("16.31")));
+    assert!(should_recheck_current_patch("16.30.1", backoff, backoff, Some("16.31")));
+    // Failed probe (no successful check yet) respects min backoff before retrying.
+    assert!(!should_recheck_current_patch("16.30.1", None, one_min, Some("16.30")));
+    assert!(should_recheck_current_patch("16.30.1", None, backoff, Some("16.30")));
     // Recheck interval elapsed or never checked -> triggers recheck for long-running tray sessions.
-    assert!(super::patch_state::should_recheck_current_patch(
-        "16.30.1",
-        None,
-        Some("16.30")
-    ));
-    assert!(super::patch_state::should_recheck_current_patch(
-        "16.30.1",
-        Some(Duration::from_secs(crate::storage::VERSIONS_DISK_TTL_SECS)),
-        Some("16.30")
-    ));
+    assert!(should_recheck_current_patch("16.30.1", None, None, Some("16.30")));
+    assert!(should_recheck_current_patch("16.30.1", interval, interval, Some("16.30")));
 }
 
 #[test]

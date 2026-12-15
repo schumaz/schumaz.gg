@@ -1,3 +1,6 @@
+use super::super::analytics::cooldown::{
+    FAILURE_COOLDOWN_TTL, FailureCooldownStore, is_cooldown_status,
+};
 use super::super::items::set_dynamic_item_classifications;
 use super::super::models::{DataDragonCache, ItemClassificationCache};
 use super::augments::fetch_arena_augments_catalog;
@@ -11,13 +14,44 @@ use super::parsers::{
 use super::tooltip_parser::parse_ddragon_items;
 use crate::models::AppLocale;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::Instant;
+
+const DDRAGON_COOLDOWN_MAX_ENTRIES: usize = 16;
+
+static DDRAGON_VERSIONS_COOLDOWN: OnceLock<FailureCooldownStore> = OnceLock::new();
+
+pub(super) fn ddragon_versions_cooldown_store() -> &'static FailureCooldownStore {
+    DDRAGON_VERSIONS_COOLDOWN.get_or_init(|| {
+        FailureCooldownStore::with_capacity(FAILURE_COOLDOWN_TTL, DDRAGON_COOLDOWN_MAX_ENTRIES)
+    })
+}
+
+pub(super) fn versions_url_for_base(base_url: &str) -> String {
+    format!("{base_url}/api/versions.json")
+}
+
+pub(super) fn clear_ddragon_versions_cooldown_for_base(base_url: &str) {
+    ddragon_versions_cooldown_store().clear(&versions_url_for_base(base_url));
+}
 
 pub(super) async fn fetch_ddragon_versions(
     client: &reqwest::Client,
     base_url: &str,
 ) -> Result<String, String> {
-    let versions_url = format!("{base_url}/api/versions.json");
+    let versions_url = versions_url_for_base(base_url);
+    let cooldown = ddragon_versions_cooldown_store();
+    if let Some((remaining, reason)) = cooldown.check_at(&versions_url, Instant::now()) {
+        let secs = remaining.as_secs().max(1);
+        crate::logging::log_debug(
+            "ddragon.cooldown",
+            format!("event=cooldown_short_circuit reason={reason} remaining_secs={secs}"),
+        );
+        return Err(format!(
+            "DataDragon versions request in cooldown ({secs}s remaining, reason={reason})"
+        ));
+    }
+
     let started = Instant::now();
     let res = client.get(&versions_url).send().await.map_err(|e| {
         crate::logging::record_http_network_error_log(
@@ -25,18 +59,47 @@ pub(super) async fn fetch_ddragon_versions(
             started.elapsed().as_millis(),
             &e.to_string(),
         );
+        cooldown.record_failure_at(&versions_url, "network_error", Instant::now());
+        crate::logging::log_warn(
+            "ddragon.cooldown",
+            format!(
+                "event=cooldown_activated reason=network_error ttl_secs={}",
+                FAILURE_COOLDOWN_TTL.as_secs()
+            ),
+        );
         format!("Failed to fetch versions.json: {e}")
     })?;
+
+    let status = res.status();
+    let status_u16 = status.as_u16();
     crate::logging::record_http_status_log(
         "ddragon",
-        res.status().as_u16(),
+        status_u16,
         started.elapsed().as_millis(),
     );
+    if is_cooldown_status(status_u16) {
+        let reason = format!("http_{status_u16}");
+        cooldown.record_failure_at(&versions_url, &reason, Instant::now());
+        crate::logging::log_warn(
+            "ddragon.cooldown",
+            format!(
+                "event=cooldown_activated reason={reason} ttl_secs={}",
+                FAILURE_COOLDOWN_TTL.as_secs()
+            ),
+        );
+        return Err(format!("DataDragon versions.json HTTP error: {status}"));
+    }
+    if !status.is_success() {
+        return Err(format!("DataDragon versions.json HTTP error: {status}"));
+    }
+
     let json = res
         .json::<serde_json::Value>()
         .await
         .map_err(|e| format!("Failed to parse versions.json: {e}"))?;
-    parse_latest_ddragon_version(&json)
+    let latest = parse_latest_ddragon_version(&json)?;
+    cooldown.clear(&versions_url);
+    Ok(latest)
 }
 
 pub(super) async fn load_ddragon_bundle_for_version(
