@@ -169,15 +169,22 @@ fn make_session(champ_id: i32, pos: Option<&str>, time_left_ms: i64) -> serde_js
 fn test_resolve_fallback_poll_interval_and_immediate_connect_skip() {
     let fast = Duration::from_millis(1500);
     let slow = Duration::from_millis(4000);
+    let in_progress = Duration::from_millis(20_000);
     assert_eq!(resolve_next_poll_delay(true, "", false), None);
     assert_eq!(resolve_next_poll_delay(true, "Lobby", false), None);
+    assert_eq!(resolve_next_poll_delay(true, "InProgress", true), None);
     assert_eq!(
         resolve_next_poll_delay(false, "ChampSelect", false),
         Some(fast)
     );
+    assert_eq!(
+        resolve_next_poll_delay(false, "InProgress", true),
+        Some(in_progress)
+    );
     assert_eq!(resolve_fallback_poll_interval("Lobby", true), fast);
     assert_eq!(resolve_fallback_poll_interval("Lobby", false), slow);
-    assert_eq!(resolve_fallback_poll_interval("InProgress", false), slow);
+    assert_eq!(resolve_fallback_poll_interval("InProgress", false), in_progress);
+    assert_eq!(resolve_fallback_poll_interval("InProgress", true), in_progress);
 }
 
 #[test]

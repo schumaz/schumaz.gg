@@ -16,10 +16,14 @@ use crate::models::ActiveChampSelectSnapshot;
 
 const IDLE_FALLBACK_POLL_MS: u64 = 4000;
 const CHAMP_SELECT_FALLBACK_POLL_MS: u64 = 1500;
+const IN_PROGRESS_FALLBACK_POLL_MS: u64 = 20_000;
 
-/// Adaptive fallback polling interval: 1.5s during Champ Select / active session, 4s otherwise.
+/// Adaptive fallback polling interval: 20s during InProgress (including active Swiftplay sessions),
+/// 1.5s during Champ Select / active session, 4s otherwise.
 pub fn resolve_fallback_poll_interval(phase: &str, has_active_session: bool) -> Duration {
-    let ms = if phase == "ChampSelect" || has_active_session {
+    let ms = if phase == "InProgress" {
+        IN_PROGRESS_FALLBACK_POLL_MS
+    } else if phase == "ChampSelect" || has_active_session {
         CHAMP_SELECT_FALLBACK_POLL_MS
     } else {
         IDLE_FALLBACK_POLL_MS

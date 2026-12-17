@@ -11,6 +11,7 @@ use super::polling::resolve_next_poll_delay;
 use super::reconcile_state::{
     ChampSelectSessionState, shared_active_queue_id, shared_coordinator,
     shared_last_gameflow_phase, shared_poll_lock, shared_reconcile_lock, shared_session_state,
+    subscribe_in_progress_phase,
 };
 use super::ws_client::{LcuWsEvent, LcuWsHandle, WsEventCallback, endpoint_to_json_api_topic};
 use crate::{logging, models};
@@ -121,11 +122,48 @@ pub(super) fn spawn_configured_ws(actor_tx: &UnboundedSender<LcuEventActorMsg>) 
     ws
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FallbackPollWaitOutcome {
+    PollNow,
+    RecomputeDelay,
+    ReconnectImmediate,
+    Stop,
+}
+
+async fn wait_for_fallback_poll_trigger(
+    poll_interval: Duration,
+    conn_rx: &mut tokio::sync::watch::Receiver<bool>,
+    in_progress_rx: &mut tokio::sync::watch::Receiver<bool>,
+) -> FallbackPollWaitOutcome {
+    tokio::select! {
+        _ = tokio::time::sleep(poll_interval) => FallbackPollWaitOutcome::PollNow,
+        changed = conn_rx.changed() => {
+            if changed.is_err() {
+                FallbackPollWaitOutcome::Stop
+            } else if *conn_rx.borrow_and_update() {
+                FallbackPollWaitOutcome::ReconnectImmediate
+            } else {
+                FallbackPollWaitOutcome::RecomputeDelay
+            }
+        }
+        changed = in_progress_rx.changed() => {
+            if changed.is_err() {
+                FallbackPollWaitOutcome::Stop
+            } else if *in_progress_rx.borrow_and_update() {
+                FallbackPollWaitOutcome::RecomputeDelay
+            } else {
+                FallbackPollWaitOutcome::PollNow
+            }
+        }
+    }
+}
+
 async fn run_fallback_poll_loop(
     ctx: WsListenerCtx,
     actor_tx: UnboundedSender<LcuEventActorMsg>,
 ) {
     let mut conn_rx = crate::lcu_connector::subscribe_lcu_connection();
+    let mut in_progress_rx = subscribe_in_progress_phase();
     let mut needs_immediate_poll = true;
 
     loop {
@@ -148,19 +186,25 @@ async fn run_fallback_poll_loop(
             continue;
         }
 
+        // Snapshot seen InProgress state before reading `last_gameflow_phase` so a concurrent
+        // transition out of `InProgress` cannot be swallowed before entering `select!`.
+        let _ = in_progress_rx.borrow_and_update();
         let current_phase = ctx.last_gameflow_phase.lock().await.clone();
         let has_active_session = ctx.session_state.lock().await.last_payload.is_some();
 
         if let Some(poll_interval) =
             resolve_next_poll_delay(needs_immediate_poll, &current_phase, has_active_session)
         {
-            tokio::select! {
-                _ = tokio::time::sleep(poll_interval) => {}
-                changed = conn_rx.changed() => {
-                    if changed.is_err() { break; }
-                    if *conn_rx.borrow() { needs_immediate_poll = true; }
+            match wait_for_fallback_poll_trigger(poll_interval, &mut conn_rx, &mut in_progress_rx)
+                .await
+            {
+                FallbackPollWaitOutcome::PollNow => {}
+                FallbackPollWaitOutcome::RecomputeDelay => continue,
+                FallbackPollWaitOutcome::ReconnectImmediate => {
+                    needs_immediate_poll = true;
                     continue;
                 }
+                FallbackPollWaitOutcome::Stop => break,
             }
         } else {
             needs_immediate_poll = false;
@@ -256,5 +300,50 @@ mod tests {
             }
             _ => panic!("expected second FIFO event to be Delete"),
         }
+    }
+
+    #[tokio::test]
+    async fn test_fallback_poll_wait_wakes_immediately_on_in_progress_exit_and_entry() {
+        let (conn_tx, mut conn_rx) = tokio::sync::watch::channel(true);
+        let (in_prog_tx, mut in_prog_rx) = tokio::sync::watch::channel(true);
+
+        // Leaving InProgress wakes the 20s sleep immediately to poll.
+        let wake_exit = tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            let _ = in_prog_tx.send(false);
+            in_prog_tx
+        });
+        let exit_outcome = tokio::time::timeout(
+            Duration::from_millis(250),
+            wait_for_fallback_poll_trigger(
+                Duration::from_secs(20),
+                &mut conn_rx,
+                &mut in_prog_rx,
+            ),
+        )
+        .await
+        .expect("leaving InProgress should cancel 20s sleep immediately");
+        assert_eq!(exit_outcome, FallbackPollWaitOutcome::PollNow);
+        let in_prog_tx = wake_exit.await.unwrap();
+
+        // Entering InProgress recomputes backoff without triggering an early poll.
+        let _ = in_prog_tx.send(true);
+        let enter_outcome = wait_for_fallback_poll_trigger(
+            Duration::from_secs(4),
+            &mut conn_rx,
+            &mut in_prog_rx,
+        )
+        .await;
+        assert_eq!(enter_outcome, FallbackPollWaitOutcome::RecomputeDelay);
+
+        // Reconnect signal triggers an immediate poll on next iteration.
+        let _ = conn_tx.send(true);
+        let reconnect_outcome = wait_for_fallback_poll_trigger(
+            Duration::from_secs(20),
+            &mut conn_rx,
+            &mut in_prog_rx,
+        )
+        .await;
+        assert_eq!(reconnect_outcome, FallbackPollWaitOutcome::ReconnectImmediate);
     }
 }
