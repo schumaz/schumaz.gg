@@ -8,6 +8,7 @@ use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inline_markup};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry};
+use crate::storage::{DiskCacheHit, TieredDiskLookup, TieredFetchOutcome};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -218,93 +219,69 @@ pub(crate) async fn fetch_mayhem_augment_meta_best_effort(
 ) -> Option<MayhemAugmentMetaMap> {
     let base = meta_base.map(str::trim).filter(|s| !s.is_empty())?;
     let cache_key = aram_augment_meta_cache_key(locale, base);
+    let disk_path = aram_dir.map(|dir| aram_augment_meta_file_path(dir, locale));
     let cache = &build_provider_caches().aram_augment_meta;
 
-    if let Some(entry) = cache.get_ram(&cache_key, Some(ARAM_MAYHEM_CACHE_TTL))
-        && is_aram_patch_compatible(&entry.patch, known_latest)
-        && !entry.payload.is_empty()
-    {
-        return Some(entry.payload);
-    }
-
     cache
-        .coalesce(cache_key.clone(), || async {
-            if let Some(entry) = cache.get_ram(&cache_key, Some(ARAM_MAYHEM_CACHE_TTL))
-                && is_aram_patch_compatible(&entry.patch, known_latest)
-                && !entry.payload.is_empty()
-            {
-                return Ok(entry.payload);
-            }
-
-            let disk_env = aram_dir.and_then(|dir| {
-                let path = aram_augment_meta_file_path(dir, locale);
-                cache.read_disk(&path)
-            });
-
-            if let Some(ref env) = disk_env
-                && !env.payload.is_empty()
-                && crate::storage::is_envelope_fresh(
-                    env.created_at_unix,
-                    crate::storage::ARAM_MAYHEM_DISK_TTL_SECS,
-                    crate::storage::now_unix_secs(),
-                )
-                && is_aram_patch_compatible(&env.patch, known_latest)
-            {
-                cache.insert_ram(cache_key.clone(), env.patch.clone(), env.payload.clone());
-                return Ok(env.payload.clone());
-            }
-
-            let url = opgg_aram_augments_meta_url(base, locale);
-            let res = match send_analytics_request(
-                &url,
-                client.get(&url),
-                "analytics ARAM augments meta",
-            )
-            .await
-            {
-                Ok(res) => res,
-                Err(err) => {
-                    if let Some(env) = disk_env
-                        && !env.payload.is_empty()
-                    {
-                        return Ok(env.payload);
-                    }
-                    return Err(err);
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: cache_key,
+                ram_ttl: Some(ARAM_MAYHEM_CACHE_TTL),
+                disk_path: disk_path.as_deref(),
+            },
+            |entry| {
+                (is_aram_patch_compatible(&entry.patch, known_latest) && !entry.payload.is_empty())
+                    .then_some(entry.payload)
+            },
+            |env| {
+                let fresh = !env.payload.is_empty()
+                    && crate::storage::is_envelope_fresh(
+                        env.created_at_unix,
+                        crate::storage::ARAM_MAYHEM_DISK_TTL_SECS,
+                        crate::storage::now_unix_secs(),
+                    )
+                    && is_aram_patch_compatible(&env.patch, known_latest);
+                fresh.then(|| DiskCacheHit {
+                    payload: env.payload.clone(),
+                    patch: env.patch.clone(),
+                    ram_max_ttl: None,
+                })
+            },
+            |disk_env| async move {
+                let url = opgg_aram_augments_meta_url(base, locale);
+                let fetch_res = async {
+                    let res = send_analytics_request(
+                        &url,
+                        client.get(&url),
+                        "analytics ARAM augments meta",
+                    )
+                    .await?;
+                    let json: serde_json::Value = res.json().await.map_err(|err| {
+                        format!("Failed to parse ARAM Mayhem augment meta JSON: {err}")
+                    })?;
+                    parse_mayhem_augment_meta_json(&json)
                 }
-            };
+                .await;
 
-            let json: serde_json::Value = match res.json().await {
-                Ok(val) => val,
-                Err(err) => {
-                    if let Some(env) = disk_env
-                        && !env.payload.is_empty()
-                    {
-                        return Ok(env.payload);
+                match fetch_res {
+                    Ok(map) => Ok(TieredFetchOutcome::network_persisted(
+                        map,
+                        known_latest.unwrap_or(""),
+                        crate::storage::now_unix_secs(),
+                        None,
+                    )),
+                    Err(err) => {
+                        if let Some(env) = disk_env
+                            && !env.payload.is_empty()
+                        {
+                            return Ok(TieredFetchOutcome::stale_fallback(env.payload));
+                        }
+                        Err(err)
                     }
-                    return Err(format!("Failed to parse ARAM Mayhem augment meta JSON: {err}"));
                 }
-            };
-
-            let map = match parse_mayhem_augment_meta_json(&json) {
-                Ok(map) => map,
-                Err(err) => {
-                    if let Some(env) = disk_env
-                        && !env.payload.is_empty()
-                    {
-                        return Ok(env.payload);
-                    }
-                    return Err(err);
-                }
-            };
-
-            let patch = known_latest.unwrap_or("");
-            if let Some(dir) = aram_dir {
-                let path = aram_augment_meta_file_path(dir, locale);
-                let _ = cache.write_disk(&path, patch, &map);
-            }
-            cache.insert_ram(cache_key.clone(), patch, map.clone());
-            Ok(map)
-        })
+            },
+            |_| {},
+        )
         .await
         .ok()
 }

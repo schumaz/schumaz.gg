@@ -88,7 +88,7 @@ pub(crate) fn aram_augments_cache_key(
     )
 }
 
-pub(crate) fn persist_aram_augments(
+pub(crate) async fn persist_aram_augments(
     augments: &[AramAugmentEntry],
     query: &AramAugmentsQuery<'_>,
     normalized: &str,
@@ -106,7 +106,7 @@ pub(crate) fn persist_aram_augments(
         && let Some(dir) = query.aram_dir
     {
         let path = aram_augments_file_path(dir, query.locale, normalized);
-        let _ = cache.write_disk(&path, patch, &augments.to_vec());
+        let _ = cache.write_disk_async(&path, patch, &augments.to_vec()).await;
     }
     if allow_disk_persist && (!query.html_fallback_enabled || has_top_tiers) {
         cache.insert_ram(cache_key, patch, augments.to_vec());

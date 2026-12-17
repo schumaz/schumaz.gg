@@ -193,23 +193,17 @@ where
         self.insert_ram_at_with_ttl(key, cached_at, patch, payload, None);
     }
 
-    pub fn insert_ram_at_with_ttl(
+    fn insert_ram_locked(
         &self,
+        guard: &mut HashMap<K, StoredRamEntry<V>>,
         key: K,
         cached_at: Instant,
         patch: impl Into<String>,
         payload: V,
         max_ttl: Option<Duration>,
     ) {
-        if self.max_entries == 0 {
-            return;
-        }
-        let Ok(mut guard) = self.ram.write() else {
-            return;
-        };
-
         let now = Instant::now().max(cached_at);
-        Self::prune_expired_in_map(&mut guard, None, now);
+        Self::prune_expired_in_map(guard, None, now);
 
         if !guard.contains_key(&key) {
             while guard.len() >= self.max_entries {
@@ -237,6 +231,50 @@ where
                 last_access_seq: AtomicU64::new(seq),
             },
         );
+    }
+
+    pub fn insert_ram_at_with_ttl(
+        &self,
+        key: K,
+        cached_at: Instant,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+    ) {
+        if self.max_entries == 0 {
+            return;
+        }
+        let Ok(mut guard) = self.ram.write() else {
+            return;
+        };
+        self.insert_ram_locked(&mut guard, key, cached_at, patch, payload, max_ttl);
+    }
+
+    /// Promotes an entry into L1 RAM only if `key` is currently absent or expired under `read_ttl`,
+    /// preventing a disk-hit promotion from clobbering a concurrent fresher network write.
+    pub fn promote_ram_with_ttl(
+        &self,
+        key: K,
+        read_ttl: Option<Duration>,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+    ) -> bool {
+        if self.max_entries == 0 {
+            return false;
+        }
+        let Ok(mut guard) = self.ram.write() else {
+            return false;
+        };
+        let now = Instant::now();
+        if let Some(stored) = guard.get(&key) {
+            let limit = effective_ttl(read_ttl, stored.entry.max_ttl);
+            if !is_expired_at(stored.entry.cached_at, limit, now) {
+                return false;
+            }
+        }
+        self.insert_ram_locked(&mut guard, key, now, patch, payload, max_ttl);
+        true
     }
 
     /// Removes all L1 RAM entries expired at `Instant::now()` under `ttl` (combined with each

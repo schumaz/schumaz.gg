@@ -1,7 +1,7 @@
 use super::client::OPGG_REST_API_BASE;
 use super::cooldown::send_analytics_request;
 use crate::build_provider::cache::{STALE_FALLBACK_RAM_TTL, build_provider_caches};
-use crate::storage::TieredCache;
+use crate::storage::{DiskCacheHit, TieredCache, TieredDiskLookup, TieredFetchOutcome};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -157,7 +157,7 @@ pub fn extract_lane_champion_roster(
 }
 
 /// Seeds the shared RAM + optional `.lz4` positions cache from an already-parsed positions map.
-pub(crate) fn seed_champion_positions_map(
+pub(crate) async fn seed_champion_positions_map(
     rest_base: &str,
     region: &str,
     tier: &str,
@@ -173,7 +173,7 @@ pub(crate) fn seed_champion_positions_map(
     let patch_str = version.unwrap_or("").trim();
     if let Some(dir) = positions_dir {
         let path = positions_file_path(dir, region, tier, version);
-        let _ = cache.write_disk(&path, patch_str, &parsed_map);
+        let _ = cache.write_disk_async(&path, patch_str, &parsed_map).await;
     }
     cache.insert_ram(cache_key, patch_str, parsed_map);
 }
@@ -194,85 +194,91 @@ async fn fetch_champion_positions_map_in(
     region: &str, tier: &str, version: Option<&str>, positions_dir: Option<&Path>, ram_ttl: Duration,
 ) -> Result<ChampionPositionsMap, String> {
     let cache_key = positions_cache_key(rest_base, region, tier, version);
-
-    if let Some(entry) = cache.get_ram(&cache_key, Some(ram_ttl)) {
-        return Ok(entry.payload);
-    }
+    let disk_path = positions_dir.map(|dir| positions_file_path(dir, region, tier, version));
 
     cache
-        .coalesce(cache_key.clone(), || async {
-            if let Some(entry) = cache.get_ram(&cache_key, Some(ram_ttl)) {
-                return Ok(entry.payload);
-            }
-
-            let disk_env = positions_dir.and_then(|dir| {
-                let path = positions_file_path(dir, region, tier, version);
-                cache.read_disk(&path)
-            });
-
-            if let Some(ref env) = disk_env
-                && crate::storage::is_envelope_fresh(
-                    env.created_at_unix,
-                    crate::storage::OPGG_CACHE_TTL_SECS,
-                    crate::storage::now_unix_secs(),
-                )
-            {
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: cache_key,
+                ram_ttl: Some(ram_ttl),
+                disk_path: disk_path.as_deref(),
+            },
+            |entry| Some(entry.payload),
+            |env| {
+                if env.payload.is_empty()
+                    || !crate::storage::is_envelope_fresh(
+                        env.created_at_unix,
+                        crate::storage::OPGG_CACHE_TTL_SECS,
+                        crate::storage::now_unix_secs(),
+                    )
+                {
+                    return None;
+                }
                 let patch_ok = match version.map(str::trim).filter(|v| !v.is_empty()) {
                     Some(v) => env.patch == v,
                     None => true,
                 };
-                if patch_ok {
-                    cache.insert_ram(cache_key.clone(), env.patch.clone(), env.payload.clone());
-                    return Ok(env.payload.clone());
+                patch_ok.then(|| DiskCacheHit {
+                    payload: env.payload.clone(),
+                    patch: env.patch.clone(),
+                    ram_max_ttl: None,
+                })
+            },
+            |disk_env| async move {
+                let mut url = format!(
+                    "{}/{}/champions/ranked?tier={}",
+                    rest_base.trim_end_matches('/'),
+                    region,
+                    tier
+                );
+                if let Some(v) = version
+                    && !v.trim().is_empty()
+                {
+                    url.push_str(&format!("&version={}", v.trim()));
                 }
-            }
 
-            let mut url = format!("{}/{}/champions/ranked?tier={}", rest_base.trim_end_matches('/'), region, tier);
-            if let Some(v) = version
-                && !v.trim().is_empty()
-            {
-                url.push_str(&format!("&version={}", v.trim()));
-            }
+                let fetch_res = async {
+                    let res =
+                        send_analytics_request(&url, client.get(&url), "analytics champions/ranked")
+                            .await?;
+                    let parsed: RestPositionsResponse = res
+                        .json()
+                        .await
+                        .map_err(|e| format!("Failed to parse analytics champions/ranked JSON: {}", e))?;
+                    Ok::<RestPositionsResponse, String>(parsed)
+                }
+                .await;
 
-            let fetch_res = async {
-                let res =
-                    send_analytics_request(&url, client.get(&url), "analytics champions/ranked").await?;
-                let parsed: RestPositionsResponse = res
-                    .json()
-                    .await
-                    .map_err(|e| format!("Failed to parse analytics champions/ranked JSON: {}", e))?;
-                Ok::<RestPositionsResponse, String>(parsed)
-            }
-            .await;
-
-            let parsed = match fetch_res {
-                Ok(resp) => resp,
-                Err(err) => {
-                    if let Some(env) = disk_env
-                        && !env.payload.is_empty()
-                    {
-                        cache.insert_ram_with_ttl(
-                            cache_key.clone(), env.patch.clone(), env.payload.clone(),
-                            Some(STALE_FALLBACK_RAM_TTL),
-                        );
-                        return Ok(env.payload);
+                let parsed = match fetch_res {
+                    Ok(resp) => resp,
+                    Err(err) => {
+                        if let Some(env) = disk_env
+                            && !env.payload.is_empty()
+                        {
+                            return Ok(TieredFetchOutcome::stale_fallback_ram_only(
+                                env.payload,
+                                env.patch,
+                                Some(STALE_FALLBACK_RAM_TTL),
+                            ));
+                        }
+                        return Err(err);
                     }
-                    return Err(err);
+                };
+
+                let parsed_map = build_positions_map(parsed);
+                let patch_str = version.unwrap_or("").trim();
+                if parsed_map.is_empty() {
+                    return Ok(TieredFetchOutcome::network_uncached(parsed_map));
                 }
-            };
-
-            let parsed_map = build_positions_map(parsed);
-            let patch_str = version.unwrap_or("").trim();
-            if let Some(dir) = positions_dir
-                && !parsed_map.is_empty()
-            {
-                let path = positions_file_path(dir, region, tier, version);
-                let _ = cache.write_disk(&path, patch_str, &parsed_map);
-            }
-
-            cache.insert_ram(cache_key.clone(), patch_str, parsed_map.clone());
-            Ok(parsed_map)
-        })
+                Ok(TieredFetchOutcome::network_persisted(
+                    parsed_map,
+                    patch_str,
+                    crate::storage::now_unix_secs(),
+                    None,
+                ))
+            },
+            |_| {},
+        )
         .await
 }
 

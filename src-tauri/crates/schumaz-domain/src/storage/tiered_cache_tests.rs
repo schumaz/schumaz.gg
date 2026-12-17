@@ -270,3 +270,51 @@ fn test_tiered_cache_prune_expired_respects_entry_and_caller_ttls() {
     );
     assert_eq!(cache.ram_len(), 0);
 }
+
+#[test]
+fn test_tiered_cache_promote_ram_preserves_fresher_entry_and_replaces_expired() {
+    let cache: TieredCache<String, u32> = TieredCache::with_max_entries(4);
+    let key = "versions".to_string();
+
+    // Missing key -> promoted into RAM with explicit max_ttl.
+    assert!(cache.promote_ram_with_ttl(
+        key.clone(),
+        Some(Duration::from_secs(600)),
+        "16.25",
+        1,
+        Some(Duration::from_secs(120)),
+    ));
+    let promoted = cache
+        .get_ram(&key, Some(Duration::from_secs(600)))
+        .expect("promoted entry present");
+    assert_eq!(promoted.payload, 1);
+    assert_eq!(promoted.max_ttl, Some(Duration::from_secs(120)));
+
+    // Existing fresh entry -> refused so concurrent fresher writes are never clobbered.
+    assert!(!cache.promote_ram_with_ttl(
+        key.clone(),
+        Some(Duration::from_secs(600)),
+        "16.24",
+        2,
+        Some(Duration::from_secs(60)),
+    ));
+    assert_eq!(
+        cache.get_ram(&key, Some(Duration::from_secs(600))).unwrap().payload,
+        1
+    );
+
+    // Expired entry -> replaced cleanly by promotion.
+    cache.insert_ram_with_ttl(key.clone(), "16.24", 3, Some(Duration::ZERO));
+    assert!(cache.promote_ram_with_ttl(
+        key.clone(),
+        Some(Duration::from_secs(600)),
+        "16.26",
+        4,
+        Some(Duration::from_secs(300)),
+    ));
+    let replaced = cache
+        .get_ram(&key, Some(Duration::from_secs(600)))
+        .expect("replaced entry present");
+    assert_eq!(replaced.payload, 4);
+    assert_eq!(replaced.max_ttl, Some(Duration::from_secs(300)));
+}

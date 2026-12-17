@@ -32,7 +32,9 @@ pub(super) async fn resolve_ddragon_cache_for_locale(
     match build_provider::get_or_init_ddragon_cache_for_locale(http_client, locale).await {
         Ok(c) => c,
         Err(_) => Arc::new(DataDragonCache {
-            version: build_provider::latest_cached_ddragon_version().unwrap_or_default(),
+            version: build_provider::latest_cached_ddragon_version_async()
+                .await
+                .unwrap_or_default(),
             ..Default::default()
         }),
     }

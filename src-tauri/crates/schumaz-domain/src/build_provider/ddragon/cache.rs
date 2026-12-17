@@ -1,4 +1,4 @@
-use super::super::analytics::versions::peek_latest_cached_opgg_version;
+use super::super::analytics::versions::peek_latest_cached_opgg_version_ram;
 use super::super::models::DataDragonCache;
 use super::disk::{is_persistable_ddragon_cache, persist_ddragon_arc_if_complete};
 use super::fetch::{fetch_ddragon_versions, load_ddragon_bundle_for_version};
@@ -236,7 +236,7 @@ pub async fn get_or_init_ddragon_cache_for_locale(
     let started = Instant::now();
     let detail = format!("locale={}", locale.as_str());
     let patch_snap = patch_state_snapshot();
-    let latest_opgg_patch = peek_latest_cached_opgg_version("global");
+    let latest_opgg_patch = peek_latest_cached_opgg_version_ram("global");
 
     if let Ok(guard) = get_ddragon_cache_store().read()
         && let Some(cached) = guard.get(&locale)

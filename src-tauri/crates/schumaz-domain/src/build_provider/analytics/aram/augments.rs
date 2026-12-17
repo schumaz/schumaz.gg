@@ -1,4 +1,4 @@
-use super::super::client::{OPGG_MCP_ENDPOINT, peek_latest_cached_opgg_version};
+use super::super::client::{OPGG_MCP_ENDPOINT, peek_latest_cached_opgg_version_async};
 use super::super::cooldown::send_analytics_request;
 use super::cache::{
     ARAM_MAYHEM_CACHE_TTL, aram_augments_cache_key, aram_augments_file_path,
@@ -155,7 +155,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 if has_top_tier_augments(&list)
                     && let Some(dir) = query.aram_dir
                 {
-                    let _ = cache.write_disk(&aram_augments_file_path(dir, query.locale, &normalized), &entry.patch, &list);
+                    let _ = cache.write_disk_async(&aram_augments_file_path(dir, query.locale, &normalized), &entry.patch, &list).await;
                 }
             }
             crate::logging::record_data_resolution("aram_augments", "ram_hit", started.elapsed().as_millis(), "");
@@ -178,10 +178,10 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 }
             }
 
-            let disk_env = query.aram_dir.and_then(|dir| {
-                let path = aram_augments_file_path(dir, query.locale, &normalized);
-                cache.read_disk(&path)
-            });
+            let disk_env = match query.aram_dir {
+                Some(dir) => cache.read_disk_async(&aram_augments_file_path(dir, query.locale, &normalized)).await,
+                None => None,
+            };
 
             if let Some(ref env) = disk_env
                 && !env.payload.is_empty()
@@ -200,7 +200,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                         && has_top_tier_augments(&list)
                         && let Some(dir) = query.aram_dir
                     {
-                        let _ = cache.write_disk(&aram_augments_file_path(dir, query.locale, &normalized), &env.patch, &list);
+                        let _ = cache.write_disk_async(&aram_augments_file_path(dir, query.locale, &normalized), &env.patch, &list).await;
                     }
                     crate::logging::record_data_resolution("aram_augments", "disk_hit", started.elapsed().as_millis(), "");
                     return Ok(list);
@@ -254,13 +254,7 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 }
             };
 
-            persist_aram_augments(
-                &augments,
-                query,
-                &normalized,
-                cache_key.clone(),
-                allow_disk_persist,
-            );
+            persist_aram_augments(&augments, query, &normalized, cache_key.clone(), allow_disk_persist).await;
             crate::logging::record_data_resolution("aram_augments", "network", started.elapsed().as_millis(), source_detail);
             Ok(augments)
         })
@@ -276,7 +270,7 @@ pub async fn fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
     ddragon: &DataDragonCache,
     aram_dir: Option<&Path>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
-    let known_latest = peek_latest_cached_opgg_version("global");
+    let known_latest = peek_latest_cached_opgg_version_async("global").await;
     let meta_base = (web_base == aram_mayhem_augments_web_base(locale))
         .then_some(OPGG_ARAM_AUGMENTS_META_BASE);
     let query = AramAugmentsQuery {

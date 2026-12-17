@@ -40,6 +40,17 @@ pub fn arena_build_file_path(
     ))
 }
 
+fn peek_latest_cached_arena_version_ram_in(
+    cache: &TieredCache<String, Vec<String>>,
+    rest_base: &str,
+    ram_ttl: Duration,
+) -> Option<String> {
+    let cache_key = rest_base.to_string();
+    cache.get_ram_with(&cache_key, Some(ram_ttl), |entry| {
+        entry.payload.first().cloned()
+    })
+}
+
 pub(super) fn peek_latest_cached_arena_version_in(
     cache: &TieredCache<String, Vec<String>>,
     rest_base: &str,
@@ -47,28 +58,43 @@ pub(super) fn peek_latest_cached_arena_version_in(
     ram_ttl: Duration,
     now_unix: u64,
 ) -> Option<String> {
-    let cache_key = rest_base.to_string();
-    if let Some(first) =
-        cache.get_ram_with(&cache_key, Some(ram_ttl), |entry| entry.payload.first().cloned())
-    {
+    if let Some(first) = peek_latest_cached_arena_version_ram_in(cache, rest_base, ram_ttl) {
         return Some(first);
     }
     if let Some(dir) = arena_dir {
         let path = arena_versions_file_path(dir);
-        if let Some(env) = cache.read_disk(&path)
-            && crate::storage::is_envelope_fresh(
+        if let Some(env) = cache.read_disk(&path) {
+            let remaining_secs = crate::storage::envelope_remaining_secs(
                 env.created_at_unix,
                 crate::storage::VERSIONS_DISK_TTL_SECS,
                 now_unix,
-            )
-        {
-            return env.payload.first().cloned();
+            );
+            if remaining_secs > 0
+                && let Some(first) = env
+                    .payload
+                    .first()
+                    .filter(|v| !v.trim().is_empty())
+                    .cloned()
+            {
+                let promoted_ttl = Duration::from_secs(remaining_secs).min(ram_ttl);
+                if !promoted_ttl.is_zero() {
+                    cache.promote_ram_with_ttl(
+                        rest_base.to_string(),
+                        Some(ram_ttl),
+                        first.as_str(),
+                        env.payload,
+                        Some(promoted_ttl),
+                    );
+                }
+                return Some(first);
+            }
         }
     }
     None
 }
 
-/// Non-blocking peek at the latest known Arena patch from fresh RAM or disk `.lz4`.
+/// Non-blocking peek at the latest known Arena patch from fresh RAM or disk `.lz4`,
+/// promoting fresh disk hits back into RAM capped to the remaining disk TTL.
 pub fn peek_latest_cached_arena_version() -> Option<String> {
     let dir = crate::storage::global_paths().map(|p| p.opgg_arena_dir.as_path());
     peek_latest_cached_arena_version_in(
@@ -78,6 +104,22 @@ pub fn peek_latest_cached_arena_version() -> Option<String> {
         ARENA_VERSIONS_CACHE_TTL,
         crate::storage::now_unix_secs(),
     )
+}
+
+/// Async counterpart to [`peek_latest_cached_arena_version`]: serves warm L1 RAM hits inline
+/// and offloads `.lz4` disk reads + RAM promotion to Tokio's blocking pool on RAM miss.
+pub async fn peek_latest_cached_arena_version_async() -> Option<String> {
+    if let Some(first) = peek_latest_cached_arena_version_ram_in(
+        &build_provider_caches().arena_versions,
+        OPGG_REST_API_BASE,
+        ARENA_VERSIONS_CACHE_TTL,
+    ) {
+        return Some(first);
+    }
+    tokio::task::spawn_blocking(peek_latest_cached_arena_version)
+        .await
+        .ok()
+        .flatten()
 }
 
 pub(crate) fn rehydrate_arena_tier_list_names(

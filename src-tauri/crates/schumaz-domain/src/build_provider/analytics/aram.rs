@@ -13,7 +13,7 @@ pub use mcp_augments::*;
 pub use parsers::*;
 pub use tooltip_clean::*;
 
-use super::client::peek_latest_cached_opgg_version;
+use super::client::peek_latest_cached_opgg_version_async;
 use super::cooldown::send_analytics_request;
 use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::models::DataDragonCache;
@@ -266,7 +266,7 @@ pub async fn fetch_aram_tier_list_with_urls_and_dir(
     locale: AppLocale,
     aram_dir: Option<&Path>,
 ) -> Result<Vec<AramChampionRank>, String> {
-    let known_latest = peek_latest_cached_opgg_version("global");
+    let known_latest = peek_latest_cached_opgg_version_async("global").await;
     fetch_aram_tier_list_internal(
         client,
         &AramTierQuery {

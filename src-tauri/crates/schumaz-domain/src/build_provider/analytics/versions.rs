@@ -1,7 +1,7 @@
 use super::client::OPGG_REST_API_BASE;
 use super::cooldown::send_analytics_request;
 use crate::build_provider::cache::{STALE_FALLBACK_RAM_TTL, build_provider_caches};
-use crate::storage::TieredCache;
+use crate::storage::{DiskCacheHit, TieredCache, TieredDiskLookup, TieredFetchOutcome};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -38,6 +38,18 @@ fn emergency_versions_from_ddragon(ddragon_version: Option<&str>) -> Vec<String>
         .unwrap_or_default()
 }
 
+fn peek_latest_cached_opgg_version_ram_in(
+    cache: &TieredCache<String, Vec<String>>,
+    rest_base: &str,
+    region: &str,
+    ram_ttl: Duration,
+) -> Option<String> {
+    let cache_key = format!("{}:{}", rest_base, region);
+    cache.get_ram_with(&cache_key, Some(ram_ttl), |entry| {
+        entry.payload.first().cloned()
+    })
+}
+
 fn peek_latest_cached_opgg_version_in(
     cache: &TieredCache<String, Vec<String>>,
     rest_base: &str,
@@ -46,28 +58,57 @@ fn peek_latest_cached_opgg_version_in(
     ram_ttl: Duration,
     now_unix: u64,
 ) -> Option<String> {
-    let cache_key = format!("{}:{}", rest_base, region);
-    if let Some(first) =
-        cache.get_ram_with(&cache_key, Some(ram_ttl), |entry| entry.payload.first().cloned())
-    {
+    if let Some(first) = peek_latest_cached_opgg_version_ram_in(cache, rest_base, region, ram_ttl) {
         return Some(first);
     }
     if let Some(dir) = versions_dir {
         let path = opgg_versions_file_path(dir, region);
-        if let Some(env) = cache.read_disk(&path)
-            && crate::storage::is_envelope_fresh(
+        if let Some(env) = cache.read_disk(&path) {
+            let remaining_secs = crate::storage::envelope_remaining_secs(
                 env.created_at_unix,
                 crate::storage::VERSIONS_DISK_TTL_SECS,
                 now_unix,
-            )
-        {
-            return env.payload.first().cloned();
+            );
+            if remaining_secs > 0
+                && let Some(first) = env
+                    .payload
+                    .first()
+                    .filter(|v| !v.trim().is_empty())
+                    .cloned()
+            {
+                let promoted_ttl = Duration::from_secs(remaining_secs).min(ram_ttl);
+                if !promoted_ttl.is_zero() {
+                    let cache_key = format!("{}:{}", rest_base, region);
+                    cache.promote_ram_with_ttl(
+                        cache_key,
+                        Some(ram_ttl),
+                        first.as_str(),
+                        env.payload,
+                        Some(promoted_ttl),
+                    );
+                }
+                return Some(first);
+            }
         }
     }
     None
 }
 
-/// Non-blocking peek at the latest known OP.GG patch for `region` from fresh RAM or disk `.lz4`.
+/// Non-blocking, zero-I/O peek at the latest known OP.GG patch for `region` from L1 RAM only.
+///
+/// Intended for async fast paths (such as DataDragon cache lookups) where synchronous `.lz4`
+/// disk reads on Tokio worker threads must be avoided.
+pub fn peek_latest_cached_opgg_version_ram(region: &str) -> Option<String> {
+    peek_latest_cached_opgg_version_ram_in(
+        &build_provider_caches().opgg_versions,
+        OPGG_REST_API_BASE,
+        region,
+        VERSIONS_CACHE_TTL,
+    )
+}
+
+/// Non-blocking peek at the latest known OP.GG patch for `region` from fresh RAM or disk `.lz4`,
+/// promoting fresh disk hits back into RAM capped to the remaining disk TTL.
 pub fn peek_latest_cached_opgg_version(region: &str) -> Option<String> {
     let dir = crate::storage::global_paths().map(|p| p.opgg_versions_dir.as_path());
     peek_latest_cached_opgg_version_in(
@@ -80,6 +121,19 @@ pub fn peek_latest_cached_opgg_version(region: &str) -> Option<String> {
     )
 }
 
+/// Async counterpart to [`peek_latest_cached_opgg_version`]: serves warm L1 RAM hits inline
+/// and offloads `.lz4` disk reads + RAM promotion to Tokio's blocking pool on RAM miss.
+pub async fn peek_latest_cached_opgg_version_async(region: &str) -> Option<String> {
+    if let Some(first) = peek_latest_cached_opgg_version_ram(region) {
+        return Some(first);
+    }
+    let reg = region.to_string();
+    tokio::task::spawn_blocking(move || peek_latest_cached_opgg_version(&reg))
+        .await
+        .ok()
+        .flatten()
+}
+
 async fn fetch_opgg_versions_internal(
     cache: &TieredCache<String, Vec<String>>,
     client: &reqwest::Client,
@@ -89,79 +143,88 @@ async fn fetch_opgg_versions_internal(
     ddragon_version_override: Option<&str>,
 ) -> Vec<String> {
     let cache_key = format!("{}:{}", rest_base, region);
-    if let Some(cached) = cache.get_ram(&cache_key, Some(VERSIONS_CACHE_TTL)) {
-        return cached.payload;
-    }
+    let disk_path = versions_dir.map(|dir| opgg_versions_file_path(dir, region));
 
-    let res = cache
-        .coalesce(cache_key.clone(), || async {
-            if let Some(cached) = cache.get_ram(&cache_key, Some(VERSIONS_CACHE_TTL)) {
-                return Ok(cached.payload);
-            }
-
-            let disk_env = versions_dir.and_then(|dir| {
-                let path = opgg_versions_file_path(dir, region);
-                cache.read_disk(&path)
-            });
-
-            if let Some(ref env) = disk_env
-                && !env.payload.is_empty()
-                && crate::storage::is_envelope_fresh(
+    cache
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: cache_key,
+                ram_ttl: Some(VERSIONS_CACHE_TTL),
+                disk_path: disk_path.as_deref(),
+            },
+            |entry| Some(entry.payload),
+            |env| {
+                let remaining_secs = crate::storage::envelope_remaining_secs(
                     env.created_at_unix,
                     crate::storage::VERSIONS_DISK_TTL_SECS,
                     crate::storage::now_unix_secs(),
-                )
-            {
-                let latest = env.payload.first().map(String::as_str).unwrap_or("");
-                cache.insert_ram(cache_key.clone(), latest, env.payload.clone());
-                return Ok(env.payload.clone());
-            }
-
-            let url = format!("{}/{}/champions/ranked/versions", rest_base, region);
-            if let Ok(res) = send_analytics_request(&url, client.get(&url), "analytics versions").await
-                && let Ok(parsed) = res.json::<VersionsResponse>().await
-            {
-                let vers: Vec<String> = parsed
-                    .data
-                    .into_iter()
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect();
-                if !vers.is_empty() {
-                    let latest = vers.first().map(String::as_str).unwrap_or("");
-                    cache.insert_ram(cache_key.clone(), latest, vers.clone());
-                    if let Some(dir) = versions_dir {
-                        let path = opgg_versions_file_path(dir, region);
-                        let _ = cache.write_disk(&path, latest, &vers);
-                    }
-                    return Ok(vers);
-                }
-            }
-
-            if let Some(env) = disk_env
-                && !env.payload.is_empty()
-            {
-                let latest = env.payload.first().map(String::as_str).unwrap_or("");
-                cache.insert_ram_with_ttl(
-                    cache_key.clone(),
-                    latest,
-                    env.payload.clone(),
-                    Some(STALE_FALLBACK_RAM_TTL),
                 );
-                return Ok(env.payload);
-            }
+                if remaining_secs == 0 || env.payload.is_empty() {
+                    return None;
+                }
+                let latest = env.payload.first().map(String::as_str).unwrap_or("");
+                let ram_max_ttl =
+                    Some(Duration::from_secs(remaining_secs).min(VERSIONS_CACHE_TTL));
+                Some(DiskCacheHit {
+                    payload: env.payload.clone(),
+                    patch: latest.to_string(),
+                    ram_max_ttl,
+                })
+            },
+            |disk_env| async move {
+                let url = format!("{}/{}/champions/ranked/versions", rest_base, region);
+                if let Ok(res) =
+                    send_analytics_request(&url, client.get(&url), "analytics versions").await
+                    && let Ok(parsed) = res.json::<VersionsResponse>().await
+                {
+                    let vers: Vec<String> = parsed
+                        .data
+                        .into_iter()
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if !vers.is_empty() {
+                        let latest = vers.first().map(String::as_str).unwrap_or("").to_string();
+                        return Ok(TieredFetchOutcome::network_persisted(
+                            vers,
+                            latest,
+                            crate::storage::now_unix_secs(),
+                            None,
+                        ));
+                    }
+                }
 
-            if let Some(explicit) = ddragon_version_override {
-                return Ok(emergency_versions_from_ddragon(Some(explicit)));
-            }
-            let dd_version = crate::build_provider::ddragon::peek_cached_ddragon_version(
-                crate::storage::get_active_locale(),
-            );
-            Ok(emergency_versions_from_ddragon(dd_version.as_deref()))
-        })
-        .await;
+                if let Some(env) = disk_env
+                    && !env.payload.is_empty()
+                {
+                    let latest = env.payload.first().map(String::as_str).unwrap_or("").to_string();
+                    return Ok(TieredFetchOutcome::stale_fallback_ram_only(
+                        env.payload,
+                        latest,
+                        Some(STALE_FALLBACK_RAM_TTL),
+                    ));
+                }
 
-    res.unwrap_or_default()
+                if let Some(explicit) = ddragon_version_override {
+                    return Ok(TieredFetchOutcome::network_uncached(
+                        emergency_versions_from_ddragon(Some(explicit)),
+                    ));
+                }
+                let locale = crate::storage::get_active_locale();
+                let dd_version = tokio::task::spawn_blocking(move || {
+                    crate::build_provider::ddragon::peek_cached_ddragon_version(locale)
+                })
+                .await
+                .ok()
+                .flatten();
+                Ok(TieredFetchOutcome::network_uncached(
+                    emergency_versions_from_ddragon(dd_version.as_deref()),
+                ))
+            },
+            |_| {},
+        )
+        .await
+        .unwrap_or_default()
 }
 
 /// Fetches available patch versions from the OP.GG REST API with L1 RAM + L2 `.lz4` disk cache (3h TTL)

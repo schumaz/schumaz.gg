@@ -55,6 +55,15 @@ pub fn latest_cached_ddragon_version() -> Option<String> {
         })
 }
 
+/// Async counterpart to [`latest_cached_ddragon_version`] that offloads directory scanning and
+/// `.lz4` header reads to Tokio's blocking pool.
+pub async fn latest_cached_ddragon_version_async() -> Option<String> {
+    tokio::task::spawn_blocking(latest_cached_ddragon_version)
+        .await
+        .ok()
+        .flatten()
+}
+
 /// Returns metadata for a known stat shard ID localized for `locale`.
 pub fn get_stat_shard_metadata_for_locale(id: i32, locale: AppLocale) -> Option<RuneMetadata> {
     let (pt_name, en_name, pt_desc, en_desc, icon) = match id {

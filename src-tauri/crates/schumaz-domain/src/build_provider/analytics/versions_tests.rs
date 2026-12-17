@@ -251,3 +251,67 @@ fn test_peek_latest_cached_opgg_version_enforces_ram_and_disk_ttl() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_peek_latest_cached_opgg_version_promotes_disk_hit_with_remaining_ttl_and_ram_only_helper() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_peek_opgg_promote_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let cache = TieredCache::new();
+    let (rest_base, region) = ("https://peek-promote-test.invalid/api", "global");
+    let cache_key = format!("{rest_base}:{region}");
+    let disk_file = opgg_versions_file_path(&dir, region);
+    let now = crate::storage::now_unix_secs();
+
+    // Envelope with 120s remaining (< 600s RAM TTL) on disk while RAM is empty.
+    crate::storage::write_lz4_envelope_at(
+        &disk_file,
+        "16.27",
+        &vec!["16.27".to_string(), "16.26".to_string()],
+        now.saturating_sub(crate::storage::VERSIONS_DISK_TTL_SECS - 120),
+    )
+    .unwrap();
+
+    // 1. RAM-only helper must NOT touch disk when RAM is cold.
+    assert_eq!(peek_latest_cached_opgg_version_ram_in(&cache, rest_base, region, VERSIONS_CACHE_TTL), None);
+    assert_eq!(cache.ram_len(), 0);
+
+    // 2. Full peek hits fresh disk and promotes into RAM capped to remaining disk TTL (120s).
+    assert_eq!(
+        peek_latest_cached_opgg_version_in(&cache, rest_base, region, Some(&dir), VERSIONS_CACHE_TTL, now),
+        Some("16.27".to_string())
+    );
+    let promoted = cache.get_ram(&cache_key, Some(VERSIONS_CACHE_TTL)).expect("promoted to RAM");
+    assert_eq!(promoted.payload, vec!["16.27", "16.26"]);
+    assert_eq!(promoted.max_ttl, Some(Duration::from_secs(120)));
+
+    // 3. After removing disk file, both RAM-only and full peek serve from RAM and expire at +120s.
+    std::fs::remove_file(&disk_file).unwrap();
+    assert_eq!(
+        peek_latest_cached_opgg_version_ram_in(&cache, rest_base, region, VERSIONS_CACHE_TTL),
+        Some("16.27".to_string())
+    );
+    assert_eq!(
+        peek_latest_cached_opgg_version_in(&cache, rest_base, region, Some(&dir), VERSIONS_CACHE_TTL, now),
+        Some("16.27".to_string())
+    );
+    assert!(
+        cache
+            .get_ram_at(&cache_key, Some(VERSIONS_CACHE_TTL), promoted.cached_at + Duration::from_secs(120))
+            .is_none()
+    );
+
+    // 4. Envelope with > ram_ttl remaining (2h) caps promoted max_ttl to VERSIONS_CACHE_TTL (10m).
+    cache.clear_ram();
+    crate::storage::write_lz4_envelope_at(&disk_file, "16.28", &vec!["16.28".to_string()], now.saturating_sub(3600))
+        .unwrap();
+    assert_eq!(
+        peek_latest_cached_opgg_version_in(&cache, rest_base, region, Some(&dir), VERSIONS_CACHE_TTL, now),
+        Some("16.28".to_string())
+    );
+    let capped = cache.get_ram(&cache_key, Some(VERSIONS_CACHE_TTL)).expect("2h hit promoted");
+    assert_eq!(capped.max_ttl, Some(VERSIONS_CACHE_TTL));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

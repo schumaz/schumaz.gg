@@ -13,6 +13,7 @@ use super::rest_parser::{
 pub use super::versions::{
     fetch_opgg_versions, fetch_opgg_versions_from_base, fetch_opgg_versions_with_cache_dir,
     opgg_versions_file_path, peek_latest_cached_opgg_version,
+    peek_latest_cached_opgg_version_async, peek_latest_cached_opgg_version_ram,
 };
 use crate::models::{queue_supports_runes, queue_supports_spells};
 use std::sync::OnceLock;

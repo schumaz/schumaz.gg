@@ -241,7 +241,8 @@ pub async fn fetch_ranked_tier_list_with_query(
                         pos_patch,
                         positions_map,
                         positions_dir,
-                    );
+                    )
+                    .await;
                     let (disk_created_at, ram_max_ttl) = fallback_aware_cache_timing(
                         query.now_unix,
                         patch_fallback_applied,

@@ -204,3 +204,92 @@ async fn test_peek_latest_cached_arena_version_and_stale_while_error_ttl() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_peek_latest_cached_arena_version_promotes_disk_hit_with_remaining_ttl() {
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "schumaz_arena_peek_promote_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+
+    let cache = TieredCache::new();
+    let rest_base = "https://arena-peek-promote.invalid/api";
+    let cache_key = rest_base.to_string();
+    let ver_file = arena_versions_file_path(&tmp_dir);
+    let now = crate::storage::now_unix_secs();
+
+    // 1. Fresh disk hit with 90s remaining (< 600s RAM TTL) promotes into RAM capped to 90s.
+    crate::storage::write_lz4_envelope_at(
+        &ver_file,
+        "16.24",
+        &vec!["16.24".to_string(), "16.23".to_string()],
+        now.saturating_sub(crate::storage::VERSIONS_DISK_TTL_SECS - 90),
+    )
+    .unwrap();
+
+    assert_eq!(
+        peek_latest_cached_arena_version_in(
+            &cache,
+            rest_base,
+            Some(&tmp_dir),
+            ARENA_VERSIONS_CACHE_TTL,
+            now,
+        ),
+        Some("16.24".to_string())
+    );
+    let promoted = cache
+        .get_ram(&cache_key, Some(ARENA_VERSIONS_CACHE_TTL))
+        .expect("fresh arena disk hit promoted to RAM");
+    assert_eq!(promoted.payload, vec!["16.24", "16.23"]);
+    assert_eq!(promoted.max_ttl, Some(Duration::from_secs(90)));
+
+    // Subsequent peek serves from RAM even after disk file removal, and expires at +90s.
+    std::fs::remove_file(&ver_file).unwrap();
+    assert_eq!(
+        peek_latest_cached_arena_version_in(
+            &cache,
+            rest_base,
+            Some(&tmp_dir),
+            ARENA_VERSIONS_CACHE_TTL,
+            now,
+        ),
+        Some("16.24".to_string())
+    );
+    assert!(
+        cache
+            .get_ram_at(
+                &cache_key,
+                Some(ARENA_VERSIONS_CACHE_TTL),
+                promoted.cached_at + Duration::from_secs(90),
+            )
+            .is_none()
+    );
+
+    // 2. Fresh disk hit with > ram_ttl remaining (2h) caps promoted max_ttl to ARENA_VERSIONS_CACHE_TTL.
+    cache.clear_ram();
+    crate::storage::write_lz4_envelope_at(
+        &ver_file,
+        "16.25",
+        &vec!["16.25".to_string()],
+        now.saturating_sub(3600),
+    )
+    .unwrap();
+    assert_eq!(
+        peek_latest_cached_arena_version_in(
+            &cache,
+            rest_base,
+            Some(&tmp_dir),
+            ARENA_VERSIONS_CACHE_TTL,
+            now,
+        ),
+        Some("16.25".to_string())
+    );
+    let capped = cache
+        .get_ram(&cache_key, Some(ARENA_VERSIONS_CACHE_TTL))
+        .expect("fresh 2h arena disk hit promoted to RAM");
+    assert_eq!(capped.max_ttl, Some(ARENA_VERSIONS_CACHE_TTL));
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
