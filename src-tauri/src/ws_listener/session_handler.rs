@@ -47,6 +47,7 @@ pub(crate) async fn trigger_live_reconciliation(
         return;
     };
     let gateway = LiveLcuReconcileGateway {
+        handle: handle.clone(),
         conn: Arc::new(conn),
         coordinator: coordinator.clone(),
     };

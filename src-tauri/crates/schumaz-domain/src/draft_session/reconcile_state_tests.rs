@@ -230,3 +230,33 @@ fn test_rune_injection_failure_enables_retry_even_after_reconciled_round() {
         }
     );
 }
+
+#[test]
+fn test_reset_session_clears_state_and_increments_epoch() {
+    let mut state = ChampSelectSessionState {
+        last_payload: Some(ChampSelectedPayload {
+            champion_id: 157,
+            queue_id: QUEUE_SOLO_DUO,
+            ..Default::default()
+        }),
+        last_build: Some(ChampionBuild {
+            champion_id: 157,
+            ..Default::default()
+        }),
+        reconciled_champion_id: Some(157),
+        ui_displayed_champion_id: Some(157),
+        ..Default::default()
+    };
+    assert_eq!(state.session_epoch, 0);
+
+    state.reset_session();
+    assert_eq!(state.session_epoch, 1);
+    assert!(state.last_payload.is_none());
+    assert!(state.last_build.is_none());
+    assert!(state.last_applied.is_none());
+    assert!(state.reconciled_champion_id.is_none());
+    assert!(state.lobby_builds.is_empty());
+
+    state.reset_session();
+    assert_eq!(state.session_epoch, 2);
+}

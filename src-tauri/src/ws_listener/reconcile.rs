@@ -11,7 +11,7 @@ use super::extract::{
 use super::reconcile_state::{
     ChampSelectSessionState, ReconciliationDecision, build_matches_payload,
     evaluate_reconciliation_decision, resolve_effective_build_position,
-    resolve_effective_build_queue_id, selection_scope_changed_for_queue,
+    resolve_effective_build_queue_id, selection_scope_changed, selection_scope_changed_for_queue,
 };
 use crate::build_provider::ChampionBuild;
 use crate::lcu_injector::{AppliedInjectionState, InjectionReport, UserPreferences};
@@ -55,6 +55,8 @@ pub trait FinalReconcileGateway: Send + Sync {
     ) -> impl Future<Output = (InjectionReport, AppliedInjectionState)> + Send;
     fn clear_selections(&self);
     fn cancel_pending_tasks(&self) -> impl Future<Output = ()> + Send;
+    /// Synchronizes gameflow phase before emitting `ChampSelectEnded` when a session ends.
+    fn sync_phase_before_end(&self) -> impl Future<Output = ()> + Send { async {} }
 }
 
 /// Event emitter abstraction for decoupling Tauri IPC emission from unit tests.
@@ -81,6 +83,7 @@ impl ReconcileEventEmitter for TauriReconcileEmitter {
 }
 
 pub struct LiveLcuReconcileGateway {
+    pub handle: tauri::AppHandle,
     pub conn: Arc<crate::lcu_connector::LcuConnection>,
     pub coordinator: ChampSelectCoordinator,
 }
@@ -105,6 +108,10 @@ impl FinalReconcileGateway for LiveLcuReconcileGateway {
     }
     fn clear_selections(&self) { crate::lcu_injector::clear_champion_selections(); }
     async fn cancel_pending_tasks(&self) { self.coordinator.cancel_pending().await; }
+    async fn sync_phase_before_end(&self) {
+        let phase_state = super::reconcile_state::shared_last_gameflow_phase();
+        super::gameflow::sync_gameflow_phase_before_champ_select_end(&self.handle, &phase_state).await;
+    }
 }
 
 fn needs_lcu_injection(prefs: &UserPreferences, build: &ChampionBuild, skip_runes: bool) -> bool {
@@ -113,17 +120,38 @@ fn needs_lcu_injection(prefs: &UserPreferences, build: &ChampionBuild, skip_rune
         || prefs.auto_inject_items
 }
 
+/// Returns an abort outcome when the session ended or selection scope moved to another
+/// champion/queue/lane since `(pre_fetch_epoch, pre_fetch_payload)` was captured.
+fn stale_reconcile_abort_outcome(
+    state: &ChampSelectSessionState,
+    pre_fetch_epoch: u64,
+    pre_fetch_payload: Option<&ChampSelectedPayload>,
+    actual: &ChampSelectedPayload,
+    build_q_id: i32,
+) -> Option<FinalReconcileOutcome> {
+    if state.session_epoch != pre_fetch_epoch
+        || (pre_fetch_payload.is_some() && state.last_payload.is_none())
+    {
+        return Some(FinalReconcileOutcome::SessionEnded);
+    }
+    if let Some(current) = state.last_payload.as_ref() {
+        let matches_actual = !selection_scope_changed_for_queue(current, actual, build_q_id);
+        let unchanged_since_pre_fetch =
+            pre_fetch_payload.is_some_and(|pre| !selection_scope_changed(pre, current));
+        if !matches_actual && !unchanged_since_pre_fetch {
+            return Some(FinalReconcileOutcome::SkippedNoLockedChampion);
+        }
+    }
+    None
+}
+
 async fn prefetch_summoner_id<G: FinalReconcileGateway>(
     gateway: &G,
     should_fetch: bool,
 ) -> Option<Result<u64, String>> {
-    if let Some(id) = gateway.cached_summoner_id() {
-        Some(Ok(id))
-    } else if should_fetch {
-        Some(gateway.get_summoner_id().await)
-    } else {
-        None
-    }
+    if let Some(id) = gateway.cached_summoner_id() { Some(Ok(id)) }
+    else if should_fetch { Some(gateway.get_summoner_id().await) }
+    else { None }
 }
 
 /// Re-queries `/lol-champ-select/v1/session` near the end of FINALIZATION, reconciles any
@@ -152,10 +180,11 @@ where
             guard.reset_session();
             was_active
         };
+        q_ref.store(0, Ordering::Relaxed);
         if had_session {
+            gateway.sync_phase_before_end().await;
             emitter.emit_champ_select_ended();
         }
-        q_ref.store(0, Ordering::Relaxed);
         return Ok(FinalReconcileOutcome::SessionEnded);
     };
 
@@ -179,31 +208,25 @@ where
     let build_q_id = resolve_effective_build_queue_id(&actual);
     let effective_pos = resolve_effective_build_position(&actual, build_q_id);
 
-    let (initial_decision, cached_build) = {
+    let (initial_decision, cached_build, pre_fetch_epoch, pre_fetch_payload) = {
         let guard = state_ref.lock().await;
         let decision = evaluate_reconciliation_decision(&guard, &actual, prefs, build_q_id);
-        (decision, guard.last_build.clone())
+        (decision, guard.last_build.clone(), guard.session_epoch, guard.last_payload.clone())
     };
 
     let (initial_diverged, clear_previous_selections, initial_need_build_fetch, initial_skip_runes) =
         match initial_decision {
-            ReconciliationDecision::AlreadyReconciled => {
-                return Ok(FinalReconcileOutcome::AlreadyReconciled);
+            ReconciliationDecision::AlreadyReconciled => return Ok(FinalReconcileOutcome::AlreadyReconciled),
+            ReconciliationDecision::Diverged { clear_previous_selections, need_build_fetch, skip_runes } => {
+                (true, clear_previous_selections, need_build_fetch, skip_runes)
             }
-            ReconciliationDecision::Diverged {
-                clear_previous_selections, need_build_fetch, skip_runes,
-            } => (true, clear_previous_selections, need_build_fetch, skip_runes),
             ReconciliationDecision::SafetyReinject { need_build_fetch, skip_runes } => {
                 (false, false, need_build_fetch, skip_runes)
             }
         };
 
-    if clear_previous_selections {
-        gateway.clear_selections();
-    }
-    if initial_diverged || initial_need_build_fetch {
-        gateway.cancel_pending_tasks().await;
-    }
+    if clear_previous_selections { gateway.clear_selections(); }
+    if initial_diverged || initial_need_build_fetch { gateway.cancel_pending_tasks().await; }
 
     let (fetched_build, prefetched_summoner_id) = if !initial_need_build_fetch
         && let Some(existing) = cached_build
@@ -227,16 +250,10 @@ where
 
     let (champion_diverged, need_build_emit, skip_runes, latest_cached_build) = {
         let mut guard = state_ref.lock().await;
-        if !initial_diverged
-            && guard.last_payload.as_ref().is_none_or(|p| {
-                selection_scope_changed_for_queue(p, &actual, build_q_id)
-            })
-        {
-            return Ok(if guard.last_payload.is_none() {
-                FinalReconcileOutcome::SessionEnded
-            } else {
-                FinalReconcileOutcome::SkippedNoLockedChampion
-            });
+        if let Some(abort) = stale_reconcile_abort_outcome(
+            &guard, pre_fetch_epoch, pre_fetch_payload.as_ref(), &actual, build_q_id,
+        ) {
+            return Ok(abort);
         }
         let (diverged, need_emit, skip_runes) =
             match evaluate_reconciliation_decision(&guard, &actual, prefs, build_q_id) {
@@ -276,12 +293,15 @@ where
 
     let should_notify_lock = {
         let mut guard = state_ref.lock().await;
+        if let Some(abort) = stale_reconcile_abort_outcome(
+            &guard, pre_fetch_epoch, pre_fetch_payload.as_ref(), &actual, build_q_id,
+        ) {
+            return Ok(abort);
+        }
         let notify = should_request_lock_in_attention(guard.last_payload.as_ref(), &actual);
         guard.last_payload = Some(actual.clone());
         guard.last_build = Some(build.clone());
-        if let Some(applied) = applied_opt {
-            guard.last_applied = Some(applied);
-        }
+        if let Some(applied) = applied_opt { guard.last_applied = Some(applied); }
         guard.reconciled_champion_id = Some(actual.champion_id);
         notify
     };
@@ -323,3 +343,7 @@ mod rune_skip_tests;
 #[cfg(test)]
 #[path = "reconcile_scope_tests.rs"]
 mod scope_tests;
+
+#[cfg(test)]
+#[path = "reconcile_race_tests.rs"]
+mod race_tests;

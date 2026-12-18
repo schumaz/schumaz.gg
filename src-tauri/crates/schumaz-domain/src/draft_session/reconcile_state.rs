@@ -21,6 +21,7 @@ pub struct ChampSelectSessionState {
     pub ui_displayed_champion_id: Option<i32>,
     pub reconciled_champion_id: Option<i32>,
     pub lobby_builds: HashMap<u32, ChampionBuild>,
+    pub session_epoch: u64,
 }
 
 impl ChampSelectSessionState {
@@ -30,6 +31,7 @@ impl ChampSelectSessionState {
         self.last_applied = None;
         self.reconciled_champion_id = None;
         self.lobby_builds.clear();
+        self.session_epoch = self.session_epoch.wrapping_add(1);
     }
 
     pub fn record_processed(&mut self, payload: ChampSelectedPayload) {
