@@ -67,3 +67,41 @@ fn test_mcp_document_handles_multibyte_utf8_boundaries_and_truncated_eof() {
     assert_eq!(augments[1].args[0].as_i32(), Some(2062));
     assert_eq!(augments[1].args[1].as_str(), Some("증강 설명 (15%)"));
 }
+
+#[test]
+fn test_mcp_document_ignores_apostrophes_in_root_prose_names_and_contractions() {
+    let dsl = "Kai'Sa and Kha'Zix don't lose when K'Sante joins—it's a strong comp.\n\
+        class Matchup: champion,win_rate\n\
+        Matchup(\"Kai'Sa\",0.531)";
+
+    let doc = McpDocument::parse(dsl);
+    assert_eq!(doc.fields_for(&["Matchup"]), Some(&["champion", "win_rate"][..]));
+    let matchups = doc.find_tuples(&["Matchup"]);
+    assert_eq!(matchups.len(), 1);
+    assert_eq!(matchups[0].args[0].as_str(), Some("Kai'Sa"));
+    assert_eq!(matchups[0].args[1].as_f64(), Some(0.531));
+}
+
+#[test]
+fn test_mcp_document_recovers_from_unclosed_quotes_before_valid_tuples() {
+    let unclosed_double = "Prose with \"unclosed double quote before Item(10, 20)";
+    let doc_double = McpDocument::parse(unclosed_double);
+    let double_items = doc_double.find_tuples(&["Item"]);
+    assert_eq!(double_items.len(), 1);
+    assert_eq!(double_items[0].args[0].as_i32(), Some(10));
+    assert_eq!(double_items[0].args[1].as_i32(), Some(20));
+
+    let lone_single = "Prose with 'unclosed single quote before Item(30, \"ok\")";
+    let doc_single = McpDocument::parse(lone_single);
+    let single_items = doc_single.find_tuples(&["Item"]);
+    assert_eq!(single_items.len(), 1);
+    assert_eq!(single_items[0].args[0].as_i32(), Some(30));
+    assert_eq!(single_items[0].args[1].as_str(), Some("ok"));
+
+    let malformed_tuple = "Broken(99,'still_open) Item(40, \"recovered\")";
+    let doc_malformed = McpDocument::parse(malformed_tuple);
+    let malformed_items = doc_malformed.find_tuples(&["Item"]);
+    assert_eq!(malformed_items.len(), 1);
+    assert_eq!(malformed_items[0].args[0].as_i32(), Some(40));
+    assert_eq!(malformed_items[0].args[1].as_str(), Some("recovered"));
+}

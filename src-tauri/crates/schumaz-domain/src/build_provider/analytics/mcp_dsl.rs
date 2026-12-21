@@ -48,7 +48,7 @@ impl<'a> Parser<'a> {
         let mut prev_char: Option<char> = None;
 
         while let Some(ch) = self.peek_char() {
-            if ch == '"' || ch == '\'' {
+            if ch == '"' || (ch == '\'' && !prev_char.is_some_and(char::is_alphanumeric)) {
                 let _ = self.parse_quoted_str(ch);
                 prev_char = Some(ch);
                 continue;
@@ -243,6 +243,7 @@ impl<'a> Parser<'a> {
     fn parse_quoted_str(&mut self, quote: char) -> Option<Cow<'a, str>> {
         let start = self.pos;
         if self.advance_char() != Some(quote) {
+            self.pos = start;
             return None;
         }
         let content_start = self.pos;
@@ -251,7 +252,9 @@ impl<'a> Parser<'a> {
             if ch == '\\' {
                 has_escape = true;
                 self.pos += 1;
-                self.advance_char()?;
+                if self.advance_char().is_none() {
+                    break;
+                }
                 continue;
             }
             if ch == quote {
@@ -271,6 +274,7 @@ impl<'a> Parser<'a> {
             }
             self.pos += ch.len_utf8();
         }
+        self.pos = start + quote.len_utf8();
         None
     }
 }
