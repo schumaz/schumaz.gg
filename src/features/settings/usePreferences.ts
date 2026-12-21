@@ -1,26 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AppLocale,
-  AppSettings,
-  DEFAULT_PREFERENCES,
-  FlashKeyPreference,
-  NavigationState,
-  NavigationStatePatch,
-  UserPreferences,
+  AppLocale, AppSettings, DEFAULT_PREFERENCES, FlashKeyPreference,
+  NavigationState, NavigationStatePatch, UserPreferences,
 } from "../../types";
 import { settingsIpc } from "../../services/ipc";
 import { DEFAULT_ONBOARDING_LOCALE, getSavedAppLocale, isValidAppLocale } from "../../i18n";
 import {
-  isValidAppSettings,
-  mergeNavigationState,
+  createPreferencesSeqState, invalidatePreferencesSeqState, isValidAppSettings,
+  mergeNavigationState, type PreferencesSeqState,
 } from "./preferencesStorage";
 import { extractHydratedIniSettings, fetchInitialIniSettings } from "./preferencesHydration";
 import { useHardwareAcceleration } from "./useHardwareAcceleration";
-import {
-  PROFILE_BLUR_PERSIST_DEBOUNCE_MS,
-  type ProfileBlurUpdateOptions,
-  useProfileAppearance,
-} from "./useProfileAppearance";
+import { PROFILE_BLUR_PERSIST_DEBOUNCE_MS, type ProfileBlurUpdateOptions, useProfileAppearance } from "./useProfileAppearance";
 
 export * from "./preferencesStorage";
 export { PROFILE_BLUR_PERSIST_DEBOUNCE_MS, type ProfileBlurUpdateOptions };
@@ -30,33 +21,23 @@ export function usePreferences(
   onPatchProtectionChange?: (enabled: boolean) => void,
   onLocaleChange?: (locale: AppLocale) => void
 ) {
-  const [locale, setLocale] = useState<AppLocale>(
-    () => getSavedAppLocale() ?? DEFAULT_ONBOARDING_LOCALE
-  );
+  const [locale, setLocale] = useState<AppLocale>(() => getSavedAppLocale() ?? DEFAULT_ONBOARDING_LOCALE);
+  const [committedLocale, setCommittedLocale] = useState<AppLocale>(locale);
   const [needsLanguageOnboarding, setNeedsLanguageOnboarding] = useState<boolean>(false);
   const [needsFlashOnboarding, setNeedsFlashOnboarding] = useState<boolean>(false);
   const [closeToTray, setCloseToTray] = useState<boolean>(false);
-  const [preferences, setPreferences] = useState<UserPreferences>(() => ({
-    ...DEFAULT_PREFERENCES,
-    language: getSavedAppLocale() ?? DEFAULT_ONBOARDING_LOCALE,
-  }));
+  const [preferences, setPreferences] = useState<UserPreferences>(() => ({ ...DEFAULT_PREFERENCES, language: locale }));
   const [preferencesReady, setPreferencesReady] = useState<boolean>(false);
   const gpu = useHardwareAcceleration();
   const { getGpuSeq, invalidateGpuSeq, hydrateFromIni, applyGpuStatus } = gpu;
-
-  const {
-    profileBlur,
-    wallpaperVisible,
-    hydrateProfileAppearance,
-    updateProfileBlur,
-    updateWallpaperVisible,
-  } = useProfileAppearance();
+  const appearance = useProfileAppearance();
+  const { hydrateProfileAppearance } = appearance;
 
   const [navigationState, setNavigationState] = useState<NavigationState | null>(null);
 
   const localeRef = useRef<AppLocale>(locale);
   const preferencesRef = useRef<UserPreferences>(preferences);
-  const seqRef = useRef({ closeToTray: 0, navigation: 0, locale: 0 });
+  const seqRef = useRef<PreferencesSeqState>(createPreferencesSeqState());
   const callbacksRef = useRef({ onFlashKeyChange, onPatchProtectionChange, onLocaleChange });
   callbacksRef.current = { onFlashKeyChange, onPatchProtectionChange, onLocaleChange };
 
@@ -76,12 +57,15 @@ export function usePreferences(
           if (seqRef.current.locale === initSeq.locale) {
             localeRef.current = hydrated.resolvedLocale;
             setLocale(hydrated.resolvedLocale);
+            setCommittedLocale(hydrated.resolvedLocale);
             setNeedsLanguageOnboarding(hydrated.needsOnboarding);
           }
-          preferencesRef.current = hydrated.preferences;
-          setNeedsFlashOnboarding(hydrated.needsFlashOnboarding);
+          if (seqRef.current.preferences === initSeq.preferences) {
+            preferencesRef.current = hydrated.preferences;
+            setNeedsFlashOnboarding(hydrated.needsFlashOnboarding);
+            setPreferences(hydrated.preferences);
+          }
           if (seqRef.current.closeToTray === initSeq.closeToTray) setCloseToTray(hydrated.closeToTray);
-          setPreferences(hydrated.preferences);
           hydrateProfileAppearance(hydrated.blur, hydrated.wallpaperVisible);
           hydrateFromIni(hydrated.hardwareAcceleration, initGpuSeq);
           if (seqRef.current.navigation === initSeq.navigation) setNavigationState(hydrated.navigation);
@@ -102,24 +86,25 @@ export function usePreferences(
     return () => {
       active = false;
       invalidateGpuSeq();
-      for (const k of ["closeToTray", "navigation", "locale"] as const) {
-        seqRef.current[k] += 1;
-      }
+      invalidatePreferencesSeqState(seqRef.current);
     };
   }, [applyGpuStatus, getGpuSeq, hydrateFromIni, hydrateProfileAppearance, invalidateGpuSeq]);
 
-  const commitPreferences = useCallback((patch: Partial<UserPreferences>, persist = false) => {
+  const commitPreferences = useCallback((patch: Partial<UserPreferences>, persist = false): Promise<void> => {
+    seqRef.current.preferences += 1;
     const next: UserPreferences = { ...preferencesRef.current, ...patch };
     preferencesRef.current = next;
     setPreferences(next);
-    if (persist) settingsIpc.syncUserPreferences(next).catch(() => {});
-    return next;
+    return persist ? Promise.resolve(settingsIpc.syncUserPreferences(next)).catch(() => {}) : Promise.resolve();
   }, []);
 
   const runLocaleIpc = useCallback(
     (seq: number, target: AppLocale, request: Promise<unknown>) => {
       const notify = () => {
-        if (seqRef.current.locale === seq) callbacksRef.current.onLocaleChange?.(target);
+        if (seqRef.current.locale === seq) {
+          setCommittedLocale(target);
+          callbacksRef.current.onLocaleChange?.(target);
+        }
       };
       request.then(notify).catch(notify);
     },
@@ -156,8 +141,16 @@ export function usePreferences(
         changeLanguage(value);
         return;
       }
-      commitPreferences({ [key]: value } as Pick<UserPreferences, K>, true);
-      if (key === "patch48hProtection") callbacksRef.current.onPatchProtectionChange?.(Boolean(value));
+      const syncPromise = commitPreferences({ [key]: value } as Pick<UserPreferences, K>, true);
+      if (key === "patch48hProtection") {
+        const seq = ++seqRef.current.patchProtection;
+        const enabled = Boolean(value);
+        void syncPromise.then(() => {
+          if (seqRef.current.patchProtection === seq) {
+            callbacksRef.current.onPatchProtectionChange?.(enabled);
+          }
+        });
+      }
       if (key === "flashKey") callbacksRef.current.onFlashKeyChange?.(value as FlashKeyPreference);
     },
     [changeLanguage, commitPreferences]
@@ -182,16 +175,14 @@ export function usePreferences(
   }, [commitPreferences, runLocaleIpc]);
 
   const previewOnboardingFlashKey = useCallback(
-    (nextKey: FlashKeyPreference) => {
-      commitPreferences({ flashKey: nextKey });
-    },
+    (nextKey: FlashKeyPreference) => { void commitPreferences({ flashKey: nextKey }); },
     [commitPreferences]
   );
 
   const confirmFlashOnboarding = useCallback(() => {
     const selectedFlashKey = preferencesRef.current.flashKey;
     setNeedsFlashOnboarding(false);
-    commitPreferences({ flashKey: selectedFlashKey }, true);
+    void commitPreferences({ flashKey: selectedFlashKey }, true);
     settingsIpc.completeFlashOnboarding(selectedFlashKey).catch(() => {});
     callbacksRef.current.onFlashKeyChange?.(selectedFlashKey);
   }, [commitPreferences]);
@@ -199,9 +190,7 @@ export function usePreferences(
   const updateCloseToTray = useCallback(
     (enabled: boolean) => {
       setCloseToTray(enabled);
-      runSequencedSettingsUpdate("closeToTray", settingsIpc.setCloseToTray(enabled), (updated) => {
-        setCloseToTray(Boolean(updated.general.closeToTray));
-      });
+      runSequencedSettingsUpdate("closeToTray", settingsIpc.setCloseToTray(enabled), (u) => setCloseToTray(Boolean(u.general.closeToTray)));
     },
     [runSequencedSettingsUpdate]
   );
@@ -209,15 +198,14 @@ export function usePreferences(
   const updateNavigationState = useCallback(
     (patch: NavigationStatePatch) => {
       setNavigationState((prev) => mergeNavigationState(prev, patch));
-      runSequencedSettingsUpdate("navigation", settingsIpc.updateNavigationState(patch), (updated) => {
-        setNavigationState(updated.navigation);
-      });
+      runSequencedSettingsUpdate("navigation", settingsIpc.updateNavigationState(patch), (u) => setNavigationState(u.navigation));
     },
     [runSequencedSettingsUpdate]
   );
 
   return {
     locale,
+    committedLocale,
     needsLanguageOnboarding,
     previewOnboardingLocale,
     confirmLanguageOnboarding,
@@ -229,10 +217,10 @@ export function usePreferences(
     updateCloseToTray,
     preferences,
     updatePreference,
-    profileBlur,
-    updateProfileBlur,
-    wallpaperVisible,
-    updateWallpaperVisible,
+    profileBlur: appearance.profileBlur,
+    updateProfileBlur: appearance.updateProfileBlur,
+    wallpaperVisible: appearance.wallpaperVisible,
+    updateWallpaperVisible: appearance.updateWallpaperVisible,
     hardwareAcceleration: gpu.hardwareAcceleration,
     updateHardwareAcceleration: gpu.updateHardwareAcceleration,
     gpuRestartRequired: gpu.gpuRestartRequired,

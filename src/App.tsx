@@ -51,12 +51,12 @@ function App({ forceStartupLoading }: AppProps = {}) {
   }, []);
 
   const prefs = usePreferences(handleFlashKeyChange, handlePatchProtectionChange);
-  const { locale, preferences, navigationState, updateNavigationState } = prefs;
+  const { locale, committedLocale, preferences, navigationState, updateNavigationState } = prefs;
 
   const lcu = useLcuEvents(preferences.flashKey, {
     onChampionPulled: handleChampionPulled,
     onMatchEnded: handleMatchEnded,
-    locale,
+    locale: committedLocale,
     localeReady: prefs.preferencesReady,
   });
   lcuRef.current = lcu;
@@ -100,9 +100,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
   );
 
   const patch48hProtection = preferences.patch48hProtection ?? true;
-  const aram = useAram(activeTab === "aram", currentChampionId, locale, aramPersistence, preferences.flashKey);
-  const ranked = useRanked(activeTab === "ranked", preferences.flashKey, patch48hProtection, locale, rankedPersistence);
-  const arena = useArena(activeTab === "arena", patch48hProtection, locale, arenaPersistence);
+  const aram = useAram(activeTab === "aram", currentChampionId, committedLocale, aramPersistence, preferences.flashKey);
+  const ranked = useRanked(activeTab === "ranked", preferences.flashKey, patch48hProtection, committedLocale, rankedPersistence);
+  const arena = useArena(activeTab === "arena", patch48hProtection, committedLocale, arenaPersistence);
 
   useEffect(() => {
     patchChangeHandlersRef.current = [ranked.handlePatchProtectionChange, arena.handlePatchProtectionChange, aram.handlePatchProtectionChange];
@@ -116,7 +116,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
   useCacheClearInvalidation({ onInvalidateBuilds: handleInvalidateBuildsCache });
 
-  const playerProfile = usePlayerProfile(lcu.summoner, locale);
+  const playerProfile = usePlayerProfile(lcu.summoner, committedLocale);
 
   const startupEnabled = forceStartupLoading ?? import.meta.env.MODE !== "test";
   const prefersReducedMotion = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);

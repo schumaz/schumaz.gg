@@ -7,6 +7,26 @@ import {
 export const DEFAULT_PROFILE_BLUR = 10;
 export const MAX_PROFILE_BLUR_PX = 32;
 
+export interface PreferencesSeqState {
+  closeToTray: number;
+  navigation: number;
+  locale: number;
+  preferences: number;
+  patchProtection: number;
+}
+
+export function createPreferencesSeqState(): PreferencesSeqState {
+  return { closeToTray: 0, navigation: 0, locale: 0, preferences: 0, patchProtection: 0 };
+}
+
+export function invalidatePreferencesSeqState(seq: PreferencesSeqState): void {
+  seq.closeToTray += 1;
+  seq.navigation += 1;
+  seq.locale += 1;
+  seq.preferences += 1;
+  seq.patchProtection += 1;
+}
+
 export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   savedAramMode: null,
   profileMatchModeFilter: "all",

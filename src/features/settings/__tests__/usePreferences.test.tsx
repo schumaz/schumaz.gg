@@ -114,7 +114,9 @@ describe("usePreferences (MAX-10.1 StrictMode purity & ref-backed updates)", () 
     expect(settingsIpc.syncUserPreferences).toHaveBeenLastCalledWith(
       expect.objectContaining({ patch48hProtection: false })
     );
-    expect(onPatchProtectionChange).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(onPatchProtectionChange).toHaveBeenCalledTimes(1);
+    });
     expect(onPatchProtectionChange).toHaveBeenCalledWith(false);
 
     act(() => {
@@ -137,6 +139,9 @@ describe("usePreferences (MAX-10.1 StrictMode purity & ref-backed updates)", () 
     expect(settingsIpc.syncUserPreferences).toHaveBeenCalledTimes(3);
     expect(settingsIpc.completeLanguageOnboarding).toHaveBeenCalledTimes(1);
     expect(settingsIpc.completeLanguageOnboarding).toHaveBeenCalledWith("en_US");
+    await waitFor(() => {
+      expect(onLocaleChange).toHaveBeenCalledTimes(2);
+    });
 
     act(() => {
       result.current.confirmFlashOnboarding();
