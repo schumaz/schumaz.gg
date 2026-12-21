@@ -1,6 +1,6 @@
 use super::super::analytics::versions::derive_patch_major_minor;
 use super::super::items::get_dynamic_item_classifications;
-use super::super::models::DataDragonCache;
+use super::super::models::{DDRAGON_ITEM_TOOLTIPS_VERSION, DataDragonCache};
 use super::augment_interpolate::has_raw_riot_augment_markup;
 use crate::build_provider::analytics::aram::is_internal_augment_key;
 use crate::models::AppLocale;
@@ -152,6 +152,11 @@ pub(super) fn should_recheck_current_patch(
     }
 }
 
+/// Returns `true` when cached item tooltips were parsed with an older parser revision.
+pub(super) fn needs_item_tooltips_backfill(cache: &DataDragonCache) -> bool {
+    !cache.items.is_empty() && cache.item_tooltips_version < DDRAGON_ITEM_TOOLTIPS_VERSION
+}
+
 /// Returns `true` when an existing cached DataDragon payload for the current patch
 /// is missing Arena augments, tooltips (`items`/`spells`/runes/abilities), or catalog fields.
 pub(super) fn needs_ddragon_backfill(cache: &DataDragonCache, is_official_cdn: bool) -> bool {
@@ -167,6 +172,7 @@ pub(super) fn needs_ddragon_backfill(cache: &DataDragonCache, is_official_cdn: b
             || get_dynamic_item_classifications().is_some_and(|cls| cls.map30_items.is_empty()));
 
     let needs_tooltips = cache.items.is_empty()
+        || needs_item_tooltips_backfill(cache)
         || cache.spells.is_empty()
         || (!cache.runes.is_empty() && !cache.runes.values().any(|r| !r.short_desc.is_empty()))
         || !cache.spells.values().any(|s| !s.description.is_empty())

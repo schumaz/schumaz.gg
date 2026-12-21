@@ -3,8 +3,9 @@ use super::super::models::DataDragonCache;
 use super::disk::{is_persistable_ddragon_cache, persist_ddragon_arc_if_complete};
 use super::fetch::{fetch_ddragon_versions, load_ddragon_bundle_for_version};
 use super::patch_state::{
-    BgPatchCheckGuard, is_ddragon_version_current, needs_ddragon_backfill, patch_state_snapshot,
-    record_latest_known_version, record_version_check_attempt, should_recheck_current_patch,
+    BgPatchCheckGuard, is_ddragon_version_current, needs_ddragon_backfill,
+    needs_item_tooltips_backfill, patch_state_snapshot, record_latest_known_version,
+    record_version_check_attempt, should_recheck_current_patch,
 };
 use crate::models::AppLocale;
 use std::collections::HashMap;
@@ -243,6 +244,7 @@ pub async fn get_or_init_ddragon_cache_for_locale(
         && is_ddragon_version_current(&cached.version, patch_snap.latest_known_version.as_deref())
     {
         if !is_persistable_ddragon_cache(cached)
+            || needs_item_tooltips_backfill(cached)
             || should_recheck_current_patch(
                 &cached.version,
                 patch_snap.last_check_elapsed,
@@ -262,7 +264,7 @@ pub async fn get_or_init_ddragon_cache_for_locale(
         && let Some(cached) = guard.get(&locale)
         && is_ddragon_version_current(&cached.version, patch_snap.latest_known_version.as_deref())
     {
-        if !is_persistable_ddragon_cache(cached) {
+        if !is_persistable_ddragon_cache(cached) || needs_item_tooltips_backfill(cached) {
             spawn_background_patch_check(client, locale);
         }
         crate::logging::metrics::record_cache_ram_hit();
@@ -285,6 +287,7 @@ pub async fn get_or_init_ddragon_cache_for_locale(
             .await;
         }
         if !is_persistable_ddragon_cache(&disk_cached)
+            || needs_item_tooltips_backfill(&disk_cached)
             || should_recheck_current_patch(
                 &disk_cached.version,
                 patch_snap.last_check_elapsed,

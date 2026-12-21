@@ -1,20 +1,12 @@
 use super::super::models::ItemMetadata;
+use super::tooltip_cleanup::{
+    attach_label_colons, clean_item_line_artifacts, find_ascii_ci, insert_glued_section_breaks,
+    strip_zero_cooldown_placeholders,
+};
 use std::collections::HashMap;
 
 const MAX_ITEM_STATS_LINES: usize = 8;
-const MAX_ITEM_FALLBACK_DESC_CHARS: usize = 220;
-
-fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    let h = haystack.as_bytes();
-    let n = needle.as_bytes();
-    if n.len() > h.len() {
-        return None;
-    }
-    h.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n))
-}
+const MAX_ITEM_FALLBACK_DESC_CHARS: usize = 360;
 
 /// Extracts the inner substring of the first `<tag>...</tag>` block (ASCII case-insensitive).
 fn extract_xml_block<'a>(raw: &'a str, tag: &str) -> Option<&'a str> {
@@ -44,48 +36,6 @@ fn strip_xml_block(raw: &str, tag: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// Joins item effect titles (`</passive><br>`, `</active><br>`, etc.) with `": "` when no colon is present.
-fn attach_label_colons(raw: &str) -> String {
-    let mut current = raw.to_string();
-    for tag in ["passive", "active", "unique", "aura"] {
-        let close = format!("</{tag}>");
-        let mut next = String::with_capacity(current.len() + 8);
-        let mut rest = current.as_str();
-        while let Some(pos) = find_ascii_ci(rest, &close) {
-            let prefix = &rest[..pos];
-            next.push_str(prefix);
-            let after_close = &rest[pos + close.len()..];
-            let trimmed_after = after_close.trim_start_matches(' ');
-            let br_len = if trimmed_after.len() >= 4
-                && trimmed_after.as_bytes()[..4].eq_ignore_ascii_case(b"<br>")
-            {
-                Some(4)
-            } else if trimmed_after.len() >= 5
-                && trimmed_after.as_bytes()[..5].eq_ignore_ascii_case(b"<br/>")
-            {
-                Some(5)
-            } else if trimmed_after.len() >= 6
-                && trimmed_after.as_bytes()[..6].eq_ignore_ascii_case(b"<br />")
-            {
-                Some(6)
-            } else {
-                None
-            };
-            if let Some(blen) = br_len {
-                let already_colon = next.trim_end().ends_with(':');
-                next.push_str(if already_colon { " " } else { ": " });
-                rest = &trimmed_after[blen..];
-            } else {
-                next.push_str(&rest[pos..pos + close.len()]);
-                rest = after_close;
-            }
-        }
-        next.push_str(rest);
-        current = next;
-    }
-    current
 }
 
 fn decode_html_entities(input: &str) -> String {
@@ -191,22 +141,36 @@ pub fn extract_item_stats(description: &str) -> Vec<String> {
         .collect()
 }
 
-/// Resolves a concise item summary preferring DataDragon `plaintext`, falling back to a sanitized
-/// non-stats summary from `description` when `plaintext` is empty (e.g. modern & Arena items).
+/// Extracts a clean item effect summary preferring DataDragon `description` (source of truth in
+/// modern patches, since `plaintext` often holds stale text from unrelated/reworked items).
+///
+/// Stat-only items with `<stats>` and no passive/active effects return `""` to avoid redundant or
+/// obsolete `plaintext` hints. Legacy items with neither `<stats>` nor effect body fall back to
+/// sanitized `plaintext`.
 pub fn extract_item_plaintext(plaintext: &str, description: &str) -> String {
-    let clean_plain = sanitize_ddragon_html(plaintext);
-    if !clean_plain.is_empty() {
-        return clean_plain;
+    if !description.trim().is_empty() {
+        let without_stats = strip_xml_block(description, "stats");
+        let without_rules = strip_xml_block(&without_stats, "rules");
+        let without_jade_rules = strip_xml_block(&without_rules, "jadeRules");
+        let without_flavor = strip_xml_block(&without_jade_rules, "flavorText");
+        let with_breaks = insert_glued_section_breaks(&without_flavor);
+        let without_zero_cd = strip_zero_cooldown_placeholders(&with_breaks);
+        let with_colons = attach_label_colons(&without_zero_cd);
+        let sanitized = sanitize_ddragon_html(&with_colons);
+        let cleaned = sanitized
+            .lines()
+            .map(clean_item_line_artifacts)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !cleaned.is_empty() {
+            return truncate_on_word_boundary(&cleaned, MAX_ITEM_FALLBACK_DESC_CHARS);
+        }
+        if !extract_item_stats(description).is_empty() {
+            return String::new();
+        }
     }
-    if description.trim().is_empty() {
-        return String::new();
-    }
-    let without_stats = strip_xml_block(description, "stats");
-    let without_rules = strip_xml_block(&without_stats, "rules");
-    let without_flavor = strip_xml_block(&without_rules, "flavorText");
-    let with_colons = attach_label_colons(&without_flavor);
-    let sanitized = sanitize_ddragon_html(&with_colons);
-    truncate_on_word_boundary(&sanitized, MAX_ITEM_FALLBACK_DESC_CHARS)
+    sanitize_ddragon_html(plaintext)
 }
 
 /// Parses DataDragon `{locale}/item.json` into a lightweight tooltip metadata map keyed by item ID.
@@ -221,7 +185,13 @@ pub fn parse_ddragon_items(items_json: &serde_json::Value) -> HashMap<i32, ItemM
             continue;
         };
         let raw_name = item_val.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        let name = sanitize_ddragon_html(raw_name);
+        let sanitized_name = sanitize_ddragon_html(raw_name);
+        let name = sanitized_name
+            .lines()
+            .next()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
         if name.is_empty() {
             continue;
         }

@@ -4,11 +4,15 @@ use super::fetch::{
     fetch_ddragon_versions, versions_url_for_base,
 };
 use super::patch_state::{
-    BgPatchCheckGuard, DDRAGON_PATCH_RECHECK_MIN_BACKOFF, clear_patch_state, patch_state_snapshot,
-    record_version_check_attempt, should_recheck_current_patch,
+    BgPatchCheckGuard, DDRAGON_PATCH_RECHECK_MIN_BACKOFF, clear_patch_state, needs_ddragon_backfill,
+    patch_state_snapshot, record_version_check_attempt, should_recheck_current_patch,
 };
 use crate::build_provider::items::TEST_CLASSIFICATION_MUTEX;
-use crate::build_provider::models::DataDragonCache;
+use crate::build_provider::models::{
+    ChampionAbilityMetadata, ChampionProfile, DDRAGON_ITEM_TOOLTIPS_VERSION, DataDragonCache,
+    ItemMetadata, RuneMetadata, RuneTreeCatalog, SpellMetadata,
+};
+use crate::models::ArenaAugmentMetadata;
 use crate::models::AppLocale;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -212,4 +216,50 @@ async fn test_fetch_ddragon_versions_cooldown_short_circuits_and_refresh_falls_b
         g.remove(&AppLocale::EnUs);
     }
     clear_ddragon_versions_cooldown_for_base(&base_url);
+}
+
+#[test]
+fn test_needs_ddragon_backfill_detects_outdated_item_tooltips_version() {
+    let mut cache = DataDragonCache {
+        version: "16.24.1".to_string(),
+        item_tooltips_version: 0,
+        ..Default::default()
+    };
+    cache.items.insert(3118, ItemMetadata::default());
+    cache.spells.insert(
+        4,
+        SpellMetadata {
+            id: 4,
+            description: "Flash".to_string(),
+            ..Default::default()
+        },
+    );
+    cache.runes.insert(
+        8112,
+        RuneMetadata {
+            id: 8112,
+            short_desc: "Damage".to_string(),
+            ..Default::default()
+        },
+    );
+    cache.rune_trees.push(RuneTreeCatalog::default());
+    cache.champion_abilities.insert(
+        103,
+        vec![ChampionAbilityMetadata::default()],
+    );
+    cache.champion_profiles.insert(103, ChampionProfile::default());
+    cache.arena_augments.insert(
+        1,
+        ArenaAugmentMetadata {
+            id: 1,
+            name: "Aug".to_string(),
+            ability_slot: Some("Q".to_string()),
+            ..Default::default()
+        },
+    );
+    cache.item_classifications.map11_items.insert(3118);
+
+    assert!(needs_ddragon_backfill(&cache, false));
+    cache.item_tooltips_version = DDRAGON_ITEM_TOOLTIPS_VERSION;
+    assert!(!needs_ddragon_backfill(&cache, false));
 }

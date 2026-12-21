@@ -10,6 +10,7 @@ pub mod item_parser;
 pub mod metadata;
 mod parsers;
 mod patch_state;
+mod tooltip_cleanup;
 pub mod tooltip_parser;
 
 pub(crate) use augment_interpolate::{has_raw_riot_augment_markup, strip_riot_inline_markup};
@@ -43,6 +44,9 @@ pub fn peek_cached_ddragon_version(locale: AppLocale) -> Option<String> {
 #[cfg(test)]
 #[path = "ddragon/augment_interpolate_tests.rs"]
 mod augment_interpolate_tests;
+#[cfg(test)]
+#[path = "ddragon/backfill_tests.rs"]
+mod backfill_tests;
 #[cfg(test)]
 #[path = "ddragon/cache_tests.rs"]
 mod cache_tests;

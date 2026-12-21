@@ -128,6 +128,10 @@ pub struct SpellMetadata {
     pub cooldown_secs: Option<i32>,
 }
 
+/// Schema revision for parsed `DataDragonCache::items` tooltip fields (`stats` + `plaintext`).
+/// Incrementing this automatically triggers a background DataDragon refresh for cached patches.
+pub const DDRAGON_ITEM_TOOLTIPS_VERSION: u8 = 2;
+
 /// In-memory cache holding champion, rune, spell, item, and Arena augment metadata from DataDragon/CDragon.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct DataDragonCache {
@@ -138,6 +142,8 @@ pub struct DataDragonCache {
     pub spells: HashMap<i32, SpellMetadata>,
     #[serde(default)]
     pub items: HashMap<i32, ItemMetadata>,
+    #[serde(default)]
+    pub item_tooltips_version: u8,
     #[serde(default)]
     pub arena_augments: HashMap<i32, ArenaAugmentMetadata>,
     #[serde(default)]

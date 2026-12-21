@@ -93,6 +93,12 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
                     "plaintext": "Increases Ability Power",
                     "description": "<mainText><stats><attention>80</attention> Ability Power</stats></mainText>"
                 },
+                "9952": {
+                    "name": "Passive Disk Item",
+                    "gold": { "total": 2700 },
+                    "plaintext": "Partner with an ally",
+                    "description": "<mainText><stats><attention>90</attention> Ability Power</stats><br><br><passive>Arcane</passive><br>Burns targets.</mainText>"
+                },
                 "9951": { "name": "Evolved Disk Item", "inStore": false, "specialRecipe": 9950 }
             }
         })))
@@ -137,7 +143,13 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
     let item = hydrated.items.get(&9950).expect("Item hydrated from .lz4");
     assert_eq!(item.gold_total, 2800);
     assert_eq!(item.stats, vec!["80 Ability Power"]);
-    assert_eq!(item.plaintext, "Increases Ability Power");
+    assert!(item.plaintext.is_empty());
+    let passive_item = hydrated.items.get(&9952).expect("Passive item hydrated from .lz4");
+    assert_eq!(passive_item.plaintext, "Arcane: Burns targets.");
+    assert_eq!(
+        hydrated.item_tooltips_version,
+        crate::models::DDRAGON_ITEM_TOOLTIPS_VERSION
+    );
     assert_eq!(
         hydrated.runes.get(&8112).unwrap().short_desc,
         "Hitting a champion with 3 separate attacks deals bonus adaptive damage."

@@ -2,7 +2,9 @@ use super::super::analytics::cooldown::{
     FAILURE_COOLDOWN_TTL, FailureCooldownStore, is_cooldown_status,
 };
 use super::super::items::set_dynamic_item_classifications;
-use super::super::models::{DataDragonCache, ItemClassificationCache};
+use super::super::models::{
+    DDRAGON_ITEM_TOOLTIPS_VERSION, DataDragonCache, ItemClassificationCache,
+};
 use super::augments::fetch_arena_augments_catalog;
 use super::cache::DataDragonDiskBundle;
 use super::catalog_parsers::{parse_all_ddragon_champion_profiles, parse_ddragon_rune_trees};
@@ -250,6 +252,12 @@ pub(super) async fn load_ddragon_bundle_for_version(
     let runes = parse_ddragon_runes(&runes_json)?;
     let rune_trees = parse_ddragon_rune_trees(&runes_json);
 
+    let item_tooltips_version = if items.is_empty() {
+        0
+    } else {
+        DDRAGON_ITEM_TOOLTIPS_VERSION
+    };
+
     Ok(DataDragonDiskBundle {
         ddragon: DataDragonCache {
             version: version.to_string(),
@@ -257,6 +265,7 @@ pub(super) async fn load_ddragon_bundle_for_version(
             runes,
             spells,
             items,
+            item_tooltips_version,
             arena_augments,
             champion_abilities,
             champion_profiles,
