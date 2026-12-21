@@ -26,6 +26,9 @@ export * from "./utils/spells";
 
 export interface AppProps { forceStartupLoading?: boolean; }
 
+const isSpellsEditBlocked = (cur: ReturnType<typeof useLcuEvents>): boolean =>
+  cur.build?.supports_spells === false || isSpellsLockedPhase(cur.gameflowPhase, cur.champSelect?.is_lobby_preselect) || isArenaBuildContext(cur.build, cur.champSelect);
+
 function App({ forceStartupLoading }: AppProps = {}) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("profile");
   const patchChangeHandlersRef = useRef<Array<() => void>>([]);
@@ -37,7 +40,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
   const handleFlashKeyChange = useCallback((newFlashKey: FlashKeyPreference) => {
     const cur = lcuRef.current;
-    if (!cur || isSpellsLockedPhase(cur.gameflowPhase, cur.champSelect?.is_lobby_preselect) || isArenaBuildContext(cur.build, cur.champSelect)) return;
+    if (!cur || isSpellsEditBlocked(cur)) return;
     const reordered = computeOrderedSpells(cur.build?.spells, cur.selectedSpellPairIndex, cur.build?.spell_options, newFlashKey, cur.spellsInverted);
     if (reordered.length >= 2) injectorIpc.injectSummonerSpells(reordered[0].id, reordered[1].id, cur.build?.champion_id ?? null).catch(() => {});
   }, []);
@@ -116,9 +119,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const playerProfile = usePlayerProfile(lcu.summoner, locale);
 
   const startupEnabled = forceStartupLoading ?? import.meta.env.MODE !== "test";
-  const prefersReducedMotion =
-    typeof window !== "undefined" &&
-    (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
+  const prefersReducedMotion = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
 
   const criticalImageUrls = useMemo(() => {
     const urls = [appIconUrl, resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)];
@@ -142,7 +143,16 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const hasProfileWallpaper = activeTab === "profile" && prefs.wallpaperVisible;
 
   const handleInvertSpells = useCallback(() => {
-    prefs.updatePreference("flashKey", preferences.flashKey === "D" ? "F" : "D");
+    const cur = lcuRef.current;
+    if (!cur || isSpellsEditBlocked(cur)) return;
+    const ordered = cur.orderedSpells;
+    if (ordered.length < 2) return;
+    if (ordered.some((spell) => spell.id === 4)) {
+      prefs.updatePreference("flashKey", preferences.flashKey === "D" ? "F" : "D");
+      return;
+    }
+    cur.setSpellsInverted((prev) => !prev);
+    injectorIpc.injectSummonerSpells(ordered[1].id, ordered[0].id, cur.build?.champion_id ?? null).catch(() => {});
   }, [prefs.updatePreference, preferences.flashKey]);
 
   const hasOnboardingOverlay = !boot.isBooting && prefs.preferencesReady && (prefs.needsLanguageOnboarding || prefs.needsFlashOnboarding);
@@ -221,23 +231,11 @@ function App({ forceStartupLoading }: AppProps = {}) {
           />
 
           {boot.isBooting ? (
-            <StartupLoadingScreen
-              progress={boot.progress}
-              stageKey={boot.stageKey}
-              isExiting={boot.isExiting}
-            />
+            <StartupLoadingScreen progress={boot.progress} stageKey={boot.stageKey} isExiting={boot.isExiting} />
           ) : !prefs.preferencesReady ? null : prefs.needsLanguageOnboarding ? (
-            <LanguageOnboardingModal
-              selectedLocale={locale}
-              onSelectLocale={prefs.previewOnboardingLocale}
-              onConfirm={prefs.confirmLanguageOnboarding}
-            />
+            <LanguageOnboardingModal selectedLocale={locale} onSelectLocale={prefs.previewOnboardingLocale} onConfirm={prefs.confirmLanguageOnboarding} />
           ) : prefs.needsFlashOnboarding ? (
-            <FlashOnboardingModal
-              selectedFlashKey={preferences.flashKey}
-              onSelectFlashKey={prefs.previewOnboardingFlashKey}
-              onConfirm={prefs.confirmFlashOnboarding}
-            />
+            <FlashOnboardingModal selectedFlashKey={preferences.flashKey} onSelectFlashKey={prefs.previewOnboardingFlashKey} onConfirm={prefs.confirmFlashOnboarding} />
           ) : null}
         </ShellErrorBoundary>
       </main>
