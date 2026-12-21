@@ -90,7 +90,6 @@ export function useRanked(
       onNavigationPatch?.({
         rankedFilterRegion: next.region,
         rankedFilterTier: next.tier,
-        rankedFilterLane: next.lane,
         rankedFilterPatch: next.patch ?? "",
       }),
     onResetDetailSelections: () => {
@@ -113,7 +112,7 @@ export function useRanked(
   const handleTierListFilterChange = useCallback(
     (filterType: "position" | "tier" | "region" | "patch", value: string) => {
       commitFilters(applyTierListFilterChange(latestRef.current.filters, filterType, value), {
-        persist: true,
+        persist: filterType !== "position",
         clearTierError: filterType !== "position",
       });
     },
@@ -162,7 +161,7 @@ export function useRanked(
         filterType,
         value
       );
-      commitFilters(nextFilters, { persist: true, clearTierError: true });
+      commitFilters(nextFilters, { persist: filterType !== "position", clearTierError: true });
       if (currentChamp) {
         const updatedChamp = nextLane !== currentChamp.lane ? { ...currentChamp, lane: nextLane } : currentChamp;
         setSelectedChampion(updatedChamp);

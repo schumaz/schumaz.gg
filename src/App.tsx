@@ -90,8 +90,8 @@ function App({ forceStartupLoading }: AppProps = {}) {
 
   const hasNavigationState = navigationState !== null;
   const rankedPersistence = useMemo(
-    () => ({ savedFilters: hasNavigationState ? { region: navigationState.rankedFilterRegion, tier: navigationState.rankedFilterTier, lane: navigationState.rankedFilterLane, patch: navigationState.rankedFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
-    [hasNavigationState, navigationState?.rankedFilterRegion, navigationState?.rankedFilterTier, navigationState?.rankedFilterLane, navigationState?.rankedFilterPatch, updateNavigationState]
+    () => ({ savedFilters: hasNavigationState ? { region: navigationState.rankedFilterRegion, tier: navigationState.rankedFilterTier, patch: navigationState.rankedFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
+    [hasNavigationState, navigationState?.rankedFilterRegion, navigationState?.rankedFilterTier, navigationState?.rankedFilterPatch, updateNavigationState]
   );
 
   const arenaPersistence = useMemo(

@@ -74,14 +74,18 @@ describe("useRanked hook state and filter preservation", () => {
       lane: "all",
       patch: "16.22",
     });
-    expect(onNavigationPatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        rankedFilterRegion: "br",
-        rankedFilterTier: "diamond_plus",
-        rankedFilterLane: "all",
-        rankedFilterPatch: "16.22",
-      })
-    );
+    expect(onNavigationPatch).toHaveBeenCalledWith({
+      rankedFilterRegion: "br",
+      rankedFilterTier: "diamond_plus",
+      rankedFilterPatch: "16.22",
+    });
+
+    onNavigationPatch.mockClear();
+    act(() => {
+      result.current.handleTierListFilterChange("position", "mid");
+    });
+    expect(result.current.filters.lane).toBe("mid");
+    expect(onNavigationPatch).not.toHaveBeenCalled();
   });
 
   it("switches rune pages and build options locally in Ranked without injecting anything into the game", async () => {

@@ -81,7 +81,6 @@ export interface UseRankedPersistenceOptions {
   savedFilters?: {
     region?: string | null;
     tier?: string | null;
-    lane?: string | null;
     patch?: string | null;
   };
   onNavigationPatch?: (patch: NavigationStatePatch) => void;
@@ -93,10 +92,8 @@ export function extractIniRankedFilters(
   return {
     region: sf.region?.trim() || DEFAULT_RANKED_FILTERS.region,
     tier: sf.tier?.trim() || DEFAULT_RANKED_FILTERS.tier,
-    lane:
-      sf.lane && VALID_LANES.has(sf.lane)
-        ? (sf.lane as RankedLaneFilter)
-        : DEFAULT_RANKED_FILTERS.lane,
+    // Lane filter is session-only and must always start at "all" on app launch.
+    lane: DEFAULT_RANKED_FILTERS.lane,
     patch: sf.patch?.trim() ? sf.patch.trim() : null,
   };
 }

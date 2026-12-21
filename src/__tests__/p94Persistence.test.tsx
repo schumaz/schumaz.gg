@@ -177,24 +177,48 @@ describe("P9.4 Persistent Disk Cache & UserSettings.ini Integration", () => {
 
       const rankedHook = renderHook(() =>
         useRanked(false, "D", true, "pt_BR", {
-          savedFilters: { region: "kr", tier: "diamond_plus", lane: "mid", patch: "16.22" },
+          savedFilters: { region: "kr", tier: "diamond_plus", patch: "16.22" },
           onNavigationPatch,
         })
       );
 
       expect(rankedHook.result.current.filters.region).toBe("kr");
+      expect(rankedHook.result.current.filters.lane).toBe("all");
+
+      act(() => {
+        rankedHook.result.current.handleTierListFilterChange("position", "mid");
+      });
+      expect(rankedHook.result.current.filters.lane).toBe("mid");
+      expect(onNavigationPatch).not.toHaveBeenCalledWith(
+        expect.objectContaining({ rankedFilterLane: expect.anything() })
+      );
 
       act(() => {
         rankedHook.result.current.handleTierListFilterChange("region", "br");
       });
 
+      expect(rankedHook.result.current.filters.lane).toBe("mid");
       expect(onNavigationPatch).toHaveBeenCalledWith({
         rankedFilterRegion: "br",
         rankedFilterTier: "diamond_plus",
-        rankedFilterLane: "mid",
         rankedFilterPatch: "16.22",
       });
       expect(localStorage.getItem("schumaz_ranked_filters")).toBeNull();
+
+      // Simulates closing and reopening the app: lane resets to "all" while region/tier/patch persist.
+      rankedHook.unmount();
+      const reopenedRankedHook = renderHook(() =>
+        useRanked(false, "D", true, "pt_BR", {
+          savedFilters: { region: "br", tier: "diamond_plus", patch: "16.22" },
+          onNavigationPatch,
+        })
+      );
+      expect(reopenedRankedHook.result.current.filters).toEqual({
+        region: "br",
+        tier: "diamond_plus",
+        lane: "all",
+        patch: "16.22",
+      });
 
       const arenaHook = renderHook(() =>
         useArena(false, true, "pt_BR", {
