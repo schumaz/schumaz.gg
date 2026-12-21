@@ -145,9 +145,11 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     };
   }, [locale, fetchProfile]);
 
+  const summonerId = summoner?.summonerId ?? null;
+
   // LCU connection / account switch handling with Stale-While-Revalidate (> 5 min)
   useEffect(() => {
-    if (!summoner) {
+    if (summonerId === null) {
       fetchSeqRef.current += 1;
       lastSummonerIdRef.current = null;
       isFetchingRef.current = false;
@@ -158,49 +160,52 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
       return;
     }
 
-    if (lastSummonerIdRef.current !== summoner.summonerId) {
-      lastSummonerIdRef.current = summoner.summonerId;
-      isFetchingRef.current = false;
-      refreshCooldownUntilMsRef.current = 0;
-      setProfileLoading(false);
-      setRefreshCooldownUntilMs(0);
+    lastSummonerIdRef.current = summonerId;
+    isFetchingRef.current = false;
+    refreshCooldownUntilMsRef.current = 0;
+    setProfileLoading(false);
+    setRefreshCooldownUntilMs(0);
 
-      let cancelled = false;
-      const connectSeq = ++fetchSeqRef.current;
-
-      const hydrateAndRevalidate = async () => {
-        try {
-          const cached = await profileIpc.getCachedPlayerProfile(summoner.summonerId);
-          if (cancelled || fetchSeqRef.current !== connectSeq) return;
-          if (
-            isValidCachedProfileResult(cached) &&
-            cached.profile.summoner.summonerId === summoner.summonerId
-          ) {
-            setProfile(cached.profile);
-            setProfileError(null);
-            setProfileInitialReady(true);
-            if (!cached.isStale) return;
-            await fetchProfile(false, true, false);
-            return;
-          }
-        } catch {
-          // Fall through to live fetch
-        }
-
-        if (!cancelled && fetchSeqRef.current === connectSeq) {
-          await fetchProfile(false, false, true);
-        }
-        if (!cancelled) {
-          setProfileInitialReady(true);
-        }
-      };
-
-      hydrateAndRevalidate();
-      return () => {
-        cancelled = true;
-      };
+    if (profileRef.current?.summoner.summonerId !== summonerId) {
+      setProfile(null);
+      setProfileError(null);
     }
-  }, [summoner, fetchProfile]);
+
+    let cancelled = false;
+    const connectSeq = ++fetchSeqRef.current;
+
+    const hydrateAndRevalidate = async () => {
+      try {
+        const cached = await profileIpc.getCachedPlayerProfile(summonerId);
+        if (cancelled || fetchSeqRef.current !== connectSeq) return;
+        if (
+          isValidCachedProfileResult(cached) &&
+          cached.profile.summoner.summonerId === summonerId
+        ) {
+          setProfile(cached.profile);
+          setProfileError(null);
+          setProfileInitialReady(true);
+          if (!cached.isStale) return;
+          await fetchProfile(false, true, false);
+          return;
+        }
+      } catch {
+        // Fall through to live fetch
+      }
+
+      if (!cancelled && fetchSeqRef.current === connectSeq) {
+        await fetchProfile(false, false, true);
+      }
+      if (!cancelled) {
+        setProfileInitialReady(true);
+      }
+    };
+
+    hydrateAndRevalidate();
+    return () => {
+      cancelled = true;
+    };
+  }, [summonerId, fetchProfile]);
 
   // Force refresh on post-match events (`profile-refresh-requested` / `match-ended`)
   useEffect(() => {
@@ -209,7 +214,7 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     const setup = async () => {
       try {
         const unlisten = await profileIpc.onProfileRefreshRequested(() => {
-          if (!disposed && summoner) {
+          if (!disposed && summonerRef.current) {
             isFetchingRef.current = false;
             fetchProfile(false, true, true);
           }
@@ -230,7 +235,7 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
       unlistenRefresh?.();
       unlistenRefresh = undefined;
     };
-  }, [summoner, fetchProfile]);
+  }, [fetchProfile]);
 
   return {
     profile,

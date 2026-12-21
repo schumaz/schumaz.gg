@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { profileIpc, type UnlistenFn } from "../../../services/ipc";
@@ -96,7 +97,7 @@ describe("usePlayerProfile refresh listener cleanup", () => {
     expect(getPlayerProfileSpy).not.toHaveBeenCalled();
   });
 
-  it("disposes pending subscription on re-subscribe and keeps only the latest listener active", async () => {
+  it("disposes pending subscription on StrictMode remount and keeps only the latest listener active", async () => {
     const summonerA = makeSummoner(777, "FirstUser");
     const summonerB = makeSummoner(888, "SecondUser");
 
@@ -122,13 +123,13 @@ describe("usePlayerProfile refresh listener cleanup", () => {
 
     const { result, rerender, unmount } = renderHook(
       ({ summoner }: { summoner: SummonerInfo }) => usePlayerProfile(summoner, "pt_BR"),
-      { initialProps: { summoner: summonerA } }
+      { initialProps: { summoner: summonerA }, wrapper: StrictMode }
     );
     await waitFor(() => {
       expect(result.current.profile?.summoner.summonerId).toBe(777);
     });
 
-    // Re-run effect before first subscription resolves (same race as StrictMode remount).
+    // Account switch must keep the single active listener instead of re-subscribing.
     rerender({ summoner: summonerB });
     await waitFor(() => {
       expect(result.current.profile?.summoner.summonerId).toBe(888);
@@ -164,5 +165,81 @@ describe("usePlayerProfile refresh listener cleanup", () => {
     unmount();
     expect(secondSub.unlisten).toHaveBeenCalledTimes(1);
     expect(firstSub.unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not abort hydration or re-subscribe listeners when summoner reference changes with same summonerId", async () => {
+    const summonerRef1 = makeSummoner(777, "Schuma");
+    const summonerRef2 = { ...summonerRef1, gameName: "SchumaUpdated" };
+    const cachedDeferred = createDeferred<CachedProfileResult | null>();
+    const unlisten = vi.fn<UnlistenFn>();
+    let refreshHandler: (() => void) | undefined;
+
+    const cachedSpy = vi
+      .spyOn(profileIpc, "getCachedPlayerProfile")
+      .mockImplementation(() => cachedDeferred.promise);
+    const getPlayerProfileSpy = vi
+      .spyOn(profileIpc, "getPlayerProfile")
+      .mockResolvedValue(makeProfile(777, "SchumaUpdated"));
+    const onRefreshSpy = vi
+      .spyOn(profileIpc, "onProfileRefreshRequested")
+      .mockImplementation(async (handler) => {
+        refreshHandler = handler;
+        return unlisten;
+      });
+
+    const { result, rerender } = renderHook(
+      ({ summoner }: { summoner: SummonerInfo }) => usePlayerProfile(summoner, "pt_BR"),
+      { initialProps: { summoner: summonerRef1 } }
+    );
+
+    await waitFor(() => expect(cachedSpy).toHaveBeenCalledTimes(1));
+    rerender({ summoner: summonerRef2 });
+
+    expect(cachedSpy).toHaveBeenCalledTimes(1);
+    expect(onRefreshSpy).toHaveBeenCalledTimes(1);
+    expect(unlisten).not.toHaveBeenCalled();
+
+    await act(async () => {
+      cachedDeferred.resolve(makeFreshCache(777, "Schuma"));
+      await cachedDeferred.promise;
+    });
+
+    expect(result.current.profile?.summoner.summonerId).toBe(777);
+    expect(result.current.profileInitialReady).toBe(true);
+
+    await act(async () => {
+      refreshHandler?.();
+    });
+    expect(getPlayerProfileSpy).toHaveBeenCalledWith(true);
+  });
+
+  it("clears previous account profile and error immediately on account switch A -> B", async () => {
+    const summonerA = makeSummoner(777, "AccountA");
+    const summonerB = makeSummoner(888, "AccountB");
+    const cacheBDeferred = createDeferred<CachedProfileResult | null>();
+
+    vi.spyOn(profileIpc, "onProfileRefreshRequested").mockResolvedValue(() => {});
+    vi.spyOn(profileIpc, "getCachedPlayerProfile")
+      .mockResolvedValueOnce(makeFreshCache(777, "AccountA"))
+      .mockImplementationOnce(() => cacheBDeferred.promise);
+    vi.spyOn(profileIpc, "getPlayerProfile").mockResolvedValue(makeProfile(888, "AccountB"));
+
+    const { result, rerender } = renderHook(
+      ({ summoner }: { summoner: SummonerInfo }) => usePlayerProfile(summoner, "pt_BR"),
+      { initialProps: { summoner: summonerA } }
+    );
+
+    await waitFor(() => expect(result.current.profile?.summoner.summonerId).toBe(777));
+
+    rerender({ summoner: summonerB });
+    expect(result.current.profile).toBeNull();
+    expect(result.current.profileError).toBeNull();
+
+    await act(async () => {
+      cacheBDeferred.resolve(makeFreshCache(888, "AccountB"));
+      await cacheBDeferred.promise;
+    });
+    expect(result.current.profile?.summoner.summonerId).toBe(888);
+    expect(result.current.profile?.summoner.gameName).toBe("AccountB");
   });
 });
