@@ -7,6 +7,7 @@ import type {
   ChampionBuild,
 } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
+import { normalizeChampionTier } from "../../components/ui/championTier";
 import { getChampionTierLabel } from "../aram/aramHelpers";
 import { ArenaFilters, normalizeArenaTierFilter } from "./arenaStorage";
 import { groupArenaByTier } from "./arenaHelpers";
@@ -96,7 +97,7 @@ export const ArenaTab = memo(function ArenaTab({
     const query = normalizeChampionSearch(deferredSearch);
 
     return raw.filter((c) => {
-      if (tierFilter !== "all" && String(Math.max(0, c.tier)) !== tierFilter) return false;
+      if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
       if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
       return true;
     });

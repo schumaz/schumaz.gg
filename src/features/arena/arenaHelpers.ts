@@ -1,3 +1,4 @@
+import { normalizeChampionTier } from "../../components/ui/championTier";
 import type { ArenaChampionEntry } from "../../types";
 
 export interface ArenaTierGroup {
@@ -27,12 +28,12 @@ function compareArenaEntries(a: ArenaChampionEntry, b: ArenaChampionEntry): numb
 }
 
 /**
- * Groups Arena tier list entries by tier (`0` = OP, `1`..`5`) sorted by rank ascending.
+ * Groups Arena tier list entries by tier (`0` = OP, `1`..`4`) sorted by rank ascending.
  */
 export function groupArenaByTier(entries: ArenaChampionEntry[]): ArenaTierGroup[] {
   const tierMap = new Map<number, ArenaChampionEntry[]>();
   for (const item of entries) {
-    const normalizedTier = Math.max(0, item.tier);
+    const normalizedTier = normalizeChampionTier(item.tier);
     const list = tierMap.get(normalizedTier);
     if (list) {
       list.push(item);

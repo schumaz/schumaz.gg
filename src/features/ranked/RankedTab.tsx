@@ -9,6 +9,7 @@ import {
   SpellMetadata,
 } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
+import { normalizeChampionTier } from "../../components/ui/championTier";
 import { getChampionTierLabel } from "../aram/aramHelpers";
 import { RankedFilters } from "./rankedStorage";
 import {
@@ -114,7 +115,7 @@ export const RankedTab = memo(function RankedTab({
 
     return raw.filter((c) => {
       if (filters.lane !== "all" && c.lane !== filters.lane) return false;
-      if (tierFilter !== "all" && String(Math.max(0, c.tier)) !== tierFilter) return false;
+      if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
       if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
       return true;
     });
