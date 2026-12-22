@@ -16,9 +16,10 @@ import {
   injectItemBuildAction,
   injectRunePageAction,
   injectSpellPairAction,
-  selectLobbyPreselectSlotAction,
+  selectLobbySlotWithFallback,
 } from "./lcuBuildActions";
 import { isInGamePhase, isSpellsLockedPhase, subscribeToLcuEvents } from "./lcuEventListeners";
+import { beginActiveLoading, finishActiveLoading } from "./lcuSnapshotHydration";
 
 export { isInGamePhase, isSpellsLockedPhase };
 
@@ -95,9 +96,8 @@ export function useLcuEvents(
         return;
       }
       const fetchSeq = ++latestFetchSeqRef.current;
-      const loadingSeq = ++activeLoadingSeqRef.current;
+      const loadingSeq = beginActiveLoading(activeLoadingSeqRef, setLoading);
       resetSelections();
-      setLoading(true);
       setErrorMsg(null);
       try {
         const updatedBuild = await fetchFilteredChampSelectBuild(
@@ -120,10 +120,7 @@ export function useLcuEvents(
           );
         }
       } finally {
-        if (activeLoadingSeqRef.current === loadingSeq) {
-          activeLoadingSeqRef.current += 1;
-          setLoading(false);
-        }
+        finishActiveLoading(activeLoadingSeqRef, setLoading, loadingSeq);
       }
     },
     [resetSelections]
@@ -218,28 +215,11 @@ export function useLcuEvents(
   }, [build, champSelect]);
 
   const handleSelectLobbySlot = useCallback(async (slotIndex: number) => {
-    const slotSeq = ++lobbySlotSeqRef.current;
-    expectedLobbySlotRef.current = slotIndex;
-    latestFetchSeqRef.current += 1;
-    activeLoadingSeqRef.current += 1;
-    setLoading(false);
-    setErrorMsg(null);
-    const snap = await selectLobbyPreselectSlotAction(slotIndex).catch(() => null);
-    if (lobbySlotSeqRef.current !== slotSeq) return;
-    expectedLobbySlotRef.current = null;
-    if (!snap?.champ_selected) return;
-    if (champSelectRef.current !== null && !champSelectRef.current.is_lobby_preselect) return;
-    const next = snap.champ_selected;
-    const changed = (activeChampIdRef.current ?? buildRef.current?.champion_id ?? null) !== next.champion_id;
-    activeChampIdRef.current = next.champion_id;
-    champSelectRef.current = next;
-    setChampSelect(next);
-    if (changed) { setSpellsInverted(false); resetSelections(); setInjectionReportsByChamp({}); }
-    if (snap.build && snap.build.champion_id === next.champion_id) {
-      latestFetchSeqRef.current += 1;
-      buildRef.current = snap.build;
-      setBuild(snap.build);
-    }
+    await selectLobbySlotWithFallback(slotIndex, {
+      lobbySlotSeqRef, expectedLobbySlotRef, latestFetchSeqRef, activeLoadingSeqRef,
+      activeChampIdRef, champSelectRef, buildRef, setLoading, setErrorMsg,
+      setChampSelect, setBuild, setSpellsInverted, resetSelections, setInjectionReportsByChamp,
+    });
   }, [resetSelections]);
 
   return {

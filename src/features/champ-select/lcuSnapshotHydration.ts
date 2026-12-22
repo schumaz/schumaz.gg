@@ -1,10 +1,71 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import {
   ActiveChampSelectSnapshot,
   BuildInjected,
+  ChampionBuild,
   ChampSelectReconciledPayload,
   ChampSelectedPayload,
 } from "../../types";
+import { fetchRecommendedPayloadBuild } from "./lcuBuildActions";
 import type { LcuEventSeqSnapshot, LcuListenersContext } from "./lcuEventListeners";
+
+export function beginActiveLoading(
+  activeLoadingSeqRef: MutableRefObject<number>,
+  setLoading: Dispatch<SetStateAction<boolean>>
+): number {
+  const seq = ++activeLoadingSeqRef.current;
+  setLoading(true);
+  return seq;
+}
+
+export function finishActiveLoading(
+  activeLoadingSeqRef: MutableRefObject<number>,
+  setLoading: Dispatch<SetStateAction<boolean>>,
+  loadingSeq: number
+): void {
+  if (activeLoadingSeqRef.current === loadingSeq) {
+    activeLoadingSeqRef.current += 1;
+    setLoading(false);
+  }
+}
+
+export function cancelActiveLoadingState(
+  activeLoadingSeqRef: MutableRefObject<number>,
+  setLoading: Dispatch<SetStateAction<boolean>>
+): void {
+  activeLoadingSeqRef.current += 1;
+  setLoading(false);
+}
+
+export async function fetchPayloadBuildWithLoading(
+  ctx: LcuListenersContext,
+  payload: ChampSelectedPayload,
+  fetchSeq: number,
+  applyBuild: (nextBuild: ChampionBuild) => void,
+  existingLoadingSeq: number | null = null
+): Promise<void> {
+  const loadingSeq =
+    existingLoadingSeq ??
+    (ctx.buildRef.current?.champion_id !== payload.champion_id
+      ? beginActiveLoading(ctx.activeLoadingSeqRef, ctx.setLoading)
+      : null);
+  try {
+    const recommended = await fetchRecommendedPayloadBuild(payload);
+    if (
+      recommended &&
+      ctx.latestFetchSeqRef.current === fetchSeq &&
+      ctx.activeChampIdRef.current === payload.champion_id
+    ) {
+      applyBuild(recommended);
+    }
+  } catch {
+    // Ignore background fetch error; ws_listener will emit recommended-build
+  } finally {
+    if (loadingSeq !== null) {
+      finishActiveLoading(ctx.activeLoadingSeqRef, ctx.setLoading, loadingSeq);
+    }
+  }
+}
 
 export interface ReconcileEventDeps {
   ctx: LcuListenersContext;
@@ -32,7 +93,6 @@ export async function applyChampSelectReconciledPayload(
 
   if (champDiverged) {
     const fetchSeq = ++ctx.latestFetchSeqRef.current;
-    deps.cancelActiveLoading();
     deps.invalidateLobbySlotSeq();
     ctx.setSpellsInverted(false);
     deps.resetBuildSelections();
@@ -40,6 +100,7 @@ export async function applyChampSelectReconciledPayload(
     ctx.champSelectRef.current = champ_selected;
     ctx.setChampSelect(champ_selected);
     if (reconciledBuild && reconciledBuild.champion_id === champ_selected.champion_id) {
+      deps.cancelActiveLoading();
       ctx.buildRef.current = reconciledBuild;
       ctx.setBuild(reconciledBuild);
       deps.notifyChampionPulledOnce();

@@ -1,10 +1,13 @@
 import { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { ActiveChampSelectSnapshot, BuildInjected, ChampionBuild, ChampSelectedPayload, SummonerInfo } from "../../types";
 import { buildIpc, injectorIpc, lcuIpc, type UnlistenFn } from "../../services/ipc";
-import { fetchRecommendedPayloadBuild, isInGamePhase, isSpellsLockedPhase } from "./lcuBuildActions";
+import { isInGamePhase, isSpellsLockedPhase } from "./lcuBuildActions";
 import {
   applyBuildInjectedReport,
   applyChampSelectReconciledPayload,
+  beginActiveLoading,
+  cancelActiveLoadingState,
+  fetchPayloadBuildWithLoading,
   hydrateActiveChampSelectSnapshot,
   pruneInjectionReportsForChampion,
 } from "./lcuSnapshotHydration";
@@ -64,10 +67,7 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     ctx.setSelectedBuildIndex(0);
   };
 
-  const cancelActiveLoading = () => {
-    ctx.activeLoadingSeqRef.current += 1;
-    ctx.setLoading(false);
-  };
+  const cancelActiveLoading = () => cancelActiveLoadingState(ctx.activeLoadingSeqRef, ctx.setLoading);
 
   const invalidateLobbySlotSeq = () => {
     ctx.lobbySlotSeqRef.current += 1;
@@ -107,20 +107,11 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
     notifyChampionPulledOnce();
   };
 
-  const fetchBuildForPayload = async (payload: ChampSelectedPayload, fetchSeq: number) => {
-    try {
-      const recommended = await fetchRecommendedPayloadBuild(payload);
-      if (
-        recommended &&
-        ctx.latestFetchSeqRef.current === fetchSeq &&
-        ctx.activeChampIdRef.current === payload.champion_id
-      ) {
-        applyBuild(recommended);
-      }
-    } catch {
-      // Ignore background fetch error; ws_listener will emit recommended-build
-    }
-  };
+  const fetchBuildForPayload = (
+    payload: ChampSelectedPayload,
+    fetchSeq: number,
+    existingLoadingSeq: number | null = null
+  ) => fetchPayloadBuildWithLoading(ctx, payload, fetchSeq, applyBuild, existingLoadingSeq);
 
   const callUnlisten = (fn: UnlistenFn | undefined) => {
     try { fn?.(); } catch { /* ignore teardown errors */ }
@@ -177,16 +168,21 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
         ) {
           invalidateLobbySlotSeq();
         }
+        let loadingSeq: number | null = null;
         if (prevChampId !== payload.champion_id) {
-          cancelActiveLoading();
           ctx.setSpellsInverted(false);
           resetBuildSelections();
           ctx.setInjectionReportsByChamp({});
+          if (ctx.buildRef.current?.champion_id !== payload.champion_id) {
+            loadingSeq = beginActiveLoading(ctx.activeLoadingSeqRef, ctx.setLoading);
+          } else {
+            cancelActiveLoading();
+          }
         }
         ctx.champSelectRef.current = payload;
         ctx.setChampSelect(payload);
         if (payload.is_lobby_preselect) return;
-        await fetchBuildForPayload(payload, fetchSeq);
+        await fetchBuildForPayload(payload, fetchSeq, loadingSeq);
       }),
       () => lcuIpc.onChampSelectEnded(() => {
         liveSessionEventSeq += 1;

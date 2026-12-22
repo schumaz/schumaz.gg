@@ -4,6 +4,12 @@ import {
   ChampSelectedPayload,
   FlashKeyPreference,
 } from "../../types";
+import type { LcuListenersContext } from "./lcuEventListeners";
+import {
+  beginActiveLoading,
+  cancelActiveLoadingState,
+  finishActiveLoading,
+} from "./lcuSnapshotHydration";
 import { buildIpc, injectorIpc, lcuIpc } from "../../services/ipc";
 import { computeOrderedSpells } from "../../utils/spells";
 import {
@@ -96,6 +102,79 @@ export async function fetchRecommendedPayloadBuild(
         null
       )
     : buildIpc.getRecommendedBuildForChampion(payload.champion_id, qId);
+}
+
+export type LobbySlotSelectionDeps = Pick<
+  LcuListenersContext,
+  | "lobbySlotSeqRef"
+  | "expectedLobbySlotRef"
+  | "latestFetchSeqRef"
+  | "activeLoadingSeqRef"
+  | "activeChampIdRef"
+  | "champSelectRef"
+  | "buildRef"
+  | "setLoading"
+  | "setErrorMsg"
+  | "setChampSelect"
+  | "setBuild"
+  | "setSpellsInverted"
+  | "setInjectionReportsByChamp"
+> & { resetSelections: () => void };
+
+export async function selectLobbySlotWithFallback(
+  slotIndex: number,
+  deps: LobbySlotSelectionDeps
+): Promise<void> {
+  const slotSeq = ++deps.lobbySlotSeqRef.current;
+  deps.expectedLobbySlotRef.current = slotIndex;
+  deps.latestFetchSeqRef.current += 1;
+  let loadingSeq = beginActiveLoading(deps.activeLoadingSeqRef, deps.setLoading);
+  deps.setErrorMsg(null);
+  try {
+    const snap = await selectLobbyPreselectSlotAction(slotIndex).catch(() => null);
+    if (deps.lobbySlotSeqRef.current !== slotSeq) return;
+    deps.expectedLobbySlotRef.current = null;
+    if (!snap?.champ_selected) return;
+    if (deps.champSelectRef.current !== null && !deps.champSelectRef.current.is_lobby_preselect) {
+      return;
+    }
+    const next = snap.champ_selected;
+    const changed =
+      (deps.activeChampIdRef.current ?? deps.buildRef.current?.champion_id ?? null) !==
+      next.champion_id;
+    deps.activeChampIdRef.current = next.champion_id;
+    deps.champSelectRef.current = next;
+    deps.setChampSelect(next);
+    if (changed) {
+      deps.setSpellsInverted(false);
+      deps.resetSelections();
+      deps.setInjectionReportsByChamp({});
+    }
+    if (snap.build && snap.build.champion_id === next.champion_id) {
+      deps.latestFetchSeqRef.current += 1;
+      cancelActiveLoadingState(deps.activeLoadingSeqRef, deps.setLoading);
+      deps.buildRef.current = snap.build;
+      deps.setBuild(snap.build);
+      return;
+    }
+    if (deps.buildRef.current?.champion_id === next.champion_id) {
+      cancelActiveLoadingState(deps.activeLoadingSeqRef, deps.setLoading);
+      return;
+    }
+    const fetchSeq = ++deps.latestFetchSeqRef.current;
+    loadingSeq = beginActiveLoading(deps.activeLoadingSeqRef, deps.setLoading);
+    const recommended = await fetchRecommendedPayloadBuild(next).catch(() => null);
+    if (
+      recommended &&
+      deps.latestFetchSeqRef.current === fetchSeq &&
+      deps.activeChampIdRef.current === next.champion_id
+    ) {
+      deps.buildRef.current = recommended;
+      deps.setBuild(recommended);
+    }
+  } finally {
+    finishActiveLoading(deps.activeLoadingSeqRef, deps.setLoading, loadingSeq);
+  }
 }
 
 export async function selectLobbyPreselectSlotAction(

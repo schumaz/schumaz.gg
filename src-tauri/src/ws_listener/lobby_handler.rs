@@ -5,7 +5,7 @@ use tauri_specta::Event as SpectaEvent;
 use super::extract::ChampSelectedPayload;
 use super::gameflow::{is_in_game_phase, process_gameflow_phase_update};
 use super::lobby::{LobbyPreselectTransition, evaluate_lobby_ws_event, lobby_payload_changed};
-use super::reconcile_state::is_lobby_phase_editable;
+use super::reconcile_state::{ChampSelectSessionState, is_lobby_phase_editable};
 use super::subscription::{WsListenerCtx, clear_active_session};
 use crate::build_provider::{ChampionBuild, DataDragonCache};
 use crate::models;
@@ -81,6 +81,92 @@ async fn resolve_lobby_lcu_target() -> Option<(LcuConnection, u64)> {
     Some((conn, summoner_id))
 }
 
+pub(crate) fn merge_enriched_lobby_slot_metadata(
+    live_payload: &mut ChampSelectedPayload,
+    enriched_payload: &ChampSelectedPayload,
+) -> bool {
+    if !live_payload.is_lobby_preselect {
+        return false;
+    }
+    let mut updated = false;
+    for live_slot in &mut live_payload.lobby_slots {
+        let Some(enriched_slot) = enriched_payload.lobby_slots.iter().find(|slot| {
+            slot.slot_index == live_slot.slot_index && slot.champion_id == live_slot.champion_id
+        }) else {
+            continue;
+        };
+        if live_slot.champion_name.is_empty() && !enriched_slot.champion_name.is_empty() {
+            live_slot.champion_name = enriched_slot.champion_name.clone();
+            updated = true;
+        }
+        if live_slot.champion_icon_url.is_empty() && !enriched_slot.champion_icon_url.is_empty() {
+            live_slot.champion_icon_url = enriched_slot.champion_icon_url.clone();
+            updated = true;
+        }
+    }
+    updated
+}
+
+pub(crate) struct CommittedLobbyBuilds {
+    pub(crate) active_slot_idx: u32,
+    pub(crate) active_build: Option<ChampionBuild>,
+    pub(crate) matched_builds: Vec<(u32, ChampionBuild)>,
+}
+
+pub(crate) fn commit_fetched_lobby_builds(
+    state: &mut ChampSelectSessionState,
+    slot_builds: &[(u32, ChampionBuild)],
+) -> Option<CommittedLobbyBuilds> {
+    let live_payload = state.last_payload.as_ref()?;
+    if !live_payload.is_lobby_preselect || slot_builds.is_empty() {
+        return None;
+    }
+
+    let matched_builds: Vec<(u32, ChampionBuild)> = slot_builds
+        .iter()
+        .filter(|(slot_idx, build)| {
+            live_payload
+                .lobby_slots
+                .iter()
+                .any(|s| s.slot_index == *slot_idx && s.champion_id == build.champion_id)
+        })
+        .cloned()
+        .collect();
+    if matched_builds.is_empty() {
+        return None;
+    }
+
+    for (slot_idx, build) in &matched_builds {
+        state.lobby_builds.insert(*slot_idx, build.clone());
+    }
+
+    let active_slot_idx = live_payload
+        .active_slot_index
+        .filter(|idx| matched_builds.iter().any(|(i, _)| i == idx))
+        .unwrap_or(matched_builds[0].0);
+
+    let active_build = match live_payload.active_slot_index {
+        Some(live_idx) => matched_builds
+            .iter()
+            .find(|(idx, _)| *idx == live_idx)
+            .map(|(_, build)| build.clone()),
+        None => matched_builds
+            .iter()
+            .find(|(idx, _)| *idx == active_slot_idx)
+            .map(|(_, build)| build.clone()),
+    };
+
+    if let Some(ref build) = active_build {
+        state.last_build = Some(build.clone());
+    }
+
+    Some(CommittedLobbyBuilds {
+        active_slot_idx,
+        active_build,
+        matched_builds,
+    })
+}
+
 async fn run_lobby_preselect_build_and_inject(
     ctx: WsListenerCtx,
     mut payload: ChampSelectedPayload,
@@ -91,13 +177,20 @@ async fn run_lobby_preselect_build_and_inject(
         && enrich_payload_slots_with_ddragon(&mut payload, &ddragon)
         && ctx.coordinator.is_current(my_seq)
     {
-        {
+        let updated_live_payload = {
             let mut guard = ctx.session_state.lock().await;
-            if ctx.coordinator.is_current(my_seq) {
-                guard.last_payload = Some(payload.clone());
+            if ctx.coordinator.is_current(my_seq)
+                && let Some(ref mut live_payload) = guard.last_payload
+                && merge_enriched_lobby_slot_metadata(live_payload, &payload)
+            {
+                Some(live_payload.clone())
+            } else {
+                None
             }
+        };
+        if let Some(live_payload) = updated_live_payload {
+            let _ = models::ChampSelected(live_payload).emit(&ctx.app_handle);
         }
-        let _ = models::ChampSelected(payload.clone()).emit(&ctx.app_handle);
     }
 
     let (slot_builds, lcu_target) =
@@ -106,36 +199,25 @@ async fn run_lobby_preselect_build_and_inject(
         return;
     }
 
-    let active_slot_idx = payload
-        .active_slot_index
-        .filter(|idx| slot_builds.iter().any(|(i, _)| i == idx))
-        .unwrap_or(slot_builds[0].0);
-
-    let Some((_, active_build)) = slot_builds
-        .iter()
-        .find(|(idx, _)| *idx == active_slot_idx)
-        .or_else(|| slot_builds.first())
-    else {
-        return;
-    };
-    let active_build = active_build.clone();
-
     {
         let _inject_guard = ctx.coordinator.lock_injection().await;
         if !ctx.coordinator.is_current(my_seq) {
             return;
         }
-        {
+        let Some(committed) = ({
             let mut guard = ctx.session_state.lock().await;
             if ctx.coordinator.is_current(my_seq) {
-                for (slot_idx, build) in &slot_builds {
-                    guard.lobby_builds.insert(*slot_idx, build.clone());
-                }
-                guard.last_build = Some(active_build.clone());
+                commit_fetched_lobby_builds(&mut guard, &slot_builds)
+            } else {
+                None
             }
-        }
+        }) else {
+            return;
+        };
 
-        let _ = models::RecommendedBuild(active_build).emit(&ctx.app_handle);
+        if let Some(active_build) = committed.active_build {
+            let _ = models::RecommendedBuild(active_build).emit(&ctx.app_handle);
+        }
 
         let Some((conn, summoner_id)) = lcu_target else {
             return;
@@ -145,8 +227,8 @@ async fn run_lobby_preselect_build_and_inject(
         let report = lcu_injector::inject_lobby_preselect_builds(
             &conn,
             summoner_id,
-            active_slot_idx,
-            &slot_builds,
+            committed.active_slot_idx,
+            &committed.matched_builds,
             is_lobby_phase_editable(&phase),
         )
         .await;
