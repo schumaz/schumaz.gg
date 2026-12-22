@@ -23,13 +23,12 @@ impl LcuConnection {
         &self,
         page_id: i64,
         payload: &serde_json::Value,
-    ) -> Result<serde_json::Value, String> {
+    ) -> Result<(), String> {
         let endpoint = format!("{}/{}", crate::lcu_injector::PERKS_PAGES_ENDPOINT, page_id);
-        self.put_json_required(
+        self.put_json_ignoring_eof(
             &endpoint,
             payload,
             &format!("Error updating rune page {}", page_id),
-            "LCU returned an empty response when updating rune page",
         )
         .await
     }

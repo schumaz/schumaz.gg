@@ -175,6 +175,6 @@ impl LcuConnection {
 
 /// Connects to the local LCU (when running) and returns the current summoner info if available.
 pub async fn fetch_current_summoner_status() -> Option<SummonerInfo> {
-    let conn = LcuConnection::connect().ok()?;
+    let conn = LcuConnection::connect_async().await.ok()?;
     conn.get_current_summoner().await.ok()
 }

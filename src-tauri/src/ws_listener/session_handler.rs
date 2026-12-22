@@ -153,7 +153,7 @@ async fn run_champ_select_build_and_inject(
         tokio::sync::oneshot::channel::<crate::build_provider::FastSpellRecommendation>();
 
     let summoner_conn = Arc::clone(&conn);
-    let summoner_fut = async move { summoner_conn.get_current_summoner().await.ok() };
+    let summoner_fut = async move { summoner_conn.resolve_current_summoner_id().await.ok() };
 
     let spell_conn = Arc::clone(&conn);
     let spell_seq_guard = seq_guard.clone();
@@ -203,7 +203,7 @@ async fn run_champ_select_build_and_inject(
         if supports_spells { Some(fast_tx) } else { None },
     );
 
-    let (summoner_opt, spells_already_injected, build_res) =
+    let (summoner_id_opt, spells_already_injected, build_res) =
         tokio::join!(summoner_fut, fast_spell_fut, build_fut);
 
     let inject_guard = seq_guard.lock_injection().await;
@@ -230,7 +230,7 @@ async fn run_champ_select_build_and_inject(
 
     let _ = models::RecommendedBuild(build.clone()).emit(&handle);
 
-    let Some(summoner) = summoner_opt else {
+    let Some(summoner_id) = summoner_id_opt else {
         return;
     };
 
@@ -240,7 +240,7 @@ async fn run_champ_select_build_and_inject(
 
     let report = crate::lcu_injector::inject_champion_build_with_options_for_queue(
         &conn,
-        summoner.summoner_id,
+        summoner_id,
         Some(q_id),
         &build,
         spells_already_injected,

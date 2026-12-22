@@ -89,22 +89,6 @@ impl LcuConnection {
         response.ok_or_else(|| empty_err.to_string())
     }
 
-    pub(super) async fn put_json_required(
-        &self,
-        endpoint: &str,
-        payload: &serde_json::Value,
-        err_prefix: &str,
-        empty_err: &str,
-    ) -> Result<serde_json::Value, String> {
-        let response: Option<serde_json::Value> =
-            self.client.put(endpoint, payload).await.map_err(|err| {
-                discovery::maybe_invalidate_on_error(&err);
-                format!("{}: {:?}", err_prefix, err)
-            })?;
-
-        response.ok_or_else(|| empty_err.to_string())
-    }
-
     pub(super) async fn put_json_ignoring_eof(
         &self,
         endpoint: &str,

@@ -198,8 +198,8 @@ pub async fn apply_manual_item_build(
     let conn = lcu_connector::LcuConnection::connect_async()
         .await
         .map_err(|e| format!("Não foi possível conectar ao cliente do LoL: {}", e))?;
-    let summoner = conn
-        .get_current_summoner()
+    let summoner_id = conn
+        .resolve_current_summoner_id()
         .await
         .map_err(|e| format!("Falha ao obter invocador: {}", e))?;
 
@@ -254,9 +254,9 @@ pub async fn apply_manual_item_build(
             .collect();
         merged.push(build);
         let refs: Vec<&build_provider::ChampionBuild> = merged.iter().collect();
-        inject_multi_item_sets(&conn, summoner.summoner_id, &refs).await
+        inject_multi_item_sets(&conn, summoner_id, &refs).await
     } else {
-        inject_item_sets(&conn, summoner.summoner_id, &build).await
+        inject_item_sets(&conn, summoner_id, &build).await
     };
     drop(inject_guard);
     result
