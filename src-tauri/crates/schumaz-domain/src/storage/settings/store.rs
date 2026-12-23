@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 
 use super::super::paths::atomic_write;
 use super::ini_parser::parse_user_settings_ini;
@@ -84,9 +84,43 @@ struct SettingsStore {
 }
 
 static SETTINGS_STORE: OnceLock<RwLock<SettingsStore>> = OnceLock::new();
+static SETTINGS_DISK_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 fn settings_lock() -> &'static RwLock<SettingsStore> {
     SETTINGS_STORE.get_or_init(|| RwLock::new(SettingsStore::default()))
+}
+
+fn settings_disk_lock() -> &'static Mutex<()> {
+    SETTINGS_DISK_LOCK.get_or_init(|| Mutex::new(()))
+}
+
+fn persist_latest_settings_with<F>(
+    store: &RwLock<SettingsStore>,
+    disk_lock: &Mutex<()>,
+    write_fn: F,
+) -> Result<(), String>
+where
+    F: FnOnce(&Path, &AppSettings) -> Result<(), String>,
+{
+    let _disk_guard = disk_lock
+        .lock()
+        .map_err(|_| "Settings disk lock poisoned".to_string())?;
+
+    let snapshot = {
+        let guard = store
+            .read()
+            .map_err(|_| "Settings lock poisoned".to_string())?;
+        guard
+            .ini_path
+            .clone()
+            .map(|path| (path, guard.settings.clone()))
+    };
+
+    if let Some((path, latest)) = snapshot {
+        write_fn(&path, &latest)?;
+    }
+
+    Ok(())
 }
 
 pub fn init_global_settings(ini_path: PathBuf, mut settings: AppSettings) {
@@ -147,23 +181,41 @@ pub fn set_user_preferences(prefs: UserPreferences) {
     }
 }
 
+fn update_global_settings_in<F, W>(
+    store: &RwLock<SettingsStore>,
+    disk_lock: &Mutex<()>,
+    mutator: F,
+    write_fn: W,
+) -> Result<AppSettings, String>
+where
+    F: FnOnce(&mut AppSettings),
+    W: FnOnce(&Path, &AppSettings) -> Result<(), String>,
+{
+    let (updated, has_path) = {
+        let mut guard = store
+            .write()
+            .map_err(|_| "Settings lock poisoned".to_string())?;
+        mutator(&mut guard.settings);
+        (guard.settings.clone(), guard.ini_path.is_some())
+    };
+
+    if has_path {
+        persist_latest_settings_with(store, disk_lock, write_fn)?;
+    }
+
+    Ok(updated)
+}
+
 pub fn update_global_settings<F>(mutator: F) -> Result<AppSettings, String>
 where
     F: FnOnce(&mut AppSettings),
 {
-    let (updated, path_opt) = {
-        let mut guard = settings_lock()
-            .write()
-            .map_err(|_| "Settings lock poisoned".to_string())?;
-        mutator(&mut guard.settings);
-        (guard.settings.clone(), guard.ini_path.clone())
-    };
-
-    if let Some(path) = path_opt {
-        save_user_settings_to_path(&path, &updated)?;
-    }
-
-    Ok(updated)
+    update_global_settings_in(
+        settings_lock(),
+        settings_disk_lock(),
+        mutator,
+        save_user_settings_to_path,
+    )
 }
 
 /// Updates `bCloseToTray` in `[GeneralSettings]` and persists to `UserSettings.ini`.
@@ -228,66 +280,43 @@ pub fn window_settings_serialized_eq(a: &WindowSettings, b: &WindowSettings) -> 
         && normalized_monitor(&a.window_monitor) == normalized_monitor(&b.window_monitor)
 }
 
-/// Persists `[WindowSettings]` to `UserSettings.ini` only when its serialized representation changed.
-pub fn update_window_settings_if_changed(window: WindowSettings) -> Result<bool, String> {
-    let (updated, path_opt) = {
-        let mut guard = settings_lock()
+fn update_window_settings_if_changed_in<W>(
+    store: &RwLock<SettingsStore>,
+    disk_lock: &Mutex<()>,
+    window: WindowSettings,
+    write_fn: W,
+) -> Result<bool, String>
+where
+    W: FnOnce(&Path, &AppSettings) -> Result<(), String>,
+{
+    let has_path = {
+        let mut guard = store
             .write()
             .map_err(|_| "Settings lock poisoned".to_string())?;
         if window_settings_serialized_eq(&guard.settings.window, &window) {
             return Ok(false);
         }
         guard.settings.window = window;
-        (guard.settings.clone(), guard.ini_path.clone())
+        guard.ini_path.is_some()
     };
 
-    if let Some(path) = path_opt {
-        save_user_settings_to_path(&path, &updated)?;
+    if has_path {
+        persist_latest_settings_with(store, disk_lock, write_fn)?;
     }
 
     Ok(true)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_window_settings_serialized_eq_matches_ini_rounding_and_monitor_normalization() {
-        let base = WindowSettings {
-            window_width: 1280.2,
-            window_height: 720.4,
-            window_x: Some(100.3),
-            window_y: Some(200.4),
-            window_maximized: false,
-            window_monitor: None,
-        };
-        let equivalent = WindowSettings {
-            window_width: 1279.8,
-            window_height: 719.6,
-            window_x: Some(99.7),
-            window_y: Some(199.6),
-            window_maximized: false,
-            window_monitor: Some("   ".to_string()),
-        };
-        assert!(window_settings_serialized_eq(&base, &equivalent));
-
-        let moved_x = WindowSettings {
-            window_x: Some(101.0),
-            ..base.clone()
-        };
-        assert!(!window_settings_serialized_eq(&base, &moved_x));
-
-        let toggled_max = WindowSettings {
-            window_maximized: true,
-            ..base.clone()
-        };
-        assert!(!window_settings_serialized_eq(&base, &toggled_max));
-
-        let changed_monitor = WindowSettings {
-            window_monitor: Some(r"\\.\DISPLAY2".to_string()),
-            ..base
-        };
-        assert!(!window_settings_serialized_eq(&equivalent, &changed_monitor));
-    }
+/// Persists `[WindowSettings]` to `UserSettings.ini` only when its serialized representation changed.
+pub fn update_window_settings_if_changed(window: WindowSettings) -> Result<bool, String> {
+    update_window_settings_if_changed_in(
+        settings_lock(),
+        settings_disk_lock(),
+        window,
+        save_user_settings_to_path,
+    )
 }
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;

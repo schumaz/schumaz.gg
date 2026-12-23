@@ -104,3 +104,51 @@ fn test_write_panic_sync_appends_immediately() {
     assert!(content.contains("event=panic message=boom"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_flush_and_shutdown_on_logger_thread_return_immediately_without_deadlock() {
+    let (tx, _rx) = mpsc::sync_channel::<LogCommand>(1);
+    let handle = Arc::new(LogWriterHandle {
+        tx,
+        log_path: PathBuf::from("schumazgg.log"),
+        pending_dropped: Arc::new(AtomicU64::new(0)),
+        dropped_total: Arc::new(AtomicU64::new(0)),
+        join_handle: Mutex::new(None),
+    });
+
+    // Saturate the channel so a blocking send would hang forever even on another thread.
+    assert!(handle.try_send(LogLevel::Info, "fill".to_string()));
+
+    let handle_for_thread = Arc::clone(&handle);
+    let (done_tx, done_rx) = mpsc::sync_channel::<bool>(1);
+    let worker = thread::Builder::new()
+        .name(LOGGER_THREAD_NAME.to_string())
+        .spawn(move || {
+            let flushed = handle_for_thread.flush_with_timeout(Duration::from_secs(5));
+            handle_for_thread.flush();
+            handle_for_thread.shutdown_with_timeout(Duration::from_secs(5));
+            let _ = done_tx.send(flushed);
+        })
+        .unwrap();
+
+    let flushed = done_rx
+        .recv_timeout(Duration::from_millis(500))
+        .expect("flush/shutdown on logger thread must not deadlock");
+    assert!(!flushed);
+    worker.join().unwrap();
+}
+
+#[test]
+fn test_flush_with_full_channel_times_out_bounded() {
+    let (tx, _rx) = mpsc::sync_channel::<LogCommand>(1);
+    let handle = LogWriterHandle {
+        tx,
+        log_path: PathBuf::from("schumazgg.log"),
+        pending_dropped: Arc::new(AtomicU64::new(0)),
+        dropped_total: Arc::new(AtomicU64::new(0)),
+        join_handle: Mutex::new(None),
+    };
+
+    assert!(handle.try_send(LogLevel::Info, "fill".to_string()));
+    assert!(!handle.flush_with_timeout(Duration::from_millis(25)));
+}
