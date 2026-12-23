@@ -229,3 +229,54 @@ fn test_vayne_adc_accepts_jaksho_and_randuins_universal_defense() {
         "Rabadon must be blocked from AD build"
     );
 }
+
+#[test]
+fn test_final_build_never_includes_two_tear_items_in_slots_4_to_6() {
+    let entry = |id: i32, play: i64| ItemStatEntry {
+        ids: vec![id],
+        play,
+        win: play / 2,
+        pick_rate: 0.2,
+    };
+    let cls = ItemClassificationCache::default();
+
+    // Case 1: core already contains Archangel's Staff (3003) -> skip Manamune (3004), Winter's Approach (3119), and Diadem (2526)
+    let final_from_tear_core = build_cohesive_final_build_for_core_with_cls(
+        &cls,
+        &[3003, 3089, 4645],
+        &[entry(3004, 9000), entry(3157, 4000)],
+        &[entry(3119, 8000), entry(3135, 3500)],
+        &[],
+        &[entry(2526, 7000), entry(3102, 3000)],
+        "AP",
+    );
+    assert_eq!(final_from_tear_core, vec![3003, 3089, 4645, 3157, 3135, 3102]);
+    assert_eq!(
+        final_from_tear_core
+            .iter()
+            .copied()
+            .filter(|&id| is_tear_completed_item(id))
+            .count(),
+        1
+    );
+
+    // Case 2: core has no Tear item, slot 4 picks Manamune (3004) -> slots 5 & 6 skip other Tear items
+    let final_from_slot4_tear = build_cohesive_final_build_for_core_with_cls(
+        &cls,
+        &[3078, 3053, 3742],
+        &[entry(3004, 9000)],
+        &[entry(3119, 8000), entry(3071, 4000)],
+        &[entry(3003, 7000), entry(3065, 3000)],
+        &[],
+        "AD",
+    );
+    assert_eq!(final_from_slot4_tear, vec![3078, 3053, 3742, 3004, 3071, 3065]);
+    assert_eq!(
+        final_from_slot4_tear
+            .iter()
+            .copied()
+            .filter(|&id| is_tear_completed_item(id))
+            .count(),
+        1
+    );
+}

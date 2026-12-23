@@ -4,7 +4,7 @@ use crate::models::{ChampionMetadata, QUEUE_SOLO_DUO};
 use crate::storage::TieredCache;
 use std::collections::HashMap;
 use std::time::Duration;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn ranked_ddragon_cache() -> DataDragonCache {
@@ -286,6 +286,9 @@ async fn test_synthetic_fallback_skips_ram_cache_while_real_mcp_populates_ram() 
         .await;
     Mock::given(method("POST"))
         .and(path("/ram_guard/mcp_ok"))
+        .and(body_partial_json(serde_json::json!({
+            "params": { "arguments": { "game_mode": "ranked", "position": "top", "tier": "emerald_plus" } }
+        })))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "jsonrpc": "2.0", "id": 1,
             "result": { "data": {

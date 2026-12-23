@@ -1,5 +1,5 @@
 use super::*;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 #[tokio::test]
@@ -94,17 +94,96 @@ async fn test_get_recommended_build_outcome_distinguishes_live_mcp_from_syntheti
     let ok_url = format!("{}/mcp_ok", mock_server.uri());
     let fail_url = format!("{}/mcp_fail", mock_server.uri());
 
-    let fetched = get_recommended_build_with_endpoint_outcome(&client, &ok_url, 103, 420, &cache)
-        .await;
+    let fetched = get_recommended_build_with_endpoint_outcome(
+        &client,
+        &ok_url,
+        103,
+        420,
+        Some("mid"),
+        "emerald_plus",
+        &cache,
+    )
+    .await;
     assert!(
         matches!(fetched, McpBuildOutcome::Fetched(ref b) if b.primary_style_id == 8100 && b.spell2_id == 14),
         "valid MCP payload must return McpBuildOutcome::Fetched"
     );
 
-    let fallback =
-        get_recommended_build_with_endpoint_outcome(&client, &fail_url, 103, 420, &cache).await;
+    let fallback = get_recommended_build_with_endpoint_outcome(
+        &client,
+        &fail_url,
+        103,
+        420,
+        Some("mid"),
+        "emerald_plus",
+        &cache,
+    )
+    .await;
     assert!(
         matches!(fallback, McpBuildOutcome::SyntheticFallback(ref b) if b.champion_id == 103),
         "failed MCP request must return McpBuildOutcome::SyntheticFallback"
     );
+}
+
+#[tokio::test]
+async fn test_fetch_opgg_champion_analysis_propagates_position_and_tier() {
+    let mock_server = MockServer::start().await;
+    let ok_body = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "result": { "ok": true } });
+
+    for (route, game_mode, expected_pos, expected_tier) in [
+        ("/mcp_ranked_top", "ranked", "top", "diamond_plus"),
+        ("/mcp_ranked_none", "ranked", "mid", "emerald_plus"),
+        ("/mcp_aram", "aram", "mid", "all"),
+    ] {
+        Mock::given(method("POST"))
+            .and(path(route))
+            .and(body_partial_json(serde_json::json!({
+                "params": {
+                    "name": "lol_get_champion_analysis",
+                    "arguments": {
+                        "game_mode": game_mode,
+                        "position": expected_pos,
+                        "tier": expected_tier
+                    }
+                }
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&ok_body))
+            .expect(1)
+            .mount(&mock_server)
+            .await;
+    }
+
+    let client = reqwest::Client::new();
+    let ranked_top = fetch_opgg_champion_analysis(
+        &client,
+        &format!("{}/mcp_ranked_top", mock_server.uri()),
+        "Darius",
+        "ranked",
+        Some("top"),
+        "diamond_plus",
+    )
+    .await;
+    assert!(ranked_top.is_ok(), "ranked MCP must propagate explicit position and tier");
+
+    let ranked_none = fetch_opgg_champion_analysis(
+        &client,
+        &format!("{}/mcp_ranked_none", mock_server.uri()),
+        "Ahri",
+        "ranked",
+        None,
+        "emerald_plus",
+    )
+    .await;
+    assert!(ranked_none.is_ok(), "ranked MCP with position=None must default position to mid");
+
+    let aram = fetch_opgg_champion_analysis(
+        &client,
+        &format!("{}/mcp_aram", mock_server.uri()),
+        "Ahri",
+        "aram",
+        Some("top"),
+        "all",
+    )
+    .await;
+    assert!(aram.is_ok(), "ARAM MCP must force position=mid and propagate tier");
 }

@@ -309,6 +309,8 @@ pub(super) async fn resolve_build_fallback(
     ddragon_cache: &DataDragonCache,
     disk_env: Option<crate::storage::CacheEnvelope<ChampionBuild>>,
     fast_spells_tx: &mut Option<tokio::sync::oneshot::Sender<FastSpellRecommendation>>,
+    target_position: Option<&str>,
+    target_tier: &str,
 ) -> FallbackBuild {
     let queue_id = query.canonical_queue_id();
     if let Some(env) = disk_env {
@@ -328,6 +330,8 @@ pub(super) async fn resolve_build_fallback(
         query.mcp_endpoint,
         query.champion_id,
         queue_id,
+        target_position,
+        target_tier,
         ddragon_cache,
     )
     .await

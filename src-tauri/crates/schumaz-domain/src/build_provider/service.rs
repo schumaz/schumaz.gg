@@ -216,6 +216,8 @@ pub async fn resolve_recommended_build(
                             ddragon_cache,
                             disk_env,
                             &mut leader_fast_tx,
+                            target_position.as_deref(),
+                            &fetch_outcome.effective_tier,
                         )
                         .await
                         {

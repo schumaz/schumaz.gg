@@ -7,6 +7,7 @@ use super::super::query::RestAnalysisRequest;
 use super::super::spells::ddragon_mode_for_queue;
 use super::cooldown::send_analytics_request;
 use super::mcp_extractors::extract_mcp_grouped_item_lists;
+use super::positions::normalize_opgg_lane_name;
 use super::rest_parser::{
     McpDepthItems, RestAnalysisParseOptions, parse_opgg_analysis_with_options,
 };
@@ -58,16 +59,37 @@ pub fn shared_asset_http_client() -> &'static reqwest::Client {
     })
 }
 
-pub async fn fetch_opgg_champion_analysis(
+/// Resolves the MCP `position` argument (`top|mid|jungle|adc|support`).
+/// OP.GG MCP `lol_get_champion_analysis` strictly requires a valid lane even for `aram`
+/// (omitting it or passing `"none"` fails with JSON-RPC -32600).
+fn resolve_mcp_position(game_mode: &str, position: Option<&str>) -> &'static str {
+    if game_mode.eq_ignore_ascii_case("aram") {
+        "mid"
+    } else {
+        position.map(str::trim).and_then(normalize_opgg_lane_name).unwrap_or("mid")
+    }
+}
+
+fn resolve_mcp_tier<'a>(game_mode: &str, tier: &'a str) -> &'a str {
+    match tier.trim() {
+        "" if game_mode.eq_ignore_ascii_case("aram") => "all",
+        "" => "emerald_plus",
+        t => t,
+    }
+}
+
+async fn send_mcp_analysis_request(
     client: &reqwest::Client,
     endpoint_url: &str,
     champion_name: &str,
-    queue_name: &str,
+    game_mode: &str,
+    position: Option<&str>,
+    tier: &str,
+    (scope, label, fields): (&str, &str, &[&str]),
 ) -> Result<serde_json::Value, String> {
-    let formatted_champ = champion_key_to_opgg_name(champion_name);
-    // NOTE: OP.GG MCP `lol_get_champion_analysis` schema strictly requires `position`
-    // (`top|mid|jungle|adc|support`) even when `game_mode == "aram"` (omitting it or passing
-    // "none" fails with JSON-RPC -32600).
+    let champ = champion_key_to_opgg_name(champion_name);
+    let mcp_pos = resolve_mcp_position(game_mode, position);
+    let mcp_tier = resolve_mcp_tier(game_mode, tier);
     let payload = serde_json::json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -75,42 +97,49 @@ pub async fn fetch_opgg_champion_analysis(
         "params": {
             "name": "lol_get_champion_analysis",
             "arguments": {
-                "game_mode": queue_name,
-                "champion": formatted_champ,
-                "position": "mid",
-                "desired_output_fields": [
-                    "data.damage_type",
-                    "data.summary.average_stats.{win_rate,pick_rate,play,tier}",
-                    "data.runes[].{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}",
-                    "data.summoner_spells.{ids[],play,win}",
-                    "data.starter_items.{ids[],play,win,pick_rate}",
-                    "data.core_items.{ids[],play,win,pick_rate}",
-                    "data.boots[].{ids[],play,win,pick_rate}",
-                    "data.last_items[].{ids[],play,win,pick_rate}",
-                    "data.fourth_items[].{ids[],play,win,pick_rate}",
-                    "data.fifth_items[].{ids[],play,win,pick_rate}",
-                    "data.sixth_items[].{ids[],play,win,pick_rate}",
-                    "data.skill_masteries[].{ids[],play,win,pick_rate,builds[].{order[],play,win,pick_rate}}",
-                    "data.skills[].{order[],play,win,pick_rate}"
-                ]
+                "game_mode": game_mode,
+                "champion": champ,
+                "position": mcp_pos,
+                "tier": mcp_tier,
+                "desired_output_fields": fields,
             }
         }
     });
-
-    let cooldown_key = format!("mcp:{endpoint_url}:analysis:{formatted_champ}:{queue_name}");
-    let res = send_analytics_request(
-        &cooldown_key,
-        client.post(endpoint_url).json(&payload),
-        "analytics MCP analysis",
-    )
-    .await?;
-
-    let json_body: serde_json::Value = res
-        .json()
+    let key = format!("mcp:{endpoint_url}:{scope}:{champ}:{game_mode}:{mcp_pos}:{mcp_tier}");
+    let res = send_analytics_request(&key, client.post(endpoint_url).json(&payload), label).await?;
+    res.json()
         .await
-        .map_err(|err| format!("Failed to parse JSON response from analytics: {}", err))?;
+        .map_err(|err| format!("Failed to parse JSON response from {label}: {err}"))
+}
 
-    Ok(json_body)
+pub async fn fetch_opgg_champion_analysis(
+    client: &reqwest::Client,
+    endpoint_url: &str,
+    champion_name: &str,
+    queue_name: &str,
+    position: Option<&str>,
+    tier: &str,
+) -> Result<serde_json::Value, String> {
+    const FIELDS: &[&str] = &[
+        "data.damage_type",
+        "data.summary.average_stats.{win_rate,pick_rate,play,tier}",
+        "data.runes[].{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}",
+        "data.summoner_spells.{ids[],play,win}",
+        "data.starter_items.{ids[],play,win,pick_rate}",
+        "data.core_items.{ids[],play,win,pick_rate}",
+        "data.boots[].{ids[],play,win,pick_rate}",
+        "data.last_items[].{ids[],play,win,pick_rate}",
+        "data.fourth_items[].{ids[],play,win,pick_rate}",
+        "data.fifth_items[].{ids[],play,win,pick_rate}",
+        "data.sixth_items[].{ids[],play,win,pick_rate}",
+        "data.skill_masteries[].{ids[],play,win,pick_rate,builds[].{order[],play,win,pick_rate}}",
+        "data.skills[].{order[],play,win,pick_rate}",
+    ];
+    send_mcp_analysis_request(
+        client, endpoint_url, champion_name, queue_name, position, tier,
+        ("analysis", "analytics MCP analysis", FIELDS),
+    )
+    .await
 }
 
 /// Helper function to fetch champion analysis and return JSON body directly.
@@ -119,7 +148,7 @@ pub async fn fetch_opgg_analysis_json(
     champion_name: &str,
     queue: &str,
 ) -> Result<serde_json::Value, String> {
-    fetch_opgg_champion_analysis(client, OPGG_MCP_ENDPOINT, champion_name, queue).await
+    fetch_opgg_champion_analysis(client, OPGG_MCP_ENDPOINT, champion_name, queue, None, "").await
 }
 
 /// Outcome of an OP.GG MCP build lookup, distinguishing live MCP data from a synthetic fallback.
@@ -136,6 +165,8 @@ pub async fn get_recommended_build_with_endpoint_outcome(
     endpoint_url: &str,
     champion_id: i32,
     queue_id: i32,
+    position: Option<&str>,
+    tier: &str,
     ddragon_cache: &DataDragonCache,
 ) -> McpBuildOutcome {
     let champ_name = ddragon_cache
@@ -146,27 +177,32 @@ pub async fn get_recommended_build_with_endpoint_outcome(
     let spell_mode = ddragon_mode_for_queue(queue_id);
     let supports_runes = queue_supports_runes(queue_id);
     let supports_spells = queue_supports_spells(queue_id);
+    let effective_position = (!queue_param.eq_ignore_ascii_case("aram"))
+        .then(|| position.map(str::trim).and_then(normalize_opgg_lane_name))
+        .flatten();
 
-    let parsed_mcp = fetch_opgg_champion_analysis(client, endpoint_url, champ_name, queue_param)
-        .await
+    let parsed_mcp = fetch_opgg_champion_analysis(
+        client, endpoint_url, champ_name, queue_param, effective_position, tier,
+    )
+    .await
+    .ok()
+    .and_then(|json_res| {
+        parse_opgg_analysis_with_options(
+            &json_res,
+            RestAnalysisParseOptions {
+                champion_id,
+                champion_name: champ_name,
+                supports_runes,
+                spell_mode: Some(spell_mode),
+                ddragon: Some(ddragon_cache),
+                spells_catalog: Some(&ddragon_cache.spells),
+                allowed_lane_champions: None,
+                position_override: effective_position,
+                mcp_depth_override: None,
+            },
+        )
         .ok()
-        .and_then(|json_res| {
-            parse_opgg_analysis_with_options(
-                &json_res,
-                RestAnalysisParseOptions {
-                    champion_id,
-                    champion_name: champ_name,
-                    supports_runes,
-                    spell_mode: Some(spell_mode),
-                    ddragon: Some(ddragon_cache),
-                    spells_catalog: Some(&ddragon_cache.spells),
-                    allowed_lane_champions: None,
-                    position_override: None,
-                    mcp_depth_override: None,
-                },
-            )
-            .ok()
-        });
+    });
 
     let (mut build, fetched_from_mcp) = match parsed_mcp {
         Some(build) => (build, true),
@@ -180,6 +216,8 @@ pub async fn get_recommended_build_with_endpoint_outcome(
 
     if queue_param == "aram" {
         build.active_position.clear();
+    } else if let Some(pos) = effective_position {
+        build.active_position = pos.to_string();
     }
     build.supports_runes = supports_runes;
     build.supports_spells = supports_spells;
@@ -199,7 +237,7 @@ pub async fn get_recommended_build_with_endpoint(
     ddragon_cache: &DataDragonCache,
 ) -> ChampionBuild {
     let outcome = get_recommended_build_with_endpoint_outcome(
-        client, endpoint_url, champion_id, queue_id, ddragon_cache,
+        client, endpoint_url, champion_id, queue_id, None, "", ddragon_cache,
     )
     .await;
     match outcome {
@@ -219,19 +257,16 @@ pub async fn fetch_opgg_rest_champion_analysis(
     tier: &str,
     version: Option<&str>,
 ) -> Result<serde_json::Value, String> {
-    fetch_opgg_rest_champion_analysis_req(
-        client,
-        &RestAnalysisRequest {
-            rest_base: OPGG_REST_API_BASE,
-            region,
-            mode,
-            champion_id,
-            position,
-            tier,
-            version,
-        },
-    )
-    .await
+    let req = RestAnalysisRequest {
+        rest_base: OPGG_REST_API_BASE,
+        region,
+        mode,
+        champion_id,
+        position,
+        tier,
+        version,
+    };
+    fetch_opgg_rest_champion_analysis_req(client, &req).await
 }
 
 pub async fn fetch_opgg_rest_champion_analysis_req(
@@ -276,53 +311,18 @@ pub async fn fetch_opgg_mcp_depth_items(
     position: Option<&str>,
     tier: &str,
 ) -> Result<McpDepthItems, String> {
-    let formatted_champ = champion_key_to_opgg_name(champion_name);
-    // OP.GG MCP `lol_get_champion_analysis` strictly requires `position` in its schema
-    // (`top|mid|jungle|adc|support`) even for `game_mode == "aram"` (omitting it or passing
-    // "none" fails with JSON-RPC -32600, while any valid enum value returns global ARAM data).
-    let mcp_position = if game_mode.eq_ignore_ascii_case("aram") {
-        "mid"
-    } else {
-        match position {
-            Some(p) if !p.trim().is_empty() => p.trim(),
-            _ => "mid",
-        }
-    };
-    let payload = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-            "name": "lol_get_champion_analysis",
-            "arguments": {
-                "game_mode": game_mode,
-                "champion": formatted_champ,
-                "position": mcp_position,
-                "tier": tier,
-                "desired_output_fields": [
-                    "data.fourth_items[].{ids[],play,win,pick_rate}",
-                    "data.fifth_items[].{ids[],play,win,pick_rate}",
-                    "data.sixth_items[].{ids[],play,win,pick_rate}",
-                    "data.skill_masteries[].{ids[],play,win,pick_rate,builds[].{order[],play,win,pick_rate}}",
-                    "data.skills[].{order[],play,win,pick_rate}"
-                ]
-            }
-        }
-    });
-
-    let cooldown_key =
-        format!("mcp:{endpoint_url}:depth:{formatted_champ}:{game_mode}:{mcp_position}:{tier}");
-    let res = send_analytics_request(
-        &cooldown_key,
-        client.post(endpoint_url).json(&payload),
-        "MCP depth items",
+    const DEPTH_FIELDS: &[&str] = &[
+        "data.fourth_items[].{ids[],play,win,pick_rate}",
+        "data.fifth_items[].{ids[],play,win,pick_rate}",
+        "data.sixth_items[].{ids[],play,win,pick_rate}",
+        "data.skill_masteries[].{ids[],play,win,pick_rate,builds[].{order[],play,win,pick_rate}}",
+        "data.skills[].{order[],play,win,pick_rate}",
+    ];
+    let json_body = send_mcp_analysis_request(
+        client, endpoint_url, champion_name, game_mode, position, tier,
+        ("depth", "MCP depth items", DEPTH_FIELDS),
     )
     .await?;
-
-    let json_body: serde_json::Value = res
-        .json()
-        .await
-        .map_err(|err| format!("Failed to parse MCP depth items JSON: {}", err))?;
 
     let text = json_body
         .pointer("/result/content/0/text")

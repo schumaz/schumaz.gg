@@ -5,7 +5,7 @@ use super::classification::{
     snapshot_dynamic_item_classifications,
 };
 use super::core_final_options::extract_top_core_build_options_with_cls;
-use super::tear::resolve_tear_to_completed_item_in;
+use super::tear::{is_tear_completed_item, resolve_tear_to_completed_item_in};
 use std::collections::HashMap;
 
 fn collect_compatible_candidates<'a>(
@@ -63,10 +63,17 @@ pub fn build_cohesive_final_build_for_core_with_cls(
     _damage_type: &str,
 ) -> Vec<i32> {
     let mut build_6 = core_items.to_vec();
+    let mut has_tear = build_6
+        .iter()
+        .copied()
+        .any(|id| is_tear_completed_item(normalize_tear_item_in(cls, id)));
     let (core_tags, _core_has_ap, _core_has_ad, core_is_pure_ad, core_is_pure_ap) =
         extract_core_archetype_tags_with_cls(cls, core_items);
 
     for depth_entries in [fourth_entries, fifth_entries, sixth_entries] {
+        if build_6.len() >= 6 {
+            break;
+        }
         if let Some(best) = collect_compatible_candidates(
             cls,
             depth_entries.iter(),
@@ -76,8 +83,9 @@ pub fn build_cohesive_final_build_for_core_with_cls(
             core_is_pure_ap,
         )
         .into_iter()
-        .next()
+        .find(|&id| !(has_tear && is_tear_completed_item(id)))
         {
+            has_tear |= is_tear_completed_item(best);
             build_6.push(best);
         }
     }
@@ -99,7 +107,8 @@ pub fn build_cohesive_final_build_for_core_with_cls(
             if build_6.len() >= 6 {
                 break;
             }
-            if !build_6.contains(&id) {
+            if !build_6.contains(&id) && !(has_tear && is_tear_completed_item(id)) {
+                has_tear |= is_tear_completed_item(id);
                 build_6.push(id);
             }
         }
@@ -118,13 +127,7 @@ pub fn build_cohesive_final_build_for_core(
 ) -> Vec<i32> {
     let cls = snapshot_dynamic_item_classifications();
     build_cohesive_final_build_for_core_with_cls(
-        &cls,
-        core_items,
-        fourth_entries,
-        fifth_entries,
-        sixth_entries,
-        candidate_entries,
-        damage_type,
+        &cls, core_items, fourth_entries, fifth_entries, sixth_entries, candidate_entries, damage_type,
     )
 }
 
@@ -219,16 +222,8 @@ pub fn build_situational_items_for_option(
 ) -> Vec<i32> {
     let cls = snapshot_dynamic_item_classifications();
     build_situational_items_for_option_with_cls(
-        &cls,
-        core_items,
-        final_items,
-        fourth_entries,
-        fifth_entries,
-        sixth_entries,
-        candidate_entries,
-        extra_entries,
-        general_situational,
-        damage_type,
+        &cls, core_items, final_items, fourth_entries, fifth_entries,
+        sixth_entries, candidate_entries, extra_entries, general_situational, damage_type,
     )
 }
 

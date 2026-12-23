@@ -5,7 +5,8 @@ use super::classification::{
 };
 use super::starters_boots::{select_starter_items, select_top_boots};
 use super::tear::{
-    is_tear_component, resolve_tear_item_ids_in, resolve_tear_to_completed_item_in,
+    is_tear_completed_item, is_tear_component, resolve_tear_item_ids_in,
+    resolve_tear_to_completed_item_in,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -208,9 +209,14 @@ pub fn build_5_item_blocks_with_cls(
         }
     }
 
+    let mut has_tear = clean_core.iter().copied().any(is_tear_completed_item);
     for cand in &all_candidates {
         let norm_id = normalize_tear_item_in(cls, cand.id);
-        if clean_core.len() < 3 && !clean_core.contains(&norm_id) {
+        if clean_core.len() < 3
+            && !clean_core.contains(&norm_id)
+            && !(has_tear && is_tear_completed_item(norm_id))
+        {
+            has_tear |= is_tear_completed_item(norm_id);
             clean_core.push(norm_id);
         }
     }
@@ -219,13 +225,14 @@ pub fn build_5_item_blocks_with_cls(
     let mut final_build: Vec<i32> = clean_core.clone();
 
     let pick_top_from_depth_list =
-        |entries: &[ItemStatEntry], current_build: &[i32]| -> Option<i32> {
+        |entries: &[ItemStatEntry], current_build: &[i32], build_has_tear: bool| -> Option<i32> {
             let mut sorted: Vec<&ItemStatEntry> = entries.iter().collect();
             sorted.sort_by_key(|e| std::cmp::Reverse(e.play));
             for entry in sorted {
                 for &id in &entry.ids {
                     let norm_id = normalize_tear_item_in(cls, id);
                     if !current_build.contains(&norm_id)
+                        && !(build_has_tear && is_tear_completed_item(norm_id))
                         && !is_comp(norm_id)
                         && !is_starter(norm_id)
                         && !is_boot(norm_id)
@@ -239,8 +246,9 @@ pub fn build_5_item_blocks_with_cls(
 
     for depth_list in [&fourth_entries, &fifth_entries, &sixth_entries] {
         if final_build.len() < 6
-            && let Some(item_id) = pick_top_from_depth_list(depth_list, &final_build)
+            && let Some(item_id) = pick_top_from_depth_list(depth_list, &final_build, has_tear)
         {
+            has_tear |= is_tear_completed_item(item_id);
             final_build.push(item_id);
         }
     }
@@ -248,10 +256,12 @@ pub fn build_5_item_blocks_with_cls(
     for cand in &all_candidates {
         if final_build.len() < 6
             && !final_build.contains(&cand.id)
+            && !(has_tear && is_tear_completed_item(cand.id))
             && !is_comp(cand.id)
             && !is_starter(cand.id)
             && !is_boot(cand.id)
         {
+            has_tear |= is_tear_completed_item(cand.id);
             final_build.push(cand.id);
         }
     }

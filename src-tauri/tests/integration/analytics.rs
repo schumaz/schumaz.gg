@@ -39,9 +39,16 @@ async fn test_fetch_opgg_champion_analysis_with_wiremock() {
     let client = reqwest::Client::new();
     let mcp_url = format!("{}/mcp", mock_server.uri());
 
-    let raw_res = fetch_opgg_champion_analysis(&client, &mcp_url, "Jinx", "ranked")
-        .await
-        .expect("Mock request should succeed");
+    let raw_res = fetch_opgg_champion_analysis(
+        &client,
+        &mcp_url,
+        "Jinx",
+        "ranked",
+        Some("adc"),
+        "emerald_plus",
+    )
+    .await
+    .expect("Mock request should succeed");
 
     let build = parse_opgg_analysis_payload(&raw_res, 222, "Jinx")
         .expect("Parsing mock response should succeed");
