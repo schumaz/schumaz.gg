@@ -147,6 +147,29 @@ fn match_windows_user_path(bytes: &[u8], idx: usize) -> Option<(String, usize)> 
     if end == user_start {
         return None;
     }
+    if end < bytes.len() && bytes[end] == b' ' {
+        let opening_quote = idx
+            .checked_sub(1)
+            .map(|p| bytes[p])
+            .filter(|&b| b == b'"' || b == b'\'');
+        let max_end = (user_start + 64).min(bytes.len());
+        let mut probe = end;
+        while probe < max_end {
+            let b = bytes[probe];
+            if b == b'\\' || b == b'/' || opening_quote == Some(b) {
+                end = probe;
+                break;
+            }
+            if matches!(
+                b,
+                b'\r' | b'\n' | b'\t' | b'"' | b'\'' | b',' | b';' | b')' | b']' | b'}' | b'<'
+                    | b'>' | b'=' | b':' | b'*' | b'?' | b'|'
+            ) {
+                break;
+            }
+            probe += 1;
+        }
+    }
     let drive = bytes[idx] as char;
     let sep1_ch = sep1 as char;
     let sep2_ch = sep2 as char;

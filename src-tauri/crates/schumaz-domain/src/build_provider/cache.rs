@@ -46,8 +46,8 @@ impl BuildProviderCaches {
         self.opgg_versions.clear_ram();
     }
 
-    /// Evicts heavy idle L1 RAM caches (tier lists, builds, augments, and positions) while keeping
-    /// lightweight patch-version lists (`opgg_versions`, `arena_versions`) and `.lz4` disk caches intact.
+    /// Evicts heavy idle L1 RAM caches (tier lists, builds, augments, augment metadata, and positions)
+    /// while keeping lightweight patch-version lists (`opgg_versions`, `arena_versions`) and `.lz4` disk caches intact.
     pub fn trim_idle_ram(&self) -> usize {
         self.builds.trim_ram()
             + self.ranked_tiers.trim_ram()
@@ -55,6 +55,7 @@ impl BuildProviderCaches {
             + self.arena_builds.trim_ram()
             + self.aram_tiers.trim_ram()
             + self.aram_augments.trim_ram()
+            + self.aram_augment_meta.trim_ram()
             + self.positions.trim_ram()
     }
 }
@@ -69,7 +70,7 @@ pub fn build_provider_caches() -> &'static BuildProviderCaches {
 pub fn build_cache_file_path_for(dir: &Path, query: &BuildQuery<'_>) -> PathBuf {
     let pos = query.pos_cache_key();
     let manual_patch = query.manual_patch_trimmed();
-    let p_pos = crate::storage::sanitize_key_component(if pos.is_empty() { "auto" } else { pos });
+    let p_pos = crate::storage::sanitize_key_component(if pos.is_empty() { "auto" } else { pos.as_ref() });
     let p_tier = crate::storage::sanitize_key_component(query.target_tier());
     let p_reg = crate::storage::sanitize_key_component(query.target_region());
     let p_pat = crate::storage::sanitize_key_component(if manual_patch.is_empty() {

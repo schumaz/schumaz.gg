@@ -167,7 +167,11 @@ pub fn sanitize_augment_placeholders(text: &str, locale: AppLocale) -> String {
     };
 
     if s.ends_with(" ?x") {
-        s = format!("{} várias vezes", &s[..s.len() - 3]);
+        let suffix = match locale {
+            AppLocale::EnUs => " multiple times",
+            AppLocale::PtBr => " várias vezes",
+        };
+        s = format!("{}{suffix}", &s[..s.len() - 3]);
     }
 
     // Generic cleanup for any remaining mid-sentence standalone `?` placeholder.

@@ -258,15 +258,11 @@ fn spawn_auto_mark_sweep_task(sweep_gen: u64) {
             if delay_secs > 0 {
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(delay_secs)) => {}
-                    changed = conn_rx.changed() => {
-                        if changed.is_err() || !*conn_rx.borrow() {
-                            return;
-                        }
+                    _ = conn_rx.wait_for(|connected| !*connected) => {
+                        return;
                     }
-                    changed = in_progress_rx.changed() => {
-                        if changed.is_ok() && *in_progress_rx.borrow() {
-                            return;
-                        }
+                    _ = in_progress_rx.wait_for(|in_progress| *in_progress) => {
+                        return;
                     }
                 }
             }

@@ -248,11 +248,20 @@ pub async fn apply_manual_item_build(
     let result = if let Some(other_builds) =
         crate::ws_listener::get_cached_lobby_builds_for_merge().await
     {
-        let mut merged: Vec<build_provider::ChampionBuild> = other_builds
-            .into_iter()
-            .filter(|b| b.champion_id != champion_id)
-            .collect();
-        merged.push(build);
+        let mut pending = Some(build);
+        let mut merged = Vec::with_capacity(other_builds.len() + 1);
+        for existing in other_builds {
+            if existing.champion_id == champion_id {
+                if let Some(updated) = pending.take() {
+                    merged.push(updated);
+                }
+            } else {
+                merged.push(existing);
+            }
+        }
+        if let Some(updated) = pending {
+            merged.push(updated);
+        }
         let refs: Vec<&build_provider::ChampionBuild> = merged.iter().collect();
         inject_multi_item_sets(&conn, summoner_id, &refs).await
     } else {

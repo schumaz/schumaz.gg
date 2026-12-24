@@ -15,7 +15,7 @@ use ram_cache::{
 use super::masteries_parser::localized_unknown_champion_name;
 use super::match_metadata::{
     collect_matches_augment_metadata, collect_matches_item_metadata, collect_matches_rune_metadata,
-    collect_matches_spell_metadata, resolve_allowed_rune_icon,
+    collect_matches_spell_metadata, heal_match_icons_from_ddragon,
 };
 use super::queue_mapper::relocalize_queue_mode_label;
 use super::ranked_parser::translate_ranked_tier_for_locale;
@@ -104,22 +104,22 @@ pub fn relocalize_player_profile(
     }
 
     if let Some(cache) = ddragon {
+        if profile.profile_icon_url.is_empty()
+            && profile.summoner.profile_icon_id > 0
+            && !cache.version.trim().is_empty()
+        {
+            profile.profile_icon_url = format!(
+                "https://ddragon.leagueoflegends.com/cdn/{}/img/profileicon/{}.png",
+                cache.version.trim(),
+                profile.summoner.profile_icon_id
+            );
+        }
+        heal_match_icons_from_ddragon(&mut profile.recent_matches, cache, locale);
         if !cache.items.is_empty() {
             profile.item_metadata =
                 collect_matches_item_metadata(&profile.recent_matches, &cache.items);
         }
         if !cache.runes.is_empty() {
-            for m in &mut profile.recent_matches {
-                if m.primary_rune_icon_url.is_empty() && m.primary_rune_id > 0 {
-                    m.primary_rune_icon_url = resolve_allowed_rune_icon(cache, m.primary_rune_id);
-                }
-                if m.primary_style_icon_url.is_empty() && m.primary_style_id > 0 {
-                    m.primary_style_icon_url = resolve_allowed_rune_icon(cache, m.primary_style_id);
-                }
-                if m.sub_style_icon_url.is_empty() && m.sub_style_id > 0 {
-                    m.sub_style_icon_url = resolve_allowed_rune_icon(cache, m.sub_style_id);
-                }
-            }
             profile.rune_metadata =
                 collect_matches_rune_metadata(&profile.recent_matches, &cache.runes);
         }
@@ -133,13 +133,21 @@ pub fn relocalize_player_profile(
         }
     }
 
-    if let Some(skin_name) = lookup_cached_skin_name(locale, profile.background_skin_id) {
+    let cached_skin = lookup_cached_skin_name(locale, profile.background_skin_id);
+    if let Some(skin_name) = cached_skin {
         profile.background_skin_name = skin_name;
-    } else if profile.background_skin_id > 0
+    }
+    if profile.background_skin_id > 0
         && let Some(cache) = ddragon
     {
-        let (_, _, default_label, _, _) =
+        let (splash_url, fallback_url, default_label, _, _) =
             resolve_background_splash_urls_for_locale(profile.background_skin_id, cache, locale);
+        if profile.background_splash_url.is_empty() {
+            profile.background_splash_url = splash_url;
+        }
+        if profile.background_splash_fallback_url.is_empty() {
+            profile.background_splash_fallback_url = fallback_url;
+        }
         if profile.background_skin_name.is_empty()
             || profile.background_skin_name.ends_with("(Clássica)")
             || profile.background_skin_name.ends_with("(Classic)")

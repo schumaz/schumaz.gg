@@ -300,3 +300,48 @@ pub fn collect_matches_augment_metadata(
         augments_catalog,
     )
 }
+
+/// Fills missing champion, spell, rune, item, and trinket icon URLs on cached matches from `cache`.
+pub fn heal_match_icons_from_ddragon(
+    matches: &mut [RecentMatchInfo],
+    cache: &DataDragonCache,
+    locale: AppLocale,
+) {
+    let version = cache.version.trim();
+    for m in matches {
+        if m.champion_icon_url.is_empty()
+            && let Some(champ) = cache.champions.get(&m.champion_id)
+            && !champ.icon_url.is_empty()
+        {
+            m.champion_icon_url = champ.icon_url.clone();
+        }
+        if m.spell1_icon_url.is_empty() && m.spell1_id > 0 {
+            m.spell1_icon_url = resolve_allowed_spell_icon(cache, m.spell1_id, locale);
+        }
+        if m.spell2_icon_url.is_empty() && m.spell2_id > 0 {
+            m.spell2_icon_url = resolve_allowed_spell_icon(cache, m.spell2_id, locale);
+        }
+        if !cache.runes.is_empty() {
+            for (url, id) in [
+                (&mut m.primary_rune_icon_url, m.primary_rune_id),
+                (&mut m.primary_style_icon_url, m.primary_style_id),
+                (&mut m.sub_style_icon_url, m.sub_style_id),
+            ] {
+                if url.is_empty() && id > 0 {
+                    *url = resolve_allowed_rune_icon(cache, id);
+                }
+            }
+        }
+        if !version.is_empty() {
+            if m.item_icon_urls.len() < m.item_ids.len() { m.item_icon_urls.resize(m.item_ids.len(), String::new()); }
+            for (&id, url) in m.item_ids.iter().zip(m.item_icon_urls.iter_mut()) {
+                if id > 0 && url.is_empty() {
+                    *url = format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{id}.png");
+                }
+            }
+            if m.trinket_id > 0 && m.trinket_icon_url.is_empty() {
+                m.trinket_icon_url = format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{}.png", m.trinket_id);
+            }
+        }
+    }
+}

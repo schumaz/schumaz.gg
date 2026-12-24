@@ -55,6 +55,23 @@ fn test_redacts_windows_user_paths_preserving_structure() {
 }
 
 #[test]
+fn test_redacts_windows_user_paths_with_spaces_without_swallowing_siblings() {
+    let raw = r#"io error at C:\Users\John Doe\AppData\Local\schumazgg\Logs\schumazgg.log and "D:/users/Mary Jane/file.txt" path=C:\Users\Alice next=ok"#;
+    let clean = sanitize_log_message(raw);
+    assert!(!clean.contains("John"));
+    assert!(!clean.contains("Doe"));
+    assert!(!clean.contains("Mary"));
+    assert!(!clean.contains("Jane"));
+    assert!(!clean.contains("Alice"));
+    assert!(clean.contains(r"C:\Users\<redacted>\AppData\Local\schumazgg\Logs\schumazgg.log"));
+    assert!(clean.contains(r#""D:/Users/<redacted>/file.txt""#));
+    assert!(clean.contains(r"path=C:\Users\<redacted> next=ok"));
+
+    let quoted = sanitize_log_message(r#"dir="C:\Users\John Doe""#);
+    assert_eq!(quoted, r#"dir="C:\Users\<redacted>""#);
+}
+
+#[test]
 fn test_escapes_crlf_log_injection_and_truncates_to_512_bytes() {
     let injected = "event=ok\r\n2026-01-01T00:00:00.000Z ERROR [fake] spoofed=true\x07";
     let clean = sanitize_log_message(injected);

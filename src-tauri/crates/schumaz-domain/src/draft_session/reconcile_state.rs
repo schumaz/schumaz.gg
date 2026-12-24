@@ -86,6 +86,17 @@ pub async fn active_lobby_preselect_context() -> Option<(u32, i32, bool)> {
     ))
 }
 
+pub fn collect_sorted_lobby_builds(
+    lobby_builds: &HashMap<u32, ChampionBuild>,
+) -> Vec<ChampionBuild> {
+    let mut entries: Vec<(u32, &ChampionBuild)> = lobby_builds
+        .iter()
+        .map(|(&slot_idx, build)| (slot_idx, build))
+        .collect();
+    entries.sort_by_key(|(slot_idx, _)| *slot_idx);
+    entries.into_iter().map(|(_, build)| build.clone()).collect()
+}
+
 pub async fn get_cached_lobby_builds_for_merge() -> Option<Vec<ChampionBuild>> {
     let state = shared_session_state();
     let guard = state.lock().await;
@@ -94,7 +105,7 @@ pub async fn get_cached_lobby_builds_for_merge() -> Option<Vec<ChampionBuild>> {
     {
         return None;
     }
-    Some(guard.lobby_builds.values().cloned().collect())
+    Some(collect_sorted_lobby_builds(&guard.lobby_builds))
 }
 
 /// Builds an `ActiveChampSelectSnapshot` from in-memory session state and gameflow phase,

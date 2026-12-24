@@ -53,11 +53,11 @@ pub fn localize_build_labels(build: &mut ChampionBuild, locale: AppLocale) {
             (_, ItemBlockKind::Other) => block.title.clone(),
         };
     }
-    if locale == AppLocale::EnUs {
-        for opt in &mut build.build_options {
-            if opt.name == "Build 1 (Mais Feita)" {
-                opt.name = "Build 1 (Most Popular)".to_string();
-            }
+    for opt in &mut build.build_options {
+        match (locale, opt.name.as_str()) {
+            (AppLocale::EnUs, "Build 1 (Mais Feita)") => opt.name = "Build 1 (Most Popular)".to_string(),
+            (AppLocale::PtBr, "Build 1 (Most Popular)") => opt.name = "Build 1 (Mais Feita)".to_string(),
+            _ => {}
         }
     }
 }

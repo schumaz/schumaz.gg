@@ -260,3 +260,35 @@ fn test_reset_session_clears_state_and_increments_epoch() {
     state.reset_session();
     assert_eq!(state.session_epoch, 2);
 }
+
+#[test]
+fn test_collect_sorted_lobby_builds_orders_by_slot_index() {
+    let mut lobby_builds = HashMap::new();
+    lobby_builds.insert(
+        2,
+        ChampionBuild {
+            champion_id: 238,
+            ..Default::default()
+        },
+    );
+    lobby_builds.insert(
+        0,
+        ChampionBuild {
+            champion_id: 103,
+            ..Default::default()
+        },
+    );
+    lobby_builds.insert(
+        1,
+        ChampionBuild {
+            champion_id: 99,
+            ..Default::default()
+        },
+    );
+
+    let ordered_ids: Vec<i32> = collect_sorted_lobby_builds(&lobby_builds)
+        .into_iter()
+        .map(|b| b.champion_id)
+        .collect();
+    assert_eq!(ordered_ids, vec![103, 99, 238]);
+}

@@ -1,6 +1,6 @@
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use tauri_specta::Event;
 use crate::{models, storage};
 
 use super::webview_power::{
-    UNSET_POWER_POLICY, apply_webview_power_policy_if_changed, evaluate_webview_power_policy,
+    UNSET_POWER_POLICY_SLOT, apply_webview_power_policy_if_changed, evaluate_webview_power_policy,
     is_window_minimized_or_hidden,
 };
 
@@ -24,7 +24,7 @@ pub struct WindowRuntimeState {
     pub window_tracker: Arc<Mutex<storage::WindowSettings>>,
     pub window_save_seq: Arc<AtomicU64>,
     pub window_save_worker_active: Arc<AtomicBool>,
-    pub last_power_policy: Arc<AtomicU8>,
+    pub last_power_policy: Arc<AtomicU64>,
 }
 
 impl Default for WindowRuntimeState {
@@ -35,7 +35,7 @@ impl Default for WindowRuntimeState {
             window_tracker: Arc::new(Mutex::new(storage::WindowSettings::default())),
             window_save_seq: Arc::new(AtomicU64::new(0)),
             window_save_worker_active: Arc::new(AtomicBool::new(false)),
-            last_power_policy: Arc::new(AtomicU8::new(UNSET_POWER_POLICY)),
+            last_power_policy: Arc::new(AtomicU64::new(UNSET_POWER_POLICY_SLOT)),
         }
     }
 }

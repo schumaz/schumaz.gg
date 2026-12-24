@@ -317,3 +317,23 @@ async fn test_singleflight_coalesces_concurrent_builds_and_clear_all_ram_caches(
         .unwrap();
     assert_eq!(r4.active_patch, "16.97");
 }
+
+#[test]
+fn test_pos_cache_key_normalizes_case_auto_and_aram() {
+    let key = |pos: Option<&str>| {
+        BuildQuery::new(103, crate::models::QUEUE_SOLO_DUO)
+            .with_filters(pos, None, None, None)
+            .pos_cache_key()
+            .into_owned()
+    };
+    assert_eq!(key(Some("  MID ")), "mid");
+    assert_eq!(key(Some("AUTO")), "");
+    assert_eq!(key(Some("auto")), "");
+    assert_eq!(key(Some("   ")), "");
+    assert_eq!(key(None), "");
+    assert_eq!(key(Some("support")), "support");
+
+    let q_aram = BuildQuery::new(103, crate::models::QUEUE_ARAM)
+        .with_filters(Some("MID"), None, None, None);
+    assert_eq!(q_aram.pos_cache_key(), "");
+}

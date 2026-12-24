@@ -2,6 +2,7 @@ use super::analytics::{OPGG_MCP_ENDPOINT, OPGG_REST_API_BASE};
 use crate::models::{
     AppLocale, FlashKeyPreference, QUEUE_ARAM, QUEUE_ARAM_MAYHEM, canonical_build_queue_id,
 };
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 /// Parameter object encapsulating filters, endpoints, preferences, and cache directories
@@ -120,11 +121,17 @@ impl<'a> BuildQuery<'a> {
         }
     }
 
-    pub fn pos_cache_key(&self) -> &str {
+    pub fn pos_cache_key(&self) -> Cow<'_, str> {
         if self.is_aram() {
-            ""
+            return Cow::Borrowed("");
+        }
+        let trimmed = self.position.unwrap_or("").trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+            Cow::Borrowed("")
+        } else if trimmed.chars().any(char::is_uppercase) {
+            Cow::Owned(trimmed.to_lowercase())
         } else {
-            self.position.unwrap_or("").trim()
+            Cow::Borrowed(trimmed)
         }
     }
 

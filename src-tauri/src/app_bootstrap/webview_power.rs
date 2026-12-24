@@ -1,11 +1,17 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::Manager;
 
 use super::window_events::WindowRuntimeState;
 
 pub const UNSET_POWER_POLICY: u8 = u8::MAX;
+pub const UNSET_POWER_POLICY_SLOT: u64 = UNSET_POWER_POLICY as u64;
+const POLICY_BITS_MASK: u64 = 0xFF;
+
+const fn pack_policy_slot(epoch: u64, encoded_policy: u8) -> u64 { (epoch << 8) | (encoded_policy as u64) }
+const fn unpack_policy(slot: u64) -> u8 { (slot & POLICY_BITS_MASK) as u8 }
+const fn next_epoch(slot: u64) -> u64 { (slot >> 8).wrapping_add(1) }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowGraphicsTier {
@@ -37,29 +43,41 @@ impl WebviewPowerPolicy {
     }
 }
 
-/// Returns `true` when the atomic policy slot still holds `target_encoded`.
-pub(crate) fn is_power_policy_current(policy_slot: &AtomicU8, target_encoded: u8) -> bool {
-    policy_slot.load(Ordering::SeqCst) == target_encoded
+/// Returns `true` when the atomic policy slot still holds `target_token` (epoch + policy).
+pub(crate) fn is_power_policy_current(policy_slot: &AtomicU64, target_token: u64) -> bool {
+    policy_slot.load(Ordering::SeqCst) == target_token
 }
 
-/// Resets the atomic policy slot to `UNSET_POWER_POLICY` only if it still holds `target_encoded`.
-pub(crate) fn reset_power_policy_if_current(policy_slot: &AtomicU8, target_encoded: u8) {
-    let _ = policy_slot.compare_exchange(
-        target_encoded,
-        UNSET_POWER_POLICY,
-        Ordering::SeqCst,
-        Ordering::SeqCst,
-    );
+/// Resets the policy byte to `UNSET_POWER_POLICY` with an incremented epoch only if `target_token` matches.
+pub(crate) fn reset_power_policy_if_current(policy_slot: &AtomicU64, target_token: u64) {
+    let reset_val = pack_policy_slot(next_epoch(target_token), UNSET_POWER_POLICY);
+    let _ = policy_slot.compare_exchange(target_token, reset_val, Ordering::SeqCst, Ordering::SeqCst);
 }
 
-/// Atomically claims a policy transition if it differs from the previous slot value.
+/// Unconditionally clears the policy byte to `UNSET_POWER_POLICY` while advancing the monotonic epoch.
+pub fn invalidate_power_policy_slot(policy_slot: &AtomicU64) {
+    let _ = policy_slot.try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| {
+        Some(pack_policy_slot(next_epoch(cur), UNSET_POWER_POLICY))
+    });
+}
+
+/// Atomically claims a policy transition with a strictly newer monotonic epoch if the policy byte changed.
 pub(crate) fn claim_power_policy_transition(
-    last_policy_slot: &AtomicU8,
+    last_policy_slot: &AtomicU64,
     policy: WebviewPowerPolicy,
-) -> Option<u8> {
+) -> Option<u64> {
     let target_encoded = policy.encode();
-    let prev = last_policy_slot.swap(target_encoded, Ordering::SeqCst);
-    (prev != target_encoded).then_some(target_encoded)
+    let mut next_token = 0u64;
+    last_policy_slot
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
+            if unpack_policy(current) == target_encoded {
+                return None;
+            }
+            next_token = pack_policy_slot(next_epoch(current), target_encoded);
+            Some(next_token)
+        })
+        .ok()
+        .map(|_| next_token)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,28 +88,27 @@ pub(crate) enum SuspendCompletionOutcome {
     RejectedRestore { visible: bool, low_mem: bool },
 }
 
-/// Resolves the post-`TrySuspend` action against the live atomic slot so any policy change
-/// that occurred while COM suspension was in flight rolls back visibility, suspend, and memory state.
+/// Resolves the post-`TrySuspend` action against the live epoch-tagged slot so A→B→A transitions
+/// that occurred while COM suspension was in flight still roll back stale callbacks.
 pub(crate) fn resolve_try_suspend_completion(
-    policy_slot: &AtomicU8,
-    target_encoded: u8,
+    policy_slot: &AtomicU64,
+    target_token: u64,
     succeeded: bool,
 ) -> SuspendCompletionOutcome {
     let current = policy_slot.load(Ordering::SeqCst);
+    let current_policy = unpack_policy(current);
     if !succeeded {
-        if current != target_encoded {
-            let (visible, low_mem) = WebviewPowerPolicy::decode_restore_targets(current);
+        if current != target_token {
+            let (visible, low_mem) = WebviewPowerPolicy::decode_restore_targets(current_policy);
             return SuspendCompletionOutcome::RejectedRestore { visible, low_mem };
         }
-        reset_power_policy_if_current(policy_slot, target_encoded);
+        reset_power_policy_if_current(policy_slot, target_token);
         return SuspendCompletionOutcome::RejectedReset;
     }
-
-    if current != target_encoded {
-        let (visible, low_mem) = WebviewPowerPolicy::decode_restore_targets(current);
+    if current != target_token {
+        let (visible, low_mem) = WebviewPowerPolicy::decode_restore_targets(current_policy);
         return SuspendCompletionOutcome::ResumeAndRestore { visible, low_mem };
     }
-
     SuspendCompletionOutcome::Suspended
 }
 
@@ -140,13 +157,13 @@ pub const fn evaluate_webview_power_policy(
 
 pub fn apply_webview_power_policy_if_changed(
     window: &tauri::WebviewWindow,
-    last_policy_slot: &Arc<AtomicU8>,
+    last_policy_slot: &Arc<AtomicU64>,
     policy: WebviewPowerPolicy,
 ) {
-    let Some(target_encoded) = claim_power_policy_transition(last_policy_slot, policy) else {
+    let Some(target_token) = claim_power_policy_transition(last_policy_slot, policy) else {
         return;
     };
-    apply_platform_webview_power(window, last_policy_slot, target_encoded, policy);
+    apply_platform_webview_power(window, last_policy_slot, target_token, policy);
 }
 
 /// Synchronizes native WebView2 visibility/suspend/memory policy for `"main"` on the main UI thread
@@ -172,13 +189,7 @@ pub fn sync_main_webview_power_state(app_handle: &tauri::AppHandle) {
 }
 
 #[cfg(not(windows))]
-fn apply_platform_webview_power(
-    _window: &tauri::WebviewWindow,
-    _last_policy_slot: &Arc<AtomicU8>,
-    _target_encoded: u8,
-    _policy: WebviewPowerPolicy,
-) {
-}
+fn apply_platform_webview_power(_w: &tauri::WebviewWindow, _s: &Arc<AtomicU64>, _t: u64, _p: WebviewPowerPolicy) {}
 
 #[cfg(windows)]
 fn apply_memory_usage_target(
@@ -202,8 +213,8 @@ fn apply_memory_usage_target(
 #[cfg(windows)]
 fn apply_platform_webview_power(
     window: &tauri::WebviewWindow,
-    last_policy_slot: &Arc<AtomicU8>,
-    target_encoded: u8,
+    last_policy_slot: &Arc<AtomicU64>,
+    target_token: u64,
     policy: WebviewPowerPolicy,
 ) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_3, ICoreWebView2_19};
@@ -212,17 +223,17 @@ fn apply_platform_webview_power(
 
     let policy_slot = Arc::clone(last_policy_slot);
     if let Err(err) = window.with_webview(move |platform_webview| {
-        if !is_power_policy_current(&policy_slot, target_encoded) {
+        if !is_power_policy_current(&policy_slot, target_token) {
             crate::logging::log_debug(
                 "app.webview_power",
-                format!("event=with_webview_skipped_stale target={target_encoded}"),
+                format!("event=with_webview_skipped_stale target={target_token}"),
             );
             return;
         }
 
         let controller = platform_webview.controller();
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
-            reset_power_policy_if_current(&policy_slot, target_encoded);
+            reset_power_policy_if_current(&policy_slot, target_token);
             return;
         };
 
@@ -238,7 +249,7 @@ fn apply_platform_webview_power(
                     "app.webview_power",
                     format!("event=set_invisible_failed err={err}"),
                 );
-                reset_power_policy_if_current(&policy_slot, target_encoded);
+                reset_power_policy_if_current(&policy_slot, target_token);
                 return;
             }
             if let Ok(webview3) = core.cast::<ICoreWebView2_3>() {
@@ -255,7 +266,7 @@ fn apply_platform_webview_power(
                             let succeeded = result.is_ok() && is_successful;
                             match resolve_try_suspend_completion(
                                 &retry_slot,
-                                target_encoded,
+                                target_token,
                                 succeeded,
                             ) {
                                 SuspendCompletionOutcome::Suspended => {
@@ -270,31 +281,19 @@ fn apply_platform_webview_power(
                                     let _ = unsafe { controller_cb.SetIsVisible(visible) };
                                     crate::logging::log_debug(
                                         "app.webview_power",
-                                        format!(
-                                            "event=webview_resumed_after_stale_suspend visible={visible} low_mem={low_mem}"
-                                        ),
+                                        format!("event=webview_resumed_after_stale_suspend visible={visible} low_mem={low_mem}"),
                                     );
                                 }
                                 SuspendCompletionOutcome::RejectedReset => {
                                     crate::logging::log_debug(
                                         "app.webview_power",
-                                        format!(
-                                            "event=try_suspend_rejected ok={} err={:?}",
-                                            is_successful,
-                                            result.err()
-                                        ),
+                                        format!("event=try_suspend_rejected ok={is_successful} err={:?}", result.err()),
                                     );
                                 }
                                 SuspendCompletionOutcome::RejectedRestore { visible, low_mem } => {
                                     crate::logging::log_debug(
                                         "app.webview_power",
-                                        format!(
-                                            "event=try_suspend_rejected_stale ok={} err={:?} visible={} low_mem={}",
-                                            is_successful,
-                                            result.err(),
-                                            visible,
-                                            low_mem
-                                        ),
+                                        format!("event=try_suspend_rejected_stale ok={is_successful} err={:?} visible={visible} low_mem={low_mem}", result.err()),
                                     );
                                     apply_memory_usage_target(webview19_cb.as_ref(), low_mem);
                                     let _ = unsafe { controller_cb.SetIsVisible(visible) };
@@ -308,7 +307,7 @@ fn apply_platform_webview_power(
                             "app.webview_power",
                             format!("event=try_suspend_invoke_failed err={err}"),
                         );
-                        reset_power_policy_if_current(&policy_slot, target_encoded);
+                        reset_power_policy_if_current(&policy_slot, target_token);
                     }
                 }
             }
@@ -333,7 +332,7 @@ fn apply_platform_webview_power(
             "app.webview_power",
             format!("event=with_webview_failed err={err}"),
         );
-        reset_power_policy_if_current(last_policy_slot, target_encoded);
+        reset_power_policy_if_current(last_policy_slot, target_token);
     }
 }
 
