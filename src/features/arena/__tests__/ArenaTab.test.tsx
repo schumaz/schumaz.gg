@@ -222,4 +222,25 @@ describe("ArenaTab UI", () => {
       /Carregando build e aprimoramentos de Master Yi/i
     );
   });
+
+  it("resets ArenaAugmentsCard search when championBuild.champion_id changes", () => {
+    const { rerender } = render(
+      <ArenaTab
+        {...baseProps}
+        selectedChampion={mockArenaChampions[0]}
+        championBuild={mockArenaMasterYiBuild}
+      />
+    );
+    const input = screen.getByTestId("arena-augment-search").querySelector("input")!;
+    fireEvent.change(input, { target: { value: "duelo" } });
+    expect(input.value).toBe("duelo");
+    rerender(
+      <ArenaTab
+        {...baseProps}
+        selectedChampion={mockArenaChampions[1]}
+        championBuild={{ ...mockArenaMasterYiBuild, champion_id: 106, champion_name: "Volibear" }}
+      />
+    );
+    expect(screen.getByTestId("arena-augment-search").querySelector("input")!.value).toBe("");
+  });
 });

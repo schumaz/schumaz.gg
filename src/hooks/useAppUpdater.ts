@@ -108,7 +108,7 @@ export function useAppUpdater({
         await closeActiveUpdate();
         if (isMountedRef.current && checkSeqRef.current === seq) {
           setUpdateState({ status: "idle" });
-          setLastCheckResult("error");
+          setLastCheckResult(manual ? "error" : "idle");
         }
       }
     },

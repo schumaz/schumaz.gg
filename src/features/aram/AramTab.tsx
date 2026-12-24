@@ -1,4 +1,4 @@
-import { memo, startTransition, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type { AramAugmentEntry, SpellMetadata } from "../../types";
@@ -48,6 +48,9 @@ export const AramTab = memo(function AramTab({
   const listError = tierList.errors[activeMode] ?? null;
 
   const selectedChampionKey = mayhem?.selectedChampionKey ?? null;
+  useEffect(() => {
+    setAugmentSearch("");
+  }, [selectedChampionKey]);
   const augmentsByChampion = mayhem?.augmentsByChampion ?? EMPTY_AUGMENTS_BY_CHAMPION;
   const selectedClassicChampion = classic?.selectedChampion ?? null;
   const classicBuild = classic?.build ?? null;

@@ -182,8 +182,10 @@ describe("useAppUpdater — Manual Check, Portable & Errors", () => {
     );
 
     await waitFor(() => {
-      expect(result.current.lastCheckResult).toBe("error");
+      expect(checkSpy).toHaveBeenCalledTimes(1);
     });
+    expect(result.current.updateState).toEqual({ status: "idle" });
+    expect(result.current.lastCheckResult).toBe("idle");
     expect(recordSpy).not.toHaveBeenCalled();
 
     // Subsequent manual check succeeds at manifest check, then fails during binary download

@@ -3,6 +3,7 @@ import { PlayerProfile, RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import {
+  getOpenBuildAriaKey,
   HighlightedChampion,
   type ProfileChampionTarget,
   WinLossStats,
@@ -13,6 +14,7 @@ interface ProfileLeftColumnProps {
   filteredMatches: RecentMatchInfo[];
   winLossStats: WinLossStats;
   highlightedChampion: HighlightedChampion | null;
+  activeMode?: string;
   allMasteriesCount?: number;
   onOpenAllMasteries?: () => void;
   onOpenChampionBuild?: (target: ProfileChampionTarget) => void;
@@ -23,6 +25,7 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
   filteredMatches,
   winLossStats,
   highlightedChampion,
+  activeMode,
   allMasteriesCount,
   onOpenAllMasteries,
   onOpenChampionBuild,
@@ -36,7 +39,9 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
 
   const getBuildButtonProps = (baseClassName: string, target: ProfileChampionTarget) => {
     const canOpen = Boolean(onOpenChampionBuild && target.championId > 0);
-    const label = canOpen ? t("profile.openRankedBuildAria", { name: target.championName }) : undefined;
+    const label = canOpen
+      ? t(getOpenBuildAriaKey(target.gameModeKey), { name: target.championName })
+      : undefined;
     return {
       type: "button" as const,
       className: `${baseClassName}${canOpen ? " is-clickable" : ""}`,
@@ -112,6 +117,7 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
                       championId: highlightedChampion.championId,
                       championName: highlightedChampion.name,
                       championIconUrl: highlightedChampion.icon,
+                      ...(activeMode && activeMode !== "all" ? { gameModeKey: activeMode } : {}),
                     })}
                     data-testid="highlighted-champion"
                   >

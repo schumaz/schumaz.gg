@@ -21,30 +21,37 @@ export function useAutostart(enabled: boolean) {
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState(false);
   const isMountedRef = useRef(true);
+  const opSeqRef = useRef(0);
+  const updateSeqRef = useRef(0);
+  const updatingRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      opSeqRef.current += 1;
+      updateSeqRef.current += 1;
+      updatingRef.current = false;
     };
   }, []);
 
   const refresh = useCallback(async () => {
     if (!assetsIpc.isTauriRuntime()) return;
+    const seq = ++opSeqRef.current;
     setLoading(true);
     setError(false);
     try {
       const next = await settingsIpc.getAutostartStatus();
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || opSeqRef.current !== seq) return;
       if (isValidAutostartStatus(next)) {
         setStatus(next);
       }
     } catch {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && opSeqRef.current === seq) {
         setError(true);
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && opSeqRef.current === seq) {
         setLoading(false);
       }
     }
@@ -57,26 +64,33 @@ export function useAutostart(enabled: boolean) {
 
   const setAutostartEnabled = useCallback(
     async (nextEnabled: boolean) => {
-      if (updating || status?.isPortable || status?.supported === false) return;
+      if (updatingRef.current || status?.isPortable || status?.supported === false) return;
+      updatingRef.current = true;
+      const seq = ++opSeqRef.current;
+      const updateSeq = ++updateSeqRef.current;
+      setLoading(false);
       setUpdating(true);
       setError(false);
       try {
         const updated = await settingsIpc.setAutostartEnabled(nextEnabled);
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || opSeqRef.current !== seq) return;
         if (isValidAutostartStatus(updated)) {
           setStatus(updated);
         }
       } catch {
-        if (isMountedRef.current) {
+        if (isMountedRef.current && opSeqRef.current === seq) {
           setError(true);
         }
       } finally {
-        if (isMountedRef.current) {
-          setUpdating(false);
+        if (updateSeqRef.current === updateSeq) {
+          updatingRef.current = false;
+          if (isMountedRef.current) {
+            setUpdating(false);
+          }
         }
       }
     },
-    [updating, status?.isPortable, status?.supported]
+    [status?.isPortable, status?.supported]
   );
 
   return {

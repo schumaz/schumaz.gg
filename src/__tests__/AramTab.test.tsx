@@ -198,4 +198,34 @@ describe("AramTab UI", () => {
     expect(screen.getByTestId("aram-augments-loading")).toHaveTextContent(/Carregando cartinhas/i);
     expect(screen.getByTestId("aram-augments-skeleton")).toHaveAttribute("aria-hidden", "true");
   });
+
+  it("resets augmentSearch when switching the selected ARAM Mayhem champion", () => {
+    const mayhemBase = {
+      augmentsByChampion: { ahri: mockAhriAugments, twistedfate: mockAhriAugments },
+      augmentsLoading: false,
+      augmentsError: null,
+      onSelectChampion: vi.fn(),
+      onRetryAugments: vi.fn(),
+    };
+    const { rerender } = render(
+      <AramTab
+        isActive={true}
+        mode={{ savedMode: "aram_mayhem", showChooser: false, onSelectMode: vi.fn() }}
+        tierList={{ lists: { aram_mayhem: mockMayhemChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
+        mayhem={{ ...mayhemBase, selectedChampionKey: "ahri" }}
+      />
+    );
+    const input = screen.getByLabelText("Buscar cartinha") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "coice" } });
+    expect(input.value).toBe("coice");
+    rerender(
+      <AramTab
+        isActive={true}
+        mode={{ savedMode: "aram_mayhem", showChooser: false, onSelectMode: vi.fn() }}
+        tierList={{ lists: { aram_mayhem: mockMayhemChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
+        mayhem={{ ...mayhemBase, selectedChampionKey: "twistedfate" }}
+      />
+    );
+    expect((screen.getByLabelText("Buscar cartinha") as HTMLInputElement).value).toBe("");
+  });
 });

@@ -52,6 +52,7 @@ export function useTierBuildController<TFilters, TTierData, TChampion, TSavedFil
   const [buildLoading, setBuildLoading] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [selectedBuildIndex, setSelectedBuildIndex] = useState<number>(0);
+  const [cacheEpoch, setCacheEpoch] = useState(0);
 
   const tierCacheRef = useRef<Record<string, TTierData>>({});
   const tierSeqRef = useRef(0);
@@ -167,7 +168,7 @@ export function useTierBuildController<TFilters, TTierData, TChampion, TSavedFil
       staleBuildRef.current = false;
       void fetchChampionBuild(latestRef.current.selectedChampion, filters);
     }
-  }, [isActive, filters, patch48hProtection, locale, tierError, fetchTierList, fetchChampionBuild]);
+  }, [isActive, filters, patch48hProtection, locale, tierError, cacheEpoch, fetchTierList, fetchChampionBuild]);
 
   const selectChampion = useCallback(
     (entry: TChampion, targetFilters?: TFilters) => {
@@ -201,6 +202,7 @@ export function useTierBuildController<TFilters, TTierData, TChampion, TSavedFil
     setTierError(null);
     setTierLoading(false);
     resetBuildState();
+    setCacheEpoch((prev) => prev + 1);
   }, [resetBuildState]);
 
   const retryTierList = useCallback(() => fetchTierList(filters, true), [filters, fetchTierList]);

@@ -74,6 +74,7 @@ export function ArenaChampionDetail({
           <div className="dashboard-split-grid is-arena-grid">
             <div className="dashboard-col dashboard-col-left is-arena-col">
               <ArenaAugmentsCard
+                key={championBuild.champion_id}
                 augments={championBuild.arena_augments ?? []}
                 showModeNotice={false}
               />

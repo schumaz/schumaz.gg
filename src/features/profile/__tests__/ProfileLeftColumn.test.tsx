@@ -217,4 +217,29 @@ describe("FEAT-02.2 — HighlightedChampion click shortcut", () => {
     expect(disabledBtn).not.toHaveClass("is-clickable");
     expect(disabledBtn).not.toHaveAttribute("aria-label");
   });
+
+  it("forwards activeMode as gameModeKey on the highlighted champion shortcut", () => {
+    const onOpenChampionBuild = vi.fn();
+    const arenaProfile: PlayerProfile = {
+      ...mockProfile,
+      recent_matches: mockProfile.recent_matches.map((m) => ({ ...m, game_mode_key: "arena" })),
+    };
+    render(
+      <I18nProvider locale="pt_BR">
+        <ProfileTab
+          summoner={mockSummoner}
+          profile={arenaProfile}
+          loading={false}
+          errorMsg={null}
+          savedModeFilter="arena"
+          onRefresh={vi.fn()}
+          onOpenChampionBuild={onOpenChampionBuild}
+        />
+      </I18nProvider>
+    );
+    const btn = screen.getByTestId("highlighted-champion");
+    expect(btn).toHaveAttribute("aria-label", "Abrir build de Ahri na Arena");
+    fireEvent.click(btn);
+    expect(onOpenChampionBuild).toHaveBeenCalledWith(expect.objectContaining({ gameModeKey: "arena" }));
+  });
 });

@@ -215,4 +215,22 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
     fireEvent.click(screen.getByTestId("scoreboard-retry-1000"));
     await waitFor(() => expect(screen.getByTestId("scoreboard-team-100")).toBeInTheDocument());
   });
+
+  it("reloads an expanded match scoreboard when locale changes", async () => {
+    vi.mocked(invoke).mockResolvedValue(make5v5ScoreboardDetail(1000));
+    const { rerender } = render(
+      <I18nProvider locale="pt_BR">
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+      </I18nProvider>
+    );
+    fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <I18nProvider locale="en_US">
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+      </I18nProvider>
+    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  });
 });

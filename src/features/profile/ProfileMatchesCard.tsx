@@ -64,7 +64,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
     if (expandedGameId !== null) {
       scoreboard.loadScoreboard(expandedGameId);
     }
-  }, [expandedGameId, isLcuConnected, scoreboard.loadScoreboard]);
+  }, [expandedGameId, isLcuConnected, locale, scoreboard.loadScoreboard]);
 
   return (
     <div className="profile-col profile-col-right">

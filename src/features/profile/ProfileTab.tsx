@@ -200,6 +200,7 @@ export const ProfileTab = memo(function ProfileTab({
               filteredMatches={filteredMatches}
               winLossStats={winLossStats}
               highlightedChampion={highlightedChampion}
+              activeMode={activeMode}
               allMasteriesCount={allMasteries.length}
               onOpenAllMasteries={handleOpenAllMasteries}
               onOpenChampionBuild={handleOpenChampionBuild}

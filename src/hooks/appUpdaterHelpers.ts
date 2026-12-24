@@ -68,6 +68,7 @@ export async function runBackgroundDownload(
   actions: UpdaterActions
 ): Promise<void> {
   if (refs.isPortableRef.current || refs.downloadStartedRef.current) return;
+  refs.downloadStartedRef.current = true;
 
   const livePhase = await lcuIpc.getGameflowPhase?.().catch(() => null);
   if (
@@ -75,14 +76,17 @@ export async function runBackgroundDownload(
     refs.checkSeqRef.current !== seq ||
     refs.activeUpdateRef.current !== handle
   ) {
+    if (refs.activeUpdateRef.current === handle) {
+      refs.downloadStartedRef.current = false;
+    }
     return;
   }
   if (refs.blockedRef.current || (livePhase && isUpdateDownloadBlockedPhase(livePhase, false))) {
+    refs.downloadStartedRef.current = false;
     actions.setUpdateState({ status: "deferred", version: handle.version });
     return;
   }
 
-  refs.downloadStartedRef.current = true;
   actions.setUpdateState({ status: "downloading", version: handle.version });
 
   try {
@@ -158,7 +162,7 @@ export async function performUpdateCheck(
 
   if (probe.status === "error") {
     actions.setUpdateState({ status: "idle" });
-    actions.setLastCheckResult("error");
+    actions.setLastCheckResult(manual ? "error" : "idle");
     return;
   }
 

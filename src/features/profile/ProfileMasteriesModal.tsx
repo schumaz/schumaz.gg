@@ -47,6 +47,7 @@ export function ProfileMasteriesModal({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);

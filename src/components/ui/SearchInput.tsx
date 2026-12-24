@@ -51,7 +51,7 @@ export function SearchInput({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    if (e.defaultPrevented || e.key !== "Escape" || e.nativeEvent.isComposing) return;
     e.preventDefault();
     e.stopPropagation();
     if (value.length > 0) {

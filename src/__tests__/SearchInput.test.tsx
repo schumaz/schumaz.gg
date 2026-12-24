@@ -80,4 +80,23 @@ describe("SearchInput", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(input);
   });
+
+  it("ignores Escape when the event is already defaultPrevented", () => {
+    const onChange = vi.fn();
+    render(
+      <SearchInput
+        value="Ahri"
+        onChange={onChange}
+        placeholder="Buscar campeão"
+        ariaLabel="Buscar campeão"
+      />
+    );
+    const input = screen.getByLabelText("Buscar campeão") as HTMLInputElement;
+    input.focus();
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    event.preventDefault();
+    input.dispatchEvent(event);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input);
+  });
 });
