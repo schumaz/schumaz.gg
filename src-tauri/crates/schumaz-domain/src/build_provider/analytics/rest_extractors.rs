@@ -8,13 +8,14 @@ use super::super::models::{
 use super::super::runes::extract_top_rune_pages;
 use super::positions::normalize_opgg_lane_name;
 
-/// Normalizes OP.GG's 1-based meta tier (`1` = OP, `2` = Tier 1, `3` = Tier 2, `4` = Tier 3,
-/// `5` = Tier 4) into our canonical 0-based scale (`0..=4`). Returns `None` for non-positive values.
+/// Normalizes OP.GG's meta tier into our canonical 0-based scale (`0..=4`, where `0 = OP`).
+/// OP.GG normally emits `1..=5` (`1 = OP`, `2 = Tier 1`, ..., `5 = Tier 4`), and emits `0`
+/// for top-ranked OP champions (e.g., rank #1). Returns `None` only for negative values.
 pub(crate) fn normalize_opgg_tier(raw: i32) -> Option<i32> {
-    if raw <= 0 {
+    if raw < 0 {
         return None;
     }
-    Some((raw - 1).clamp(0, 4))
+    Some(raw.saturating_sub(1).clamp(0, 4))
 }
 
 /// Extracts and normalizes the champion's canonical tier (`0 = OP`, `1..=4 = Tier 1..4`) for the

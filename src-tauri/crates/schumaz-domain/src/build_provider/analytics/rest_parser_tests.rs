@@ -246,6 +246,7 @@ fn test_parse_opgg_analysis_extracts_position_tier_and_handles_off_meta_and_rip(
                     "is_rip": is_rip,
                     "average_stats": { "win_rate": 0.515, "pick_rate": 0.092, "tier": 1 },
                     "positions": [
+                        { "name": "TOP", "stats": { "tier_data": { "tier": 0, "rank": 1 } } },
                         { "name": "MID", "stats": { "tier_data": { "tier": 1, "rank": 2 } } },
                         { "name": "SUPPORT", "stats": { "tier_data": { "tier": 3, "rank": 18 } } },
                         { "name": "ADC", "stats": { "tier_data": { "tier": 6, "rank": 40 } } }
@@ -269,9 +270,20 @@ fn test_parse_opgg_analysis_extracts_position_tier_and_handles_off_meta_and_rip(
         })
     };
 
+    // OP.GG raw tier 0 (top-ranked OP) must normalize to canonical 0 (OP)
+    let top_build = parse_opgg_analysis_payload(&base_payload("top", false), 99, "Lux").unwrap();
+    assert_eq!(top_build.tier, Some(0));
+
     // Active position "mid" matches MID tier 1 -> canonical 0 (OP)
     let mid_build = parse_opgg_analysis_payload(&base_payload("mid", false), 99, "Lux").unwrap();
     assert_eq!(mid_build.tier, Some(0));
+
+    // Negative raw tier returns None
+    let mut neg_payload = base_payload("mid", false);
+    neg_payload["data"]["summary"]["positions"][1]["stats"]["tier_data"]["tier"] =
+        serde_json::json!(-1);
+    let neg_build = parse_opgg_analysis_payload(&neg_payload, 99, "Lux").unwrap();
+    assert_eq!(neg_build.tier, None);
 
     // Active position "support" matches SUPPORT tier 3 -> canonical 2 (Tier 2)
     let sup_build =
