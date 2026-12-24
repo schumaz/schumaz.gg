@@ -19,3 +19,22 @@ export function getChampionTierClass(tier: number): string {
   if (clamped === 3) return "tier-3";
   return "tier-4";
 }
+
+export type RankedSortBy = "default" | "win_rate" | "pick_rate" | "ban_rate";
+export type ArenaSortBy = "default" | "win_rate" | "first_place_rate" | "pick_rate" | "ban_rate";
+export type AramSortBy = "default" | "win_rate" | "pick_rate";
+export type TierListSortBy = RankedSortBy | ArenaSortBy | AramSortBy;
+
+/**
+ * Compares two optional numeric metrics in descending order, placing missing values last.
+ */
+export function compareMetricDesc(
+  aVal: number | null | undefined,
+  bVal: number | null | undefined
+): number {
+  const aHas = typeof aVal === "number" && Number.isFinite(aVal);
+  const bHas = typeof bVal === "number" && Number.isFinite(bVal);
+  if (aHas && bHas && aVal !== bVal) return bVal - aVal;
+  if (aHas !== bHas) return aHas ? -1 : 1;
+  return 0;
+}

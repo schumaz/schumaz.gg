@@ -99,4 +99,62 @@ describe("SearchInput", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(input);
   });
+
+  it("calls onSubmit and prevents default on Enter when not composing", () => {
+    const onSubmit = vi.fn();
+    render(
+      <SearchInput
+        value="Ahri"
+        onChange={vi.fn()}
+        onSubmit={onSubmit}
+        placeholder="Buscar campeão"
+        ariaLabel="Buscar campeão"
+      />
+    );
+    const input = screen.getByLabelText("Buscar campeão") as HTMLInputElement;
+    input.focus();
+
+    const allowed = fireEvent.keyDown(input, { key: "Enter" });
+    expect(allowed).toBe(false);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores Enter while IME composition is active or when defaultPrevented", () => {
+    const onSubmit = vi.fn();
+    render(
+      <SearchInput
+        value="あ"
+        onChange={vi.fn()}
+        onSubmit={onSubmit}
+        placeholder="Buscar campeão"
+        ariaLabel="Buscar campeão"
+      />
+    );
+    const input = screen.getByLabelText("Buscar campeão") as HTMLInputElement;
+    input.focus();
+
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    event.preventDefault();
+    input.dispatchEvent(event);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("leaves Enter unprevented when onSubmit is not provided", () => {
+    render(
+      <SearchInput
+        value="Ahri"
+        onChange={vi.fn()}
+        placeholder="Buscar campeão"
+        ariaLabel="Buscar campeão"
+      />
+    );
+    const input = screen.getByLabelText("Buscar campeão") as HTMLInputElement;
+    input.focus();
+
+    const allowed = fireEvent.keyDown(input, { key: "Enter" });
+    expect(allowed).toBe(true);
+  });
 });

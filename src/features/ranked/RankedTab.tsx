@@ -8,18 +8,24 @@ import {
   RankedTierListResponse,
   SpellMetadata,
 } from "../../types";
-import { normalizeChampionSearch } from "../../utils/championSearch";
-import { getChampionTierLabel, normalizeChampionTier } from "../../components/ui/championTier";
+import { getChampionTierLabel } from "../../components/ui/championTier";
 import { RankedFilters } from "./rankedStorage";
 import {
+  filterRankedChampions,
   getLaneMeta,
   groupByTier,
+  RankedSortBy,
+  sortRankedChampions,
+  TierGroup,
 } from "./rankedHelpers";
 import { RankedToolbarCard } from "./RankedToolbarCard";
 import { RankedTierListCard } from "./RankedTierListCard";
 import { RankedChampionDetail } from "./RankedChampionDetail";
 
 export * from "./rankedHelpers";
+
+const EMPTY_TIER_GROUPS: TierGroup[] = [];
+const EMPTY_CHAMPIONS: RankedChampionEntry[] = [];
 
 interface RankedTabProps {
   isActive: boolean;
@@ -87,6 +93,7 @@ export const RankedTab = memo(function RankedTab({
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState<string>(savedChampionTierFilter || "all");
+  const [sortBy, setSortBy] = useState<RankedSortBy>("default");
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
@@ -105,24 +112,42 @@ export const RankedTab = memo(function RankedTab({
     [onChampionTierFilterChange]
   );
 
+  const handleSelectSortBy = useCallback((next: RankedSortBy) => {
+    startTransition(() => setSortBy(next));
+  }, []);
+
   const laneMeta = useMemo(() => getLaneMeta(t), [t]);
   const isAllLanes = filters.lane === "all";
+  const sortMode = isAllLanes ? "all" : "lane";
 
-  const filteredChampions = useMemo(() => {
-    const raw = tierData?.champions ?? [];
-    const query = normalizeChampionSearch(deferredSearch);
+  const filteredChampions = useMemo(
+    () => filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, deferredSearch),
+    [tierData?.champions, filters.lane, tierFilter, deferredSearch]
+  );
 
-    return raw.filter((c) => {
-      if (filters.lane !== "all" && c.lane !== filters.lane) return false;
-      if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
-      if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
-      return true;
-    });
-  }, [tierData?.champions, filters.lane, tierFilter, deferredSearch]);
+  const tierGroups = useMemo(
+    () => (sortBy === "default" ? groupByTier(filteredChampions, sortMode) : EMPTY_TIER_GROUPS),
+    [filteredChampions, sortBy, sortMode]
+  );
 
-  const tierGroups = useMemo(() => {
-    return groupByTier(filteredChampions, isAllLanes ? "all" : "lane");
-  }, [filteredChampions, isAllLanes]);
+  const sortedChampions = useMemo(
+    () => (sortBy === "default" ? EMPTY_CHAMPIONS : sortRankedChampions(filteredChampions, sortBy, sortMode)),
+    [filteredChampions, sortBy, sortMode]
+  );
+
+  const handleSearchSubmit = useCallback(() => {
+    let first: RankedChampionEntry | undefined;
+    if (search === deferredSearch) {
+      first = sortBy === "default" ? tierGroups[0]?.items[0] : sortedChampions[0];
+    } else {
+      const immediate = filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, search);
+      first =
+        sortBy === "default"
+          ? groupByTier(immediate, sortMode)[0]?.items[0]
+          : sortRankedChampions(immediate, sortBy, sortMode)[0];
+    }
+    if (first) onSelectChampion(first);
+  }, [search, deferredSearch, sortBy, tierGroups, sortedChampions, tierData?.champions, filters.lane, tierFilter, sortMode, onSelectChampion]);
 
   const activeLaneMeta = filters.lane !== "all" ? laneMeta[filters.lane] : null;
 
@@ -187,8 +212,11 @@ export const RankedTab = memo(function RankedTab({
             tierLoading={tierLoading}
             search={search}
             onSearchChange={setSearch}
+            onSearchSubmit={handleSearchSubmit}
             tierFilter={tierFilter}
             onSelectTierFilter={handleSelectTierFilter}
+            sortBy={sortBy}
+            onSelectSortBy={handleSelectSortBy}
             laneMeta={laneMeta}
             onTierListFilterChange={onTierListFilterChange}
           />
@@ -198,6 +226,8 @@ export const RankedTab = memo(function RankedTab({
             tierData={tierData}
             tierError={tierError}
             tierGroups={tierGroups}
+            sortBy={sortBy}
+            sortedChampions={sortedChampions}
             search={deferredSearch}
             tierFilter={tierFilter}
             laneFilter={filters.lane}

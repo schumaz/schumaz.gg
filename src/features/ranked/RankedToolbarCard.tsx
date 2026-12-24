@@ -4,7 +4,9 @@ import { RankedLane, RankedTierListResponse } from "../../types";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
 import {
   buildIconImg,
+  getChampionTierFilterOptions,
   getRegionOptions,
+  getTierListSortOptions,
   getTierOptions,
 } from "../../components/ui/filterOptions";
 import { LoadingBar } from "../../components/ui/LoadingIndicators";
@@ -12,7 +14,7 @@ import { PatchProtectionIndicator } from "../../components/ui/PatchProtectionInd
 import { computePatchUiMeta } from "../../components/ui/patchUiMeta";
 import { SearchInput } from "../../components/ui/SearchInput";
 import { RankedFilters } from "./rankedStorage";
-import { LANE_ORDER, LaneMetaItem, getChampionTierFilterOptions } from "./rankedHelpers";
+import { LANE_ORDER, LaneMetaItem, RankedSortBy } from "./rankedHelpers";
 
 interface RankedToolbarCardProps {
   filters: RankedFilters;
@@ -20,8 +22,11 @@ interface RankedToolbarCardProps {
   tierLoading: boolean;
   search: string;
   onSearchChange: (val: string) => void;
+  onSearchSubmit?: () => void;
   tierFilter: string;
   onSelectTierFilter: (val: string) => void;
+  sortBy?: RankedSortBy;
+  onSelectSortBy?: (val: RankedSortBy) => void;
   laneMeta: Record<RankedLane, LaneMetaItem>;
   onTierListFilterChange: (
     filterType: "position" | "tier" | "region" | "patch",
@@ -35,8 +40,11 @@ export function RankedToolbarCard({
   tierLoading,
   search,
   onSearchChange,
+  onSearchSubmit,
   tierFilter,
   onSelectTierFilter,
+  sortBy = "default",
+  onSelectSortBy,
   laneMeta,
   onTierListFilterChange,
 }: RankedToolbarCardProps) {
@@ -45,6 +53,7 @@ export function RankedToolbarCard({
   const tierOptions = useMemo(() => getTierOptions(t), [t]);
   const regionOptions = useMemo(() => getRegionOptions(t), [t]);
   const championTierFilterOptions = useMemo(() => getChampionTierFilterOptions(t), [t]);
+  const sortOptions = useMemo(() => getTierListSortOptions("ranked", t), [t]);
 
   const {
     patchOptions,
@@ -89,6 +98,7 @@ export function RankedToolbarCard({
           <SearchInput
             value={search}
             onChange={onSearchChange}
+            onSubmit={onSearchSubmit}
             placeholder={t("common.searchChampionPlaceholder")}
             ariaLabel={t("ranked.searchAria")}
             clearAriaLabel={t("ranked.clearSearchAria")}
@@ -207,6 +217,25 @@ export function RankedToolbarCard({
             options={championTierFilterOptions}
             disabled={tierLoading && !tierData}
             onChange={onSelectTierFilter}
+          />
+        </div>
+
+        <div className="filter-group ranked-tier-filter-group">
+          <label
+            id="ranked-filter-sort-label"
+            htmlFor="ranked-filter-sort"
+            className="filter-label"
+          >
+            {t("ranked.sortLabel")}
+          </label>
+          <FilterDropdown
+            id="ranked-filter-sort"
+            labelId="ranked-filter-sort-label"
+            testId="ranked-filter-sort"
+            value={sortBy}
+            options={sortOptions}
+            disabled={tierLoading && !tierData}
+            onChange={(val) => onSelectSortBy?.(val as RankedSortBy)}
           />
         </div>
       </div>

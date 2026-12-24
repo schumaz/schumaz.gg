@@ -153,6 +153,74 @@ export function getRegionOptions(t: TranslatorFn = defaultTranslate): FilterDrop
   ];
 }
 
+export function getChampionTierFilterOptions(
+  t: TranslatorFn = defaultTranslate,
+  allLabelKey: TranslationKey = "ranked.allTiers"
+): FilterDropdownOption[] {
+  return [
+    {
+      value: "all",
+      label: t(allLabelKey),
+      icon: <span className="tier-filter-dot tier-all" />,
+    },
+    {
+      value: "0",
+      label: "OP",
+      icon: <span className="tier-filter-dot tier-op" />,
+    },
+    {
+      value: "1",
+      label: "Tier 1",
+      icon: <span className="tier-filter-dot tier-1" />,
+    },
+    {
+      value: "2",
+      label: "Tier 2",
+      icon: <span className="tier-filter-dot tier-2" />,
+    },
+    {
+      value: "3",
+      label: "Tier 3",
+      icon: <span className="tier-filter-dot tier-3" />,
+    },
+    {
+      value: "4",
+      label: "Tier 4",
+      icon: <span className="tier-filter-dot tier-4" />,
+    },
+  ];
+}
+
+export function getTierListSortOptions(
+  mode: "ranked" | "arena" | "aram",
+  t: TranslatorFn = defaultTranslate
+): FilterDropdownOption[] {
+  if (mode === "arena") {
+    return [
+      { value: "default", label: t("ranked.sortDefault") },
+      { value: "win_rate", label: t("arenaTab.sortTop3") },
+      { value: "first_place_rate", label: t("arenaTab.sortFirstPlace") },
+      { value: "pick_rate", label: t("ranked.sortPickRate") },
+      { value: "ban_rate", label: t("ranked.sortBanRate") },
+    ];
+  }
+
+  if (mode === "aram") {
+    return [
+      { value: "default", label: t("aram.sortDefault") },
+      { value: "win_rate", label: t("ranked.sortWinRate") },
+      { value: "pick_rate", label: t("ranked.sortPickRate") },
+    ];
+  }
+
+  return [
+    { value: "default", label: t("ranked.sortDefault") },
+    { value: "win_rate", label: t("ranked.sortWinRate") },
+    { value: "pick_rate", label: t("ranked.sortPickRate") },
+    { value: "ban_rate", label: t("ranked.sortBanRate") },
+  ];
+}
+
 export const TIER_OPTIONS: FilterDropdownOption[] = getTierOptions();
 export const POSITION_OPTIONS: FilterDropdownOption[] = getPositionOptions();
 export const REGION_OPTIONS: FilterDropdownOption[] = getRegionOptions();

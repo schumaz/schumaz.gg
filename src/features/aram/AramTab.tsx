@@ -4,9 +4,12 @@ import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type { AramAugmentEntry, SpellMetadata } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
 import {
+  AramSortBy,
   AramTabProps,
   AugmentRarityFilter,
+  filterAramChampions,
   getChampionTierLabel,
+  sortAramChampions,
   sortAugmentsBestToWorst,
 } from "./aramHelpers";
 import { AramModeChooser } from "./AramModeChooser";
@@ -30,12 +33,22 @@ export const AramTab = memo(function AramTab({
 }: AramTabProps) {
   const { t } = useTranslation();
   const [aramSearch, setAramSearch] = useState("");
+  const [aramTierFilter, setAramTierFilter] = useState<string>("all");
+  const [aramSortBy, setAramSortBy] = useState<AramSortBy>("default");
   const [mayhemChampSearch, setMayhemChampSearch] = useState("");
   const [augmentSearch, setAugmentSearch] = useState("");
   const [rarityFilter, setRarityFilter] = useState<AugmentRarityFilter>("all");
   const deferredAramSearch = useDeferredValue(aramSearch);
   const deferredMayhemChampSearch = useDeferredValue(mayhemChampSearch);
   const deferredAugmentSearch = useDeferredValue(augmentSearch);
+
+  const handleSelectAramTierFilter = useCallback((next: string) => {
+    startTransition(() => setAramTierFilter(next));
+  }, []);
+
+  const handleSelectAramSortBy = useCallback((next: AramSortBy) => {
+    startTransition(() => setAramSortBy(next));
+  }, []);
 
   const handleSelectRarityFilter = useCallback((next: AugmentRarityFilter) => {
     startTransition(() => setRarityFilter(next));
@@ -55,11 +68,25 @@ export const AramTab = memo(function AramTab({
   const selectedClassicChampion = classic?.selectedChampion ?? null;
   const classicBuild = classic?.build ?? null;
 
-  const filteredAramChampions = useMemo(() => {
-    const query = normalizeChampionSearch(deferredAramSearch);
-    if (!query) return currentChampions;
-    return currentChampions.filter((c) => normalizeChampionSearch(c.name).includes(query));
-  }, [currentChampions, deferredAramSearch]);
+  const filteredAramChampions = useMemo(
+    () =>
+      sortAramChampions(
+        filterAramChampions(currentChampions, aramTierFilter, deferredAramSearch),
+        aramSortBy
+      ),
+    [currentChampions, aramTierFilter, deferredAramSearch, aramSortBy]
+  );
+
+  const handleAramSearchSubmit = useCallback(() => {
+    const first =
+      aramSearch === deferredAramSearch
+        ? filteredAramChampions[0]
+        : sortAramChampions(
+            filterAramChampions(currentChampions, aramTierFilter, aramSearch),
+            aramSortBy
+          )[0];
+    if (first) classic?.onSelectChampion?.(first);
+  }, [aramSearch, deferredAramSearch, filteredAramChampions, currentChampions, aramTierFilter, aramSortBy, classic]);
 
   const filteredMayhemChampions = useMemo(() => {
     const query = normalizeChampionSearch(deferredMayhemChampSearch);
@@ -154,6 +181,11 @@ export const AramTab = memo(function AramTab({
             listError={listError}
             aramSearch={aramSearch}
             onSearchChange={setAramSearch}
+            onSearchSubmit={handleAramSearchSubmit}
+            tierFilter={aramTierFilter}
+            onSelectTierFilter={handleSelectAramTierFilter}
+            sortBy={aramSortBy}
+            onSelectSortBy={handleSelectAramSortBy}
             onSelectChampion={classic?.onSelectChampion}
             onRetryTierList={tierList.onRetry}
             motionClassName={subviewMotionClass}

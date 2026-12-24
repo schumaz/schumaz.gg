@@ -1,6 +1,14 @@
 import { TranslationKey, TranslationParams, translate } from "../../i18n";
 import { RankedChampionEntry, RankedLane } from "../../types";
-import { FilterDropdownOption } from "../../components/ui/FilterDropdown";
+import { normalizeChampionSearch } from "../../utils/championSearch";
+import {
+  compareMetricDesc,
+  normalizeChampionTier,
+  RankedSortBy,
+} from "../../components/ui/championTier";
+import type { RankedLaneFilter } from "./rankedStorage";
+
+export type { RankedSortBy };
 
 type TranslatorFn = (key: TranslationKey, params?: TranslationParams) => string;
 const defaultTranslate: TranslatorFn = (key, params) => translate("pt_BR", key, params);
@@ -50,45 +58,6 @@ export function getLaneMeta(
 
 export const LANE_META = getLaneMeta();
 
-export function getChampionTierFilterOptions(
-  t: TranslatorFn = defaultTranslate
-): FilterDropdownOption[] {
-  return [
-    {
-      value: "all",
-      label: t("ranked.allTiers"),
-      icon: <span className="tier-filter-dot tier-all" />,
-    },
-    {
-      value: "0",
-      label: "OP",
-      icon: <span className="tier-filter-dot tier-op" />,
-    },
-    {
-      value: "1",
-      label: "Tier 1",
-      icon: <span className="tier-filter-dot tier-1" />,
-    },
-    {
-      value: "2",
-      label: "Tier 2",
-      icon: <span className="tier-filter-dot tier-2" />,
-    },
-    {
-      value: "3",
-      label: "Tier 3",
-      icon: <span className="tier-filter-dot tier-3" />,
-    },
-    {
-      value: "4",
-      label: "Tier 4",
-      icon: <span className="tier-filter-dot tier-4" />,
-    },
-  ];
-}
-
-export const CHAMPION_TIER_FILTER_OPTIONS = getChampionTierFilterOptions();
-
 function compareAllLanesEntries(a: RankedChampionEntry, b: RankedChampionEntry): number {
   const aOverall = a.overall_rank ?? 0;
   const bOverall = b.overall_rank ?? 0;
@@ -126,13 +95,44 @@ export interface TierGroup {
   items: RankedChampionEntry[];
 }
 
+export function filterRankedChampions(
+  entries: RankedChampionEntry[],
+  lane: RankedLaneFilter,
+  tierFilter: string,
+  search: string
+): RankedChampionEntry[] {
+  const query = normalizeChampionSearch(search);
+  return entries.filter((c) => {
+    if (lane !== "all" && c.lane !== lane) return false;
+    if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
+    if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
+    return true;
+  });
+}
+
+export function sortRankedChampions(
+  entries: RankedChampionEntry[],
+  sortBy: RankedSortBy,
+  mode: "all" | "lane"
+): RankedChampionEntry[] {
+  const fallbackCompare = mode === "all" ? compareAllLanesEntries : compareSingleLaneEntries;
+  if (sortBy === "default") {
+    return [...entries].sort(fallbackCompare);
+  }
+  return [...entries].sort((a, b) => {
+    const diff = compareMetricDesc(a[sortBy], b[sortBy]);
+    if (diff !== 0) return diff;
+    return fallbackCompare(a, b);
+  });
+}
+
 export function groupByTier(
   entries: RankedChampionEntry[],
   mode: "all" | "lane"
 ): TierGroup[] {
   const tierMap = new Map<number, RankedChampionEntry[]>();
   for (const item of entries) {
-    const normalizedTier = Math.max(0, Math.min(4, item.tier));
+    const normalizedTier = normalizeChampionTier(item.tier);
     const list = tierMap.get(normalizedTier);
     if (list) {
       list.push(item);

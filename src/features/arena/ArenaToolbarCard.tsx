@@ -1,11 +1,16 @@
 import { useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import type { ArenaTierListResponse } from "../../types";
-import { FilterDropdown, FilterDropdownOption } from "../../components/ui/FilterDropdown";
+import { FilterDropdown } from "../../components/ui/FilterDropdown";
+import {
+  getChampionTierFilterOptions,
+  getTierListSortOptions,
+} from "../../components/ui/filterOptions";
 import { LoadingBar } from "../../components/ui/LoadingIndicators";
 import { PatchProtectionIndicator } from "../../components/ui/PatchProtectionIndicator";
 import { computePatchUiMeta } from "../../components/ui/patchUiMeta";
 import { SearchInput } from "../../components/ui/SearchInput";
+import type { ArenaSortBy } from "./arenaHelpers";
 import type { ArenaFilters } from "./arenaStorage";
 
 interface ArenaToolbarCardProps {
@@ -14,8 +19,11 @@ interface ArenaToolbarCardProps {
   tierLoading: boolean;
   search: string;
   onSearchChange: (val: string) => void;
+  onSearchSubmit?: () => void;
   tierFilter: string;
   onSelectTierFilter: (val: string) => void;
+  sortBy?: ArenaSortBy;
+  onSelectSortBy?: (val: ArenaSortBy) => void;
   onPatchChange: (patch: string) => void;
 }
 
@@ -28,47 +36,20 @@ export function ArenaToolbarCard({
   tierLoading,
   search,
   onSearchChange,
+  onSearchSubmit,
   tierFilter,
   onSelectTierFilter,
+  sortBy = "default",
+  onSelectSortBy,
   onPatchChange,
 }: ArenaToolbarCardProps) {
   const { t } = useTranslation();
 
-  const championTierFilterOptions = useMemo<FilterDropdownOption[]>(
-    () => [
-      {
-        value: "all",
-        label: t("arenaTab.allTiers"),
-        icon: <span className="tier-filter-dot tier-all" />,
-      },
-      {
-        value: "0",
-        label: "OP",
-        icon: <span className="tier-filter-dot tier-op" />,
-      },
-      {
-        value: "1",
-        label: "Tier 1",
-        icon: <span className="tier-filter-dot tier-1" />,
-      },
-      {
-        value: "2",
-        label: "Tier 2",
-        icon: <span className="tier-filter-dot tier-2" />,
-      },
-      {
-        value: "3",
-        label: "Tier 3",
-        icon: <span className="tier-filter-dot tier-3" />,
-      },
-      {
-        value: "4",
-        label: "Tier 4",
-        icon: <span className="tier-filter-dot tier-4" />,
-      },
-    ],
+  const championTierFilterOptions = useMemo(
+    () => getChampionTierFilterOptions(t, "arenaTab.allTiers"),
     [t]
   );
+  const sortOptions = useMemo(() => getTierListSortOptions("arena", t), [t]);
 
   const {
     patchOptions,
@@ -113,6 +94,7 @@ export function ArenaToolbarCard({
           <SearchInput
             value={search}
             onChange={onSearchChange}
+            onSubmit={onSearchSubmit}
             placeholder={t("common.searchChampionPlaceholder")}
             ariaLabel={t("arenaTab.searchAria")}
             clearAriaLabel={t("arenaTab.clearSearchAria")}
@@ -138,6 +120,25 @@ export function ArenaToolbarCard({
             options={championTierFilterOptions}
             disabled={tierLoading && !tierData}
             onChange={onSelectTierFilter}
+          />
+        </div>
+
+        <div className="filter-group">
+          <label
+            id="arena-filter-sort-label"
+            htmlFor="arena-filter-sort"
+            className="filter-label"
+          >
+            {t("ranked.sortLabel")}
+          </label>
+          <FilterDropdown
+            id="arena-filter-sort"
+            labelId="arena-filter-sort-label"
+            testId="arena-filter-sort"
+            value={sortBy}
+            options={sortOptions}
+            disabled={tierLoading && !tierData}
+            onChange={(val) => onSelectSortBy?.(val as ArenaSortBy)}
           />
         </div>
 

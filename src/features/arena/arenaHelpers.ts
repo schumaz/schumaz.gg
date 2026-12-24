@@ -1,5 +1,12 @@
-import { normalizeChampionTier } from "../../components/ui/championTier";
+import {
+  ArenaSortBy,
+  compareMetricDesc,
+  normalizeChampionTier,
+} from "../../components/ui/championTier";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import type { ArenaChampionEntry } from "../../types";
+
+export type { ArenaSortBy };
 
 export interface ArenaTierGroup {
   tier: number;
@@ -25,6 +32,39 @@ function compareArenaEntries(a: ArenaChampionEntry, b: ArenaChampionEntry): numb
   if (aPr !== bPr) return bPr - aPr;
 
   return a.name.localeCompare(b.name);
+}
+
+/**
+ * Filters Arena tier list entries by normalized tier and search query.
+ */
+export function filterArenaChampions(
+  entries: ArenaChampionEntry[],
+  tierFilter: string,
+  search: string
+): ArenaChampionEntry[] {
+  const query = normalizeChampionSearch(search);
+  return entries.filter((c) => {
+    if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
+    if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
+    return true;
+  });
+}
+
+/**
+ * Sorts Arena entries by the requested metric descending, breaking ties by canonical rank.
+ */
+export function sortArenaChampions(
+  entries: ArenaChampionEntry[],
+  sortBy: ArenaSortBy
+): ArenaChampionEntry[] {
+  if (sortBy === "default") {
+    return [...entries].sort(compareArenaEntries);
+  }
+  return [...entries].sort((a, b) => {
+    const diff = compareMetricDesc(a[sortBy], b[sortBy]);
+    if (diff !== 0) return diff;
+    return compareArenaEntries(a, b);
+  });
 }
 
 /**

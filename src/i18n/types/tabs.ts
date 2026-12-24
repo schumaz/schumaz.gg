@@ -117,6 +117,11 @@ export interface TabTranslations {
     allLanes: string;
     filterByLaneAria: string;
     allTiers: string;
+    sortLabel: string;
+    sortDefault: string;
+    sortWinRate: string;
+    sortPickRate: string;
+    sortBanRate: string;
     loadingTierList: string;
     loadingBuild: string;
     fetchTierListError: string;
@@ -146,6 +151,8 @@ export interface TabTranslations {
     detailStatusFallback: string;
     top3Label: string;
     firstPlaceLabel: string;
+    sortTop3: string;
+    sortFirstPlace: string;
   };
   aram: {
     chooserTitle: string;
@@ -156,11 +163,14 @@ export interface TabTranslations {
     mayhemTitle: string;
     mayhemDesc: string;
     classicRankingTitle: string;
+    allTiers: string;
+    sortDefault: string;
     searchAramAria: string;
     clearSearchAramAria: string;
     loadingRanking: string;
     fetchTierListError: string;
     noChampFoundSearch: string;
+    noChampFoundTier: string;
     augmentsColumnTitle: string;
     searchMayhemAria: string;
     clearSearchMayhemAria: string;

@@ -4,6 +4,7 @@ import { useTranslation } from "../../i18n";
 interface SearchInputProps {
   value: string;
   onChange: (value: string) => void;
+  onSubmit?: () => void;
   placeholder: string;
   ariaLabel: string;
   clearAriaLabel?: string;
@@ -35,6 +36,7 @@ export function focusActiveSearchInput(root: ParentNode = document): boolean {
 export function SearchInput({
   value,
   onChange,
+  onSubmit,
   placeholder,
   ariaLabel,
   clearAriaLabel,
@@ -51,7 +53,14 @@ export function SearchInput({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.defaultPrevented || e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (e.key === "Enter") {
+      if (!onSubmit) return;
+      e.preventDefault();
+      onSubmit();
+      return;
+    }
+    if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
     if (value.length > 0) {

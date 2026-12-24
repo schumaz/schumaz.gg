@@ -6,15 +6,23 @@ import type {
   ArenaTierListResponse,
   ChampionBuild,
 } from "../../types";
-import { normalizeChampionSearch } from "../../utils/championSearch";
-import { getChampionTierLabel, normalizeChampionTier } from "../../components/ui/championTier";
+import { getChampionTierLabel } from "../../components/ui/championTier";
 import { ArenaFilters, normalizeArenaTierFilter } from "./arenaStorage";
-import { groupArenaByTier } from "./arenaHelpers";
+import {
+  ArenaSortBy,
+  ArenaTierGroup,
+  filterArenaChampions,
+  groupArenaByTier,
+  sortArenaChampions,
+} from "./arenaHelpers";
 import { ArenaToolbarCard } from "./ArenaToolbarCard";
 import { ArenaTierListCard } from "./ArenaTierListCard";
 import { ArenaChampionDetail } from "./ArenaChampionDetail";
 
 export * from "./arenaHelpers";
+
+const EMPTY_TIER_GROUPS: ArenaTierGroup[] = [];
+const EMPTY_CHAMPIONS: ArenaChampionEntry[] = [];
 
 interface ArenaTabProps {
   isActive: boolean;
@@ -72,6 +80,7 @@ export const ArenaTab = memo(function ArenaTab({
   const [tierFilter, setTierFilter] = useState<string>(() =>
     normalizeArenaTierFilter(savedChampionTierFilter)
   );
+  const [sortBy, setSortBy] = useState<ArenaSortBy>("default");
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
@@ -91,18 +100,38 @@ export const ArenaTab = memo(function ArenaTab({
     [onChampionTierFilterChange]
   );
 
-  const filteredChampions = useMemo(() => {
-    const raw = tierData?.champions ?? [];
-    const query = normalizeChampionSearch(deferredSearch);
+  const handleSelectSortBy = useCallback((next: ArenaSortBy) => {
+    startTransition(() => setSortBy(next));
+  }, []);
 
-    return raw.filter((c) => {
-      if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
-      if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
-      return true;
-    });
-  }, [tierData?.champions, tierFilter, deferredSearch]);
+  const filteredChampions = useMemo(
+    () => filterArenaChampions(tierData?.champions ?? [], tierFilter, deferredSearch),
+    [tierData?.champions, tierFilter, deferredSearch]
+  );
 
-  const tierGroups = useMemo(() => groupArenaByTier(filteredChampions), [filteredChampions]);
+  const tierGroups = useMemo(
+    () => (sortBy === "default" ? groupArenaByTier(filteredChampions) : EMPTY_TIER_GROUPS),
+    [filteredChampions, sortBy]
+  );
+
+  const sortedChampions = useMemo(
+    () => (sortBy === "default" ? EMPTY_CHAMPIONS : sortArenaChampions(filteredChampions, sortBy)),
+    [filteredChampions, sortBy]
+  );
+
+  const handleSearchSubmit = useCallback(() => {
+    let first: ArenaChampionEntry | undefined;
+    if (search === deferredSearch) {
+      first = sortBy === "default" ? tierGroups[0]?.items[0] : sortedChampions[0];
+    } else {
+      const immediate = filterArenaChampions(tierData?.champions ?? [], tierFilter, search);
+      first =
+        sortBy === "default"
+          ? groupArenaByTier(immediate)[0]?.items[0]
+          : sortArenaChampions(immediate, sortBy)[0];
+    }
+    if (first) onSelectChampion(first);
+  }, [search, deferredSearch, sortBy, tierGroups, sortedChampions, tierData?.champions, tierFilter, onSelectChampion]);
 
   const detailStatusTag =
     selectedChampion && selectedChampion.rank > 0
@@ -152,8 +181,11 @@ export const ArenaTab = memo(function ArenaTab({
             tierLoading={tierLoading}
             search={search}
             onSearchChange={setSearch}
+            onSearchSubmit={handleSearchSubmit}
             tierFilter={tierFilter}
             onSelectTierFilter={handleSelectTierFilter}
+            sortBy={sortBy}
+            onSelectSortBy={handleSelectSortBy}
             onPatchChange={onPatchChange}
           />
 
@@ -162,6 +194,8 @@ export const ArenaTab = memo(function ArenaTab({
             tierData={tierData}
             tierError={tierError}
             tierGroups={tierGroups}
+            sortBy={sortBy}
+            sortedChampions={sortedChampions}
             search={deferredSearch}
             tierFilter={tierFilter}
             onSelectChampion={onSelectChampion}

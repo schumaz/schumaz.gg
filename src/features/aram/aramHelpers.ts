@@ -12,9 +12,16 @@ import {
   getAugmentRarityMeta,
 } from "../../utils/augmentRarity";
 
+import {
+  AramSortBy,
+  compareMetricDesc,
+  normalizeChampionTier,
+} from "../../components/ui/championTier";
+import { normalizeChampionSearch } from "../../utils/championSearch";
+
 export { getChampionTierClass, getChampionTierLabel } from "../../components/ui/championTier";
 
-export type { AugmentRarityFilter };
+export type { AramSortBy, AugmentRarityFilter };
 
 export type AramMayhemPanel = "augments" | "build";
 
@@ -147,6 +154,35 @@ export function getAugmentRarityInfo(
       className: "rarity-neutral",
     }
   );
+}
+
+export function filterAramChampions(
+  entries: AramChampionRank[],
+  tierFilter: string,
+  search: string
+): AramChampionRank[] {
+  const query = normalizeChampionSearch(search);
+  return entries.filter((c) => {
+    if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
+    if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
+    return true;
+  });
+}
+
+export function sortAramChampions(
+  entries: AramChampionRank[],
+  sortBy: AramSortBy
+): AramChampionRank[] {
+  if (sortBy === "default") return entries;
+  return [...entries].sort((a, b) => {
+    const diff = compareMetricDesc(a[sortBy], b[sortBy]);
+    if (diff !== 0) return diff;
+    const aValid = a.rank > 0 ? 0 : 1;
+    const bValid = b.rank > 0 ? 0 : 1;
+    if (aValid !== bValid) return aValid - bValid;
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 export function sortAugmentsBestToWorst(augments: AramAugmentEntry[]): AramAugmentEntry[] {

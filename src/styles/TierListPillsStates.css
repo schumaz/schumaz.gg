@@ -18,6 +18,15 @@
   flex-shrink: 0;
 }
 
+.stat-pill.is-sort-active {
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
+}
+
+.stat-pill.is-sort-active .stat-pill-label {
+  color: var(--accent-primary-hover);
+}
+
 .stat-pill-label {
   color: var(--text-muted);
   font-weight: 600;
