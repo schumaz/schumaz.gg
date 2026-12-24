@@ -135,23 +135,32 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(refreshBtn).toHaveTextContent("Atualizar (30s)");
   });
 
-  it("keeps view-settings inactive and hidden unless Configurações tab is selected", async () => {
+  it("mounts non-initial tabs lazily on first visit and keeps view-settings parked when inactive", async () => {
     render(<App />);
 
     const runesBtn = await screen.findByRole("button", { name: /^runas$/i });
     expect(screen.getByTestId("view-profile")).toHaveClass("active-tab");
-    expect(screen.getByTestId("view-settings")).toHaveClass("inactive-tab");
-    expect(screen.getByTestId("view-settings")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByTestId("view-runes")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("view-ranked")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("view-arena")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("view-aram")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("view-settings")).not.toBeInTheDocument();
 
     fireEvent.click(runesBtn);
     expect(screen.getByTestId("view-runes")).toHaveClass("active-tab");
-    expect(screen.getByTestId("view-settings")).toHaveClass("inactive-tab");
-    expect(screen.getByTestId("view-settings")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTestId("view-profile")).toHaveClass("inactive-tab");
+    expect(screen.queryByTestId("view-settings")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     expect(screen.getByTestId("view-settings")).toHaveClass("active-tab");
     expect(screen.getByTestId("view-settings")).toHaveAttribute("aria-hidden", "false");
     expect(screen.getByTestId("view-profile")).toHaveClass("inactive-tab");
+    expect(screen.getByTestId("view-runes")).toHaveClass("inactive-tab");
+
+    fireEvent.click(runesBtn);
+    expect(screen.getByTestId("view-runes")).toHaveClass("active-tab");
+    expect(screen.getByTestId("view-settings")).toHaveClass("inactive-tab");
+    expect(screen.getByTestId("view-settings")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("pauses NavigationDock border beam when GPU hardware acceleration is disabled", async () => {

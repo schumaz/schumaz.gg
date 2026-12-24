@@ -53,14 +53,14 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
     shouldThrowRankedTab = true;
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByTestId("tab-error-boundary-ranked")).toBeInTheDocument();
-    });
-
-    // Ranked tab crashed in the background while Profile tab remains active and healthy
-    const rankedBoundary = screen.getByTestId("tab-error-boundary-ranked");
-    expect(rankedBoundary).toHaveClass("tab-content", "inactive-tab");
+    // Unvisited Ranked tab is not mounted eagerly on boot; Profile and StatusDock stay healthy
+    expect(screen.queryByTestId("tab-error-boundary-ranked")).not.toBeInTheDocument();
     expect(screen.getByTestId("status-disconnected")).toBeInTheDocument();
+
+    // Navigating to Ranked mounts it on first visit and isolates the render exception
+    fireEvent.click(screen.getByRole("button", { name: "Ranqueada" }));
+    expect(screen.getByTestId("tab-error-boundary-ranked")).toHaveClass("tab-content", "active-tab");
+    expect(screen.getByTestId("error-boundary-message")).toHaveTextContent("Malformed ranked payload");
 
     // Window controls in StatusDock remain 100% functional
     fireEvent.click(screen.getByTestId("window-minimize-btn"));
@@ -70,14 +70,9 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
     expect(maxSpy).toHaveBeenCalledTimes(1);
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
-    // Navigating to Ranked shows the isolated tab fallback with the error message
-    fireEvent.click(screen.getByRole("button", { name: "Ranqueada" }));
-    expect(rankedBoundary).toHaveClass("tab-content", "active-tab");
-    expect(screen.getByTestId("error-boundary-message")).toHaveTextContent("Malformed ranked payload");
-
-    // Switching away hides the crashed tab again and keeps Settings working
+    // Switching away hides the crashed tab (keep-alive) and keeps Settings working
     fireEvent.click(screen.getByRole("button", { name: "Configurações" }));
-    expect(rankedBoundary).toHaveClass("tab-content", "inactive-tab");
+    expect(screen.getByTestId("tab-error-boundary-ranked")).toHaveClass("tab-content", "inactive-tab");
 
     // Switching back and clicking Retry recovers once the payload is valid
     fireEvent.click(screen.getByRole("button", { name: "Ranqueada" }));

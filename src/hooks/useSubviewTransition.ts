@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type SubviewMotionKind =
   | "none"
@@ -9,7 +9,7 @@ export type SubviewMotionKind =
 
 export const SUBVIEW_MOTION_CLEANUP_MS = 230;
 
-interface InternalSubviewState {
+interface CommittedSubviewState {
   key: string;
   rank: number;
   wasTabActive: boolean;
@@ -36,8 +36,9 @@ export function resolveSubviewMotionClass(kind: SubviewMotionKind): string {
 }
 
 /**
- * Synchronously tracks intra-tab navigation changes and returns an entry
- * motion class only while the owning tab remains continuously active.
+ * Tracks intra-tab navigation changes in the same render pass as `viewKey`
+ * without triggering a synchronous double-render via `setState` during render.
+ * Emits an entry motion class only while the owning tab remains continuously active.
  */
 export function useSubviewTransition(
   viewKey: string,
@@ -45,52 +46,61 @@ export function useSubviewTransition(
   isTabActive: boolean,
   axis: "depth" | "horizontal" = "depth"
 ): string {
-  const [state, setState] = useState<InternalSubviewState>(() => ({
+  const committedRef = useRef<CommittedSubviewState>({
     key: viewKey,
     rank: viewRank,
     wasTabActive: isTabActive,
     kind: "none",
     generation: 0,
-  }));
+  });
+  const [clearedGeneration, setClearedGeneration] = useState(0);
 
-  if (state.key !== viewKey || state.rank !== viewRank || state.wasTabActive !== isTabActive) {
-    setState((prev) => {
-      const keyChanged = prev.key !== viewKey;
-      const canAnimate = keyChanged && prev.wasTabActive && isTabActive;
-      let nextKind: SubviewMotionKind = !isTabActive ? "none" : prev.kind;
+  const committed = committedRef.current;
+  const keyChanged = committed.key !== viewKey;
+  const canAnimate = keyChanged && committed.wasTabActive && isTabActive;
+  const generation = canAnimate ? committed.generation + 1 : committed.generation;
+  const isCleared = clearedGeneration >= generation;
 
-      if (canAnimate) {
-        if (axis === "horizontal") {
-          nextKind = viewRank >= prev.rank ? "swap-forward" : "swap-back";
-        } else {
-          nextKind = viewRank >= prev.rank ? "drill-in" : "drill-out";
-        }
-      }
-
-      return {
-        key: viewKey,
-        rank: viewRank,
-        wasTabActive: isTabActive,
-        kind: nextKind,
-        generation: canAnimate ? prev.generation + 1 : prev.generation,
-      };
-    });
+  let kind: SubviewMotionKind;
+  if (!isTabActive) {
+    kind = "none";
+  } else if (canAnimate) {
+    kind =
+      axis === "horizontal"
+        ? viewRank >= committed.rank
+          ? "swap-forward"
+          : "swap-back"
+        : viewRank >= committed.rank
+          ? "drill-in"
+          : "drill-out";
+  } else if (isCleared) {
+    kind = "none";
+  } else {
+    kind = committed.kind;
   }
 
+  useLayoutEffect(() => {
+    committedRef.current = {
+      key: viewKey,
+      rank: viewRank,
+      wasTabActive: isTabActive,
+      kind,
+      generation,
+    };
+  }, [viewKey, viewRank, isTabActive, kind, generation]);
+
   useEffect(() => {
-    if (state.kind === "none") {
+    if (kind === "none") {
       return;
     }
 
-    const activeGeneration = state.generation;
+    const activeGeneration = generation;
     const timer = window.setTimeout(() => {
-      setState((prev) =>
-        prev.generation === activeGeneration ? { ...prev, kind: "none" } : prev
-      );
+      setClearedGeneration((prev) => Math.max(prev, activeGeneration));
     }, SUBVIEW_MOTION_CLEANUP_MS);
 
     return () => window.clearTimeout(timer);
-  }, [state.kind, state.generation]);
+  }, [kind, generation]);
 
-  return isTabActive ? resolveSubviewMotionClass(state.kind) : "";
+  return isTabActive ? resolveSubviewMotionClass(kind) : "";
 }

@@ -142,45 +142,51 @@ describe("Page & Subview Transitions", () => {
     });
   });
 
-  it("animates intra-tab subviews only when the tab remains active and clears after completion", () => {
+  it("animates intra-tab subviews in a single render only while the tab stays active", () => {
     vi.useFakeTimers();
+    let renders = 0;
     const { result, rerender } = renderHook(
-      ({
-        viewKey,
-        rank,
-        active,
-        axis = "depth",
-      }: {
-        viewKey: string;
-        rank: number;
-        active: boolean;
-        axis?: "depth" | "horizontal";
-      }) => useSubviewTransition(viewKey, rank, active, axis),
+      ({ viewKey, rank, active, axis = "depth" }: {
+        viewKey: string; rank: number; active: boolean; axis?: "depth" | "horizontal";
+      }) => {
+        renders += 1;
+        return useSubviewTransition(viewKey, rank, active, axis);
+      },
       { initialProps: { viewKey: "list", rank: 0, active: false, axis: "depth" } }
     );
 
     expect(result.current).toBe("");
+    expect(renders).toBe(1);
 
     // Cross-tab jump that activates tab and sets detail simultaneously must not double-animate
     rerender({ viewKey: "detail:103", rank: 1, active: true, axis: "depth" });
     expect(result.current).toBe("");
+    expect(renders).toBe(2);
 
     rerender({ viewKey: "list", rank: 0, active: true, axis: "depth" });
     expect(result.current).toBe("subview-enter-back");
+    expect(renders).toBe(3);
 
-    act(() => {
-      vi.advanceTimersByTime(SUBVIEW_MOTION_CLEANUP_MS);
-    });
+    act(() => { vi.advanceTimersByTime(SUBVIEW_MOTION_CLEANUP_MS); });
     expect(result.current).toBe("");
-
+    expect(renders).toBe(4);
     rerender({ viewKey: "detail:103", rank: 1, active: true, axis: "depth" });
     expect(result.current).toBe("subview-enter-forward");
+    expect(renders).toBe(5);
 
     rerender({ viewKey: "augments", rank: 0, active: true, axis: "horizontal" });
     expect(result.current).toBe("subview-enter-swap-back");
+    expect(renders).toBe(6);
 
     rerender({ viewKey: "build", rank: 1, active: true, axis: "horizontal" });
     expect(result.current).toBe("subview-enter-swap-forward");
+    expect(renders).toBe(7);
+    // Deactivating mid-animation clears immediately without resurrecting on return
+    rerender({ viewKey: "build", rank: 1, active: false, axis: "horizontal" });
+    expect(result.current).toBe("");
+    rerender({ viewKey: "build", rank: 1, active: true, axis: "horizontal" });
+    expect(result.current).toBe("");
+    expect(renders).toBe(9);
   });
 
   it("synchronously sets and cleans up .tabs-viewport transition attributes in App", async () => {

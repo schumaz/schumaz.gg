@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChampionMasteryInfo } from "../../types";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
@@ -53,10 +53,11 @@ export function ProfileMasteriesModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
+  const deferredQuery = useDeferredValue(query);
   const summary = useMemo(() => computeMasterySummary(masteries), [masteries]);
   const visibleMasteries = useMemo(
-    () => filterAndSortMasteries(masteries, query, sortBy, locale),
-    [masteries, query, sortBy, locale]
+    () => filterAndSortMasteries(masteries, deferredQuery, sortBy, locale),
+    [masteries, deferredQuery, sortBy, locale]
   );
 
   return createPortal(
@@ -234,7 +235,7 @@ export function ProfileMasteriesModal({
             </div>
           ) : (
             <div className="masteries-empty-state" data-testid="masteries-empty-state">
-              {t("profile.masteriesNoResults", { query })}
+              {t("profile.masteriesNoResults", { query: deferredQuery })}
             </div>
           )}
         </div>

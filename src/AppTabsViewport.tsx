@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { ActiveTab } from "./types";
 import type { useAppUpdater } from "./hooks/useAppUpdater";
 import { useTabTransition } from "./hooks/useTabTransition";
@@ -46,6 +46,17 @@ export function AppTabsViewport({
   const { locale, preferences, navigationState, updateNavigationState } = prefs;
   const tabTransition = useTabTransition(activeTab, disableTabTransitions);
   const hasActiveTransition = tabTransition.enteringTab !== null || tabTransition.exitingTab !== null;
+  const visitedTabsRef = useRef<Set<ActiveTab> | null>(null);
+  if (visitedTabsRef.current === null) {
+    visitedTabsRef.current = new Set([activeTab]);
+  }
+  useLayoutEffect(() => {
+    visitedTabsRef.current?.add(activeTab);
+  }, [activeTab]);
+  const isTabVisited = (tab: ActiveTab): boolean =>
+    tab === activeTab ||
+    tab === tabTransition.exitingTab ||
+    Boolean(visitedTabsRef.current?.has(tab));
 
   const openRankedShortcut = ranked.openChampionShortcut;
   const openArenaShortcut = arena.openChampionShortcut;
@@ -92,127 +103,139 @@ export function AppTabsViewport({
       data-transition-dir={hasActiveTransition ? tabTransition.direction : undefined}
       aria-hidden={isBooting || isBlockedByOverlay || undefined}
     >
-      <TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={profileResetKeys}>
-        <ProfileTab
-          summoner={lcu.summoner}
-          profile={playerProfile.profile}
-          loading={playerProfile.profileLoading}
-          errorMsg={playerProfile.profileError}
-          onRefresh={playerProfile.refreshProfile}
-          refreshCooldownUntilMs={playerProfile.refreshCooldownUntilMs}
-          profileBlur={prefs.profileBlur}
-          wallpaperVisible={prefs.wallpaperVisible}
-          isActive={activeTab === "profile"}
-          savedModeFilter={navigationState?.profileMatchModeFilter}
-          onModeFilterChange={handleProfileModeFilterChange}
-          onOpenChampionBuild={handleOpenChampionBuild}
-        />
-      </TabErrorBoundary>
+      {isTabVisited("profile") && (
+        <TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={profileResetKeys}>
+          <ProfileTab
+            summoner={lcu.summoner}
+            profile={playerProfile.profile}
+            loading={playerProfile.profileLoading}
+            errorMsg={playerProfile.profileError}
+            onRefresh={playerProfile.refreshProfile}
+            refreshCooldownUntilMs={playerProfile.refreshCooldownUntilMs}
+            profileBlur={prefs.profileBlur}
+            wallpaperVisible={prefs.wallpaperVisible}
+            isActive={activeTab === "profile"}
+            savedModeFilter={navigationState?.profileMatchModeFilter}
+            onModeFilterChange={handleProfileModeFilterChange}
+            onOpenChampionBuild={handleOpenChampionBuild}
+          />
+        </TabErrorBoundary>
+      )}
 
-      <TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={runesResetKeys}>
-        <ChampSelectTab
-          isActive={activeTab === "runes"}
-          build={lcu.build}
-          champSelect={lcu.champSelect}
-          summoner={lcu.summoner}
-          gameflowPhase={lcu.gameflowPhase}
-          loading={lcu.loading}
-          errorMsg={lcu.errorMsg}
-          orderedSpells={lcu.orderedSpells}
-          flashKey={preferences.flashKey}
-          selectedSpellPairIndex={lcu.selectedSpellPairIndex}
-          selectedRunePageIndex={lcu.selectedRunePageIndex}
-          selectedBuildIndex={lcu.selectedBuildIndex}
-          injectionReport={lcu.injectionReport}
-          autoInjectRunes={preferences.autoInjectRunes}
-          autoInjectSpells={preferences.autoInjectSpells}
-          autoInjectItems={preferences.autoInjectItems}
-          onFilterChange={lcu.handleFilterChange}
-          onSelectRunePage={lcu.handleSelectRunePage}
-          onInvertSpells={onInvertSpells}
-          onSelectSpellPair={lcu.handleSelectSpellPair}
-          onSelectBuild={lcu.handleSelectBuild}
-          onSelectLobbySlot={lcu.handleSelectLobbySlot}
-        />
-      </TabErrorBoundary>
+      {isTabVisited("runes") && (
+        <TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={runesResetKeys}>
+          <ChampSelectTab
+            isActive={activeTab === "runes"}
+            build={lcu.build}
+            champSelect={lcu.champSelect}
+            summoner={lcu.summoner}
+            gameflowPhase={lcu.gameflowPhase}
+            loading={lcu.loading}
+            errorMsg={lcu.errorMsg}
+            orderedSpells={lcu.orderedSpells}
+            flashKey={preferences.flashKey}
+            selectedSpellPairIndex={lcu.selectedSpellPairIndex}
+            selectedRunePageIndex={lcu.selectedRunePageIndex}
+            selectedBuildIndex={lcu.selectedBuildIndex}
+            injectionReport={lcu.injectionReport}
+            autoInjectRunes={preferences.autoInjectRunes}
+            autoInjectSpells={preferences.autoInjectSpells}
+            autoInjectItems={preferences.autoInjectItems}
+            onFilterChange={lcu.handleFilterChange}
+            onSelectRunePage={lcu.handleSelectRunePage}
+            onInvertSpells={onInvertSpells}
+            onSelectSpellPair={lcu.handleSelectSpellPair}
+            onSelectBuild={lcu.handleSelectBuild}
+            onSelectLobbySlot={lcu.handleSelectLobbySlot}
+          />
+        </TabErrorBoundary>
+      )}
 
-      <TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={rankedResetKeys}>
-        <RankedTab
-          isActive={activeTab === "ranked"}
-          filters={ranked.filters}
-          tierData={ranked.tierData}
-          tierLoading={ranked.tierLoading}
-          tierError={ranked.tierError}
-          selectedChampion={ranked.selectedChampion}
-          championBuild={ranked.championBuild}
-          buildLoading={ranked.buildLoading}
-          buildError={ranked.buildError}
-          orderedSpells={ranked.orderedSpells}
-          flashKey={preferences.flashKey}
-          selectedSpellPairIndex={ranked.selectedSpellPairIndex}
-          selectedRunePageIndex={ranked.selectedRunePageIndex}
-          selectedBuildIndex={ranked.selectedBuildIndex}
-          onTierListFilterChange={ranked.handleTierListFilterChange}
-          onDetailFilterChange={ranked.handleDetailFilterChange}
-          onSelectChampion={ranked.selectChampion}
-          onBackToTierList={ranked.clearSelectedChampion}
-          onRetryTierList={ranked.retryTierList}
-          onRetryBuild={ranked.retryChampionBuild}
-          onSelectSpellPair={ranked.setSelectedSpellPairIndex}
-          onSelectRunePage={ranked.setSelectedRunePageIndex}
-          onSelectBuild={ranked.setSelectedBuildIndex}
-          onSelectMatchupChampion={ranked.selectChampionById}
-          savedChampionTierFilter={navigationState?.rankedChampionTierFilter}
-          onChampionTierFilterChange={handleRankedTierFilterChange}
-        />
-      </TabErrorBoundary>
+      {isTabVisited("ranked") && (
+        <TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={rankedResetKeys}>
+          <RankedTab
+            isActive={activeTab === "ranked"}
+            filters={ranked.filters}
+            tierData={ranked.tierData}
+            tierLoading={ranked.tierLoading}
+            tierError={ranked.tierError}
+            selectedChampion={ranked.selectedChampion}
+            championBuild={ranked.championBuild}
+            buildLoading={ranked.buildLoading}
+            buildError={ranked.buildError}
+            orderedSpells={ranked.orderedSpells}
+            flashKey={preferences.flashKey}
+            selectedSpellPairIndex={ranked.selectedSpellPairIndex}
+            selectedRunePageIndex={ranked.selectedRunePageIndex}
+            selectedBuildIndex={ranked.selectedBuildIndex}
+            onTierListFilterChange={ranked.handleTierListFilterChange}
+            onDetailFilterChange={ranked.handleDetailFilterChange}
+            onSelectChampion={ranked.selectChampion}
+            onBackToTierList={ranked.clearSelectedChampion}
+            onRetryTierList={ranked.retryTierList}
+            onRetryBuild={ranked.retryChampionBuild}
+            onSelectSpellPair={ranked.setSelectedSpellPairIndex}
+            onSelectRunePage={ranked.setSelectedRunePageIndex}
+            onSelectBuild={ranked.setSelectedBuildIndex}
+            onSelectMatchupChampion={ranked.selectChampionById}
+            savedChampionTierFilter={navigationState?.rankedChampionTierFilter}
+            onChampionTierFilterChange={handleRankedTierFilterChange}
+          />
+        </TabErrorBoundary>
+      )}
 
-      <TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={arenaResetKeys}>
-        <ArenaTab
-          isActive={activeTab === "arena"}
-          filters={arena.filters}
-          tierData={arena.tierData}
-          tierLoading={arena.tierLoading}
-          tierError={arena.tierError}
-          selectedChampion={arena.selectedChampion}
-          championBuild={arena.championBuild}
-          buildLoading={arena.buildLoading}
-          buildError={arena.buildError}
-          selectedBuildIndex={arena.selectedBuildIndex}
-          onPatchChange={arena.handlePatchChange}
-          onDetailFilterChange={arena.handleDetailFilterChange}
-          onSelectChampion={arena.selectChampion}
-          onSelectSynergyChampion={arena.selectChampionById}
-          onBackToTierList={arena.clearSelectedChampion}
-          onRetryTierList={arena.retryTierList}
-          onRetryBuild={arena.retryChampionBuild}
-          onSelectBuild={arena.setSelectedBuildIndex}
-          savedChampionTierFilter={navigationState?.arenaChampionTierFilter}
-          onChampionTierFilterChange={handleArenaTierFilterChange}
-        />
-      </TabErrorBoundary>
+      {isTabVisited("arena") && (
+        <TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={arenaResetKeys}>
+          <ArenaTab
+            isActive={activeTab === "arena"}
+            filters={arena.filters}
+            tierData={arena.tierData}
+            tierLoading={arena.tierLoading}
+            tierError={arena.tierError}
+            selectedChampion={arena.selectedChampion}
+            championBuild={arena.championBuild}
+            buildLoading={arena.buildLoading}
+            buildError={arena.buildError}
+            selectedBuildIndex={arena.selectedBuildIndex}
+            onPatchChange={arena.handlePatchChange}
+            onDetailFilterChange={arena.handleDetailFilterChange}
+            onSelectChampion={arena.selectChampion}
+            onSelectSynergyChampion={arena.selectChampionById}
+            onBackToTierList={arena.clearSelectedChampion}
+            onRetryTierList={arena.retryTierList}
+            onRetryBuild={arena.retryChampionBuild}
+            onSelectBuild={arena.setSelectedBuildIndex}
+            savedChampionTierFilter={navigationState?.arenaChampionTierFilter}
+            onChampionTierFilterChange={handleArenaTierFilterChange}
+          />
+        </TabErrorBoundary>
+      )}
 
-      <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={aramResetKeys}>
-        <AramTab
-          isActive={activeTab === "aram"}
-          flashKey={preferences.flashKey}
-          mode={aramModels.mode}
-          tierList={aramModels.tierList}
-          classic={aramModels.classic}
-          mayhem={aramModels.mayhem}
-        />
-      </TabErrorBoundary>
+      {isTabVisited("aram") && (
+        <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={aramResetKeys}>
+          <AramTab
+            isActive={activeTab === "aram"}
+            flashKey={preferences.flashKey}
+            mode={aramModels.mode}
+            tierList={aramModels.tierList}
+            classic={aramModels.classic}
+            mayhem={aramModels.mayhem}
+          />
+        </TabErrorBoundary>
+      )}
 
-      <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={settingsResetKeys}>
-        <SettingsTab
-          isActive={activeTab === "settings"}
-          preferences={preferences}
-          onUpdatePreference={prefs.updatePreference}
-          general={settingsModels.general}
-          appearance={settingsModels.appearance}
-          updates={settingsModels.updates}
-        />
-      </TabErrorBoundary>
+      {isTabVisited("settings") && (
+        <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={settingsResetKeys}>
+          <SettingsTab
+            isActive={activeTab === "settings"}
+            preferences={preferences}
+            onUpdatePreference={prefs.updatePreference}
+            general={settingsModels.general}
+            appearance={settingsModels.appearance}
+            updates={settingsModels.updates}
+          />
+        </TabErrorBoundary>
+      )}
     </div>
   );
 }

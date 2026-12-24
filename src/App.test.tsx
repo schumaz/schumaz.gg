@@ -47,6 +47,9 @@ describe("App Component", () => {
 
   it("renders only waiting state initially, and renders all 5 shop item blocks once build is received", async () => {
     render(<App />);
+    const runesBtn = await screen.findByRole("button", { name: /^runas$/i });
+    expect(screen.queryByTestId("view-runes")).not.toBeInTheDocument();
+    fireEvent.click(runesBtn);
     await waitFor(() => {
       expect(screen.getByText(/Aguardando Seleção de Campeões/i)).toBeInTheDocument();
       expect(screen.getByText("schumaz.gg · Runas")).toBeInTheDocument();
