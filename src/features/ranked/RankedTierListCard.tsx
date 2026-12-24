@@ -8,7 +8,7 @@ import {
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { buildIconImg } from "../../components/ui/filterOptions";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
-import { getChampionTierClass, getChampionTierLabel } from "../aram/aramHelpers";
+import { getChampionTierClass, getChampionTierLabel } from "../../components/ui/championTier";
 import { RankedLaneFilter } from "./rankedStorage";
 import { LaneMetaItem, TierGroup } from "./rankedHelpers";
 

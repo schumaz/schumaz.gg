@@ -7,8 +7,7 @@ import type {
   ChampionBuild,
 } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
-import { normalizeChampionTier } from "../../components/ui/championTier";
-import { getChampionTierLabel } from "../aram/aramHelpers";
+import { getChampionTierLabel, normalizeChampionTier } from "../../components/ui/championTier";
 import { ArenaFilters, normalizeArenaTierFilter } from "./arenaStorage";
 import { groupArenaByTier } from "./arenaHelpers";
 import { ArenaToolbarCard } from "./ArenaToolbarCard";

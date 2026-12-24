@@ -204,3 +204,56 @@
 .tierlist-retry-btn:hover {
   background: rgba(124, 58, 237, 0.28);
 }
+
+/* Shared Augment Rarity Dots & Tags (Arena & ARAM Mayhem) */
+.augment-rarity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.augment-rarity-dot.dot-silver {
+  background: #cbd5e1;
+}
+
+.augment-rarity-dot.dot-gold {
+  background: linear-gradient(135deg, #fde68a, #f5c451 55%, #d97706);
+}
+
+.augment-rarity-dot.dot-prismatic {
+  background: linear-gradient(135deg, #f472b6, #a78bfa, #38bdf8);
+}
+
+.augment-rarity-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.augment-rarity-tag.rarity-silver {
+  background: var(--rarity-silver-bg);
+  border-color: rgba(203, 213, 225, 0.35);
+  color: var(--rarity-silver-text);
+}
+
+.augment-rarity-tag.rarity-gold {
+  background: var(--rarity-gold-tag-bg);
+  border: 1px solid rgba(245, 196, 81, 0.55);
+  color: var(--rarity-gold-text);
+}
+
+.augment-rarity-tag.rarity-prismatic {
+  background: var(--rarity-prismatic-bg);
+  border-color: rgba(192, 132, 252, 0.45);
+  color: var(--rarity-prismatic-text);
+}
+
+.augment-rarity-tag.rarity-neutral {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+}

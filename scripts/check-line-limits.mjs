@@ -10,11 +10,8 @@ export const CSS_MAX_LINES = 450;
 export const MJS_MAX_LINES = 350;
 export const EXCLUDED_FILES = new Set(["src/types/bindings.ts"]);
 
-// Strict 350/250 ceiling on Rust and TS/TSX; pre-existing CSS (>450) and MJS (>350)
-// files are capped here to prevent growth until modularized.
-export const LEGACY_BASELINE = {
-  "scripts/sweep-cargo-target.mjs": 487,
-};
+// Strict 350/250/450/350 ceiling across Rust, TS/TSX, CSS, and MJS; keep empty.
+export const LEGACY_BASELINE = {};
 
 export function countFileLines(content) {
   if (!content) {

@@ -63,7 +63,7 @@ jobs:
           while IFS= read -r file; do
             [[ -z "$file" ]] && continue
             case "$file" in
-              src/*|scripts/*|package.json|package-lock.json|vite.config.ts|tsconfig.json|index.html|.github/workflows/ci.yml)
+              src/*|scripts/*|package.json|package-lock.json|vite.config.ts|tsconfig.json|tsconfig.node.json|index.html|.github/workflows/ci.yml)
                 FRONTEND=true
                 ;;
             esac

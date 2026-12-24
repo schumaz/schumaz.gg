@@ -79,7 +79,7 @@ export function ArenaAugmentsCard({
                 data-testid={`arena-rarity-btn-${opt.id}`}
                 onClick={() => setRarityFilter(opt.id)}
               >
-                {opt.dot && <span className={`aram-rarity-dot ${opt.dot}`} />}
+                {opt.dot && <span className={`augment-rarity-dot ${opt.dot}`} />}
                 <span>{opt.label}</span>
               </button>
             ))}
@@ -177,7 +177,7 @@ export function ArenaAugmentsCard({
                     <div className="arena-augment-top">
                       <strong className="arena-augment-name">{aug.name}</strong>
                       {rarityMeta.label && (
-                        <span className={`aram-rarity-tag ${rarityMeta.className}`}>
+                        <span className={`augment-rarity-tag ${rarityMeta.className}`}>
                           {rarityMeta.label}
                         </span>
                       )}

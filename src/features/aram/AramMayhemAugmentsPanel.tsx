@@ -133,7 +133,7 @@ export const AramMayhemAugmentsPanel = memo(function AramMayhemAugmentsPanel({
               className={`segment-btn ${rarityFilter === opt.id ? "active" : ""}`}
               onClick={() => onSelectRarityFilter(opt.id)}
             >
-              {opt.dot && <span className={`aram-rarity-dot ${opt.dot}`} />}
+              {opt.dot && <span className={`augment-rarity-dot ${opt.dot}`} />}
               <span>{opt.label}</span>
             </button>
           ))}
@@ -188,7 +188,7 @@ export const AramMayhemAugmentsPanel = memo(function AramMayhemAugmentsPanel({
                 <div className="aram-augment-info">
                   <div className="aram-augment-top">
                     <strong className="aram-augment-name">{aug.name}</strong>
-                    <span className={`aram-rarity-tag ${rarityInfo.className}`}>
+                    <span className={`augment-rarity-tag ${rarityInfo.className}`}>
                       {rarityInfo.label}
                     </span>
                     {(aug.popular ?? 0) > 0 && (

@@ -9,8 +9,7 @@ import {
   SpellMetadata,
 } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
-import { normalizeChampionTier } from "../../components/ui/championTier";
-import { getChampionTierLabel } from "../aram/aramHelpers";
+import { getChampionTierLabel, normalizeChampionTier } from "../../components/ui/championTier";
 import { RankedFilters } from "./rankedStorage";
 import {
   getLaneMeta,

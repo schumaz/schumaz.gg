@@ -3,7 +3,7 @@ import { useTranslation } from "../../i18n";
 import type { ArenaChampionEntry, ArenaTierListResponse } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
-import { getChampionTierClass, getChampionTierLabel } from "../aram/aramHelpers";
+import { getChampionTierClass, getChampionTierLabel } from "../../components/ui/championTier";
 import type { ArenaTierGroup } from "./arenaHelpers";
 
 interface ArenaTierListCardProps {

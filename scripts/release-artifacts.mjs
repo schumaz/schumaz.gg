@@ -10,7 +10,7 @@ export function derivePortableFileName(setupFileName, productName, version, targ
   if (setupFileName && /-setup\.exe$/i.test(setupFileName)) {
     return setupFileName.replace(/-setup\.exe$/i, "-portable.exe");
   }
-  const arch = target?.includes("aarch64") || process.arch === "arm64" ? "arm64" : "x64";
+  const arch = target?.includes("aarch64") || (!target && process.arch === "arm64") ? "arm64" : "x64";
   return `${productName}_${version}_${arch}-portable.exe`;
 }
 
