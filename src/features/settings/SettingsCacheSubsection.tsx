@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CacheClearScope, LocalCacheInfo } from "../../types";
 import type { LocalCacheStatus } from "./useLocalCache";
 import { ClearCacheModal } from "./ClearCacheModal";
+import { ResetFavoritesModal } from "./ResetFavoritesModal";
 import { useTranslation } from "../../i18n";
 
 export function formatCacheBytes(bytes: number): string {
@@ -25,6 +26,8 @@ interface SettingsCacheSubsectionProps {
   cacheClearing?: boolean;
   cacheStatus?: LocalCacheStatus;
   onClearCache?: (scope: CacheClearScope) => void;
+  favoritesCount?: number;
+  onResetFavorites?: () => void;
 }
 
 export function SettingsCacheSubsection({
@@ -34,15 +37,25 @@ export function SettingsCacheSubsection({
   cacheClearing = false,
   cacheStatus = "idle",
   onClearCache,
+  favoritesCount = 0,
+  onResetFavorites,
 }: SettingsCacheSubsectionProps) {
   const { t } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
+  const [resetFavoritesOpen, setResetFavoritesOpen] = useState(false);
 
   useEffect(() => {
     if (!isActive) {
       setModalOpen(false);
+      setResetFavoritesOpen(false);
     }
   }, [isActive]);
+
+  useEffect(() => {
+    if (favoritesCount <= 0) {
+      setResetFavoritesOpen(false);
+    }
+  }, [favoritesCount]);
 
   const sizeLabel =
     cacheLoading && !cacheInfo
@@ -96,6 +109,15 @@ export function SettingsCacheSubsection({
             <button
               type="button"
               className="settings-updates-btn is-secondary"
+              data-testid="settings-favorites-reset-btn"
+              disabled={favoritesCount <= 0}
+              onClick={() => setResetFavoritesOpen(true)}
+            >
+              {t("settings.favoritesResetBtn")}
+            </button>
+            <button
+              type="button"
+              className="settings-updates-btn is-secondary"
               data-testid="settings-cache-clear-btn"
               disabled={isDisabled}
               onClick={() => setModalOpen(true)}
@@ -115,6 +137,17 @@ export function SettingsCacheSubsection({
             onClearCache?.(scope);
           }}
           onClose={() => setModalOpen(false)}
+        />
+      )}
+
+      {resetFavoritesOpen && (
+        <ResetFavoritesModal
+          count={favoritesCount}
+          onConfirm={() => {
+            setResetFavoritesOpen(false);
+            onResetFavorites?.();
+          }}
+          onClose={() => setResetFavoritesOpen(false)}
         />
       )}
     </div>

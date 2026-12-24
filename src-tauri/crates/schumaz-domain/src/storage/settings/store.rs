@@ -7,7 +7,7 @@ use super::ini_parser::parse_user_settings_ini;
 use super::ini_serializer::serialize_user_settings_ini;
 use super::{
     AppSettings, NavigationState, NavigationStatePatch, WindowSettings, clamp_profile_blur,
-    validate_champion_tier_filter, validate_ranked_lane,
+    normalize_favorite_champions, validate_champion_tier_filter, validate_ranked_lane,
 };
 use crate::models::{AppLocale, UserPreferences};
 
@@ -127,6 +127,8 @@ pub fn init_global_settings(ini_path: PathBuf, mut settings: AppSettings) {
     if let Some(lang) = settings.general.language {
         settings.automation.language = lang;
     }
+    settings.navigation.favorite_champions =
+        normalize_favorite_champions(settings.navigation.favorite_champions);
     if let Ok(mut guard) = settings_lock().write() {
         guard.ini_path = Some(ini_path);
         guard.settings = settings;
@@ -240,6 +242,17 @@ pub fn update_profile_appearance_settings(
 pub fn update_navigation_settings(patch: NavigationStatePatch) -> Result<AppSettings, String> {
     update_global_settings(|s| {
         apply_navigation_patch(&mut s.navigation, patch);
+    })
+}
+
+/// Replaces `favorite_champions` in `[NavigationState]` with normalized (valid, sorted, unique)
+/// champion IDs and persists to `UserSettings.ini` (passing an empty list clears and omits the key).
+pub fn update_favorite_champions_setting(
+    champion_ids: Vec<i64>,
+) -> Result<AppSettings, String> {
+    let normalized = normalize_favorite_champions(champion_ids);
+    update_global_settings(|s| {
+        s.navigation.favorite_champions = normalized;
     })
 }
 

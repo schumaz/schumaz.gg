@@ -41,6 +41,11 @@ export interface SettingsUpdatesModel {
   onOpenPortableRelease?: () => void;
 }
 
+export interface SettingsFavoritesModel {
+  count?: number;
+  onResetFavorites?: () => void;
+}
+
 export interface SettingsTabProps {
   isActive?: boolean;
   preferences: UserPreferences;
@@ -51,6 +56,7 @@ export interface SettingsTabProps {
   general?: SettingsGeneralModel;
   appearance?: SettingsAppearanceModel;
   updates?: SettingsUpdatesModel;
+  favorites?: SettingsFavoritesModel;
 }
 
 export const SettingsTab = memo(function SettingsTab({
@@ -60,6 +66,7 @@ export const SettingsTab = memo(function SettingsTab({
   general,
   appearance,
   updates,
+  favorites,
 }: SettingsTabProps) {
   const { locale: activeLocale, setLocale } = useTranslation();
   const autostart = useAutostart(isActive);
@@ -175,6 +182,8 @@ export const SettingsTab = memo(function SettingsTab({
           cacheClearing={localCache.clearing}
           cacheStatus={localCache.status}
           onClearCache={handleClearCache}
+          favoritesCount={favorites?.count ?? 0}
+          onResetFavorites={favorites?.onResetFavorites}
           updateState={updates?.updateState}
           distributionInfo={updates?.distributionInfo}
           lastUpdateCheckResult={updates?.lastCheckResult}

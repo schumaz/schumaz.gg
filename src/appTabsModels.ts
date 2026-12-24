@@ -9,6 +9,7 @@ import type {
 } from "./features/aram";
 import type {
   SettingsAppearanceModel,
+  SettingsFavoritesModel,
   SettingsGeneralModel,
   SettingsUpdatesModel,
   usePreferences,
@@ -189,5 +190,28 @@ export function useSettingsTabModels(
     ]
   );
 
-  return { general, appearance, updates };
+  const favorites = useMemo<SettingsFavoritesModel>(
+    () => ({
+      count: prefs.favoriteChampions.length,
+      onResetFavorites: prefs.resetFavoriteChampions,
+    }),
+    [prefs.favoriteChampions.length, prefs.resetFavoriteChampions]
+  );
+
+  return { general, appearance, updates, favorites };
+}
+
+/**
+ * Memoizes a `ReadonlySet` of favorite champion IDs and toggle callback for Tier Lists.
+ */
+export function useFavoritesModel(prefs: ReturnType<typeof usePreferences>) {
+  const favoriteChampionIds = useMemo<ReadonlySet<number>>(
+    () => new Set(prefs.favoriteChampions),
+    [prefs.favoriteChampions]
+  );
+
+  return {
+    favoriteChampionIds,
+    onToggleFavoriteChampion: prefs.toggleFavoriteChampion,
+  };
 }

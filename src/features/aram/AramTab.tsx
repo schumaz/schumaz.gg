@@ -3,15 +3,7 @@ import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type { AramAugmentEntry, SpellMetadata } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
-import {
-  AramSortBy,
-  AramTabProps,
-  AugmentRarityFilter,
-  filterAramChampions,
-  getChampionTierLabel,
-  sortAramChampions,
-  sortAugmentsBestToWorst,
-} from "./aramHelpers";
+import { AramSortBy, AramTabProps, AugmentRarityFilter, filterAramChampions, getChampionTierLabel, sortAramChampions, sortAugmentsBestToWorst } from "./aramHelpers";
 import { AramModeChooser } from "./AramModeChooser";
 import { AramClassicView } from "./AramClassicView";
 import { AramClassicChampionDetail } from "./AramClassicChampionDetail";
@@ -21,6 +13,7 @@ export * from "./aramHelpers";
 
 const EMPTY_AUGMENTS_BY_CHAMPION: Record<string, AramAugmentEntry[]> = {};
 const EMPTY_SPELLS: SpellMetadata[] = [];
+const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
 const noop = () => {};
 
 export const AramTab = memo(function AramTab({
@@ -30,12 +23,16 @@ export const AramTab = memo(function AramTab({
   tierList,
   classic,
   mayhem,
+  favoriteChampionIds = EMPTY_FAVORITES,
+  onToggleFavoriteChampion,
 }: AramTabProps) {
   const { t } = useTranslation();
   const [aramSearch, setAramSearch] = useState("");
   const [aramTierFilter, setAramTierFilter] = useState<string>("all");
   const [aramSortBy, setAramSortBy] = useState<AramSortBy>("default");
+  const [aramFavoritesOnly, setAramFavoritesOnly] = useState(false);
   const [mayhemChampSearch, setMayhemChampSearch] = useState("");
+  const [mayhemFavoritesOnly, setMayhemFavoritesOnly] = useState(false);
   const [augmentSearch, setAugmentSearch] = useState("");
   const [rarityFilter, setRarityFilter] = useState<AugmentRarityFilter>("all");
   const deferredAramSearch = useDeferredValue(aramSearch);
@@ -48,6 +45,14 @@ export const AramTab = memo(function AramTab({
 
   const handleSelectAramSortBy = useCallback((next: AramSortBy) => {
     startTransition(() => setAramSortBy(next));
+  }, []);
+
+  const handleToggleAramFavoritesOnly = useCallback(() => {
+    startTransition(() => setAramFavoritesOnly((prev) => !prev));
+  }, []);
+
+  const handleToggleMayhemFavoritesOnly = useCallback(() => {
+    startTransition(() => setMayhemFavoritesOnly((prev) => !prev));
   }, []);
 
   const handleSelectRarityFilter = useCallback((next: AugmentRarityFilter) => {
@@ -68,13 +73,15 @@ export const AramTab = memo(function AramTab({
   const selectedClassicChampion = classic?.selectedChampion ?? null;
   const classicBuild = classic?.build ?? null;
 
+  const activeAramFavorites = aramFavoritesOnly ? favoriteChampionIds : null;
+
   const filteredAramChampions = useMemo(
     () =>
       sortAramChampions(
-        filterAramChampions(currentChampions, aramTierFilter, deferredAramSearch),
+        filterAramChampions(currentChampions, aramTierFilter, deferredAramSearch, activeAramFavorites),
         aramSortBy
       ),
-    [currentChampions, aramTierFilter, deferredAramSearch, aramSortBy]
+    [currentChampions, aramTierFilter, deferredAramSearch, activeAramFavorites, aramSortBy]
   );
 
   const handleAramSearchSubmit = useCallback(() => {
@@ -82,17 +89,20 @@ export const AramTab = memo(function AramTab({
       aramSearch === deferredAramSearch
         ? filteredAramChampions[0]
         : sortAramChampions(
-            filterAramChampions(currentChampions, aramTierFilter, aramSearch),
+            filterAramChampions(currentChampions, aramTierFilter, aramSearch, activeAramFavorites),
             aramSortBy
           )[0];
     if (first) classic?.onSelectChampion?.(first);
-  }, [aramSearch, deferredAramSearch, filteredAramChampions, currentChampions, aramTierFilter, aramSortBy, classic]);
+  }, [aramSearch, deferredAramSearch, filteredAramChampions, currentChampions, aramTierFilter, activeAramFavorites, aramSortBy, classic]);
 
   const filteredMayhemChampions = useMemo(() => {
     const query = normalizeChampionSearch(deferredMayhemChampSearch);
-    if (!query) return currentChampions;
-    return currentChampions.filter((c) => normalizeChampionSearch(c.name).includes(query));
-  }, [currentChampions, deferredMayhemChampSearch]);
+    return currentChampions.filter((c) => {
+      if (mayhemFavoritesOnly && !favoriteChampionIds.has(c.id)) return false;
+      if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
+      return true;
+    });
+  }, [currentChampions, deferredMayhemChampSearch, mayhemFavoritesOnly, favoriteChampionIds]);
 
   const selectedChampion = useMemo(() => {
     if (!selectedChampionKey) return null;
@@ -186,6 +196,10 @@ export const AramTab = memo(function AramTab({
             onSelectTierFilter={handleSelectAramTierFilter}
             sortBy={aramSortBy}
             onSelectSortBy={handleSelectAramSortBy}
+            favoritesOnly={aramFavoritesOnly}
+            favoriteChampionIds={favoriteChampionIds}
+            onToggleFavoritesOnly={handleToggleAramFavoritesOnly}
+            onToggleFavoriteChampion={onToggleFavoriteChampion}
             onSelectChampion={classic?.onSelectChampion}
             onRetryTierList={tierList.onRetry}
             motionClassName={subviewMotionClass}
@@ -199,6 +213,10 @@ export const AramTab = memo(function AramTab({
           listError={listError}
           mayhemChampSearch={mayhemChampSearch}
           onMayhemChampSearchChange={setMayhemChampSearch}
+          favoritesOnly={mayhemFavoritesOnly}
+          favoriteChampionIds={favoriteChampionIds}
+          onToggleFavoritesOnly={handleToggleMayhemFavoritesOnly}
+          onToggleFavoriteChampion={onToggleFavoriteChampion}
           selectedChampionKey={selectedChampionKey}
           selectedChampion={selectedChampion}
           onSelectChampion={mayhem?.onSelectChampion ?? noop}

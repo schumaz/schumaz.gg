@@ -157,15 +157,16 @@ describe("Frontend IPC Adapters (src/services/ipc/)", () => {
     expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "F" });
 
     await settingsIpc.updateProfileAppearance(45, true);
-    expect(invoke).toHaveBeenCalledWith("update_profile_appearance", {
-      blurPercent: 45,
-      wallpaperVisible: true,
-    });
+    expect(invoke).toHaveBeenCalledWith("update_profile_appearance", { blurPercent: 45, wallpaperVisible: true });
 
     await settingsIpc.updateNavigationState({ savedAramMode: "aram_mayhem" });
-    expect(invoke).toHaveBeenCalledWith("update_navigation_state", {
-      patch: { savedAramMode: "aram_mayhem" },
-    });
+    expect(invoke).toHaveBeenCalledWith("update_navigation_state", { patch: { savedAramMode: "aram_mayhem" } });
+
+    await settingsIpc.setFavoriteChampions([1, 103]);
+    expect(invoke).toHaveBeenCalledWith("set_favorite_champions", { championIds: [1, 103] });
+
+    await settingsIpc.setFavoriteChampions([]);
+    expect(invoke).toHaveBeenCalledWith("set_favorite_champions", { championIds: [] });
 
     await settingsIpc.getHardwareAccelerationStatus();
     expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status");

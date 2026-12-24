@@ -58,6 +58,7 @@ function makeIniSettings(overrides: Partial<AppSettings["general"]> = {}): AppSe
       arenaFilterPatch: null,
       arenaChampionTierFilter: "all",
       lastSummonerId: null,
+      favoriteChampions: [],
     },
   };
 }

@@ -197,6 +197,16 @@ pub async fn update_navigation_state(
         .map_err(|e| format!("Failed to update navigation state: {e}"))?
 }
 
+/// Replaces `[NavigationState]` (`FavoriteChampions`) with the normalized list of champion IDs
+/// (passing an empty list clears favorites and omits the key from `UserSettings.ini`).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_favorite_champions(champion_ids: Vec<i64>) -> Result<AppSettings, String> {
+    tokio::task::spawn_blocking(move || storage::update_favorite_champions_setting(champion_ids))
+        .await
+        .map_err(|e| format!("Failed to update favorite champions: {e}"))?
+}
+
 /// Marks the first-run language onboarding completed with `locale` and persists to `UserSettings.ini`.
 #[tauri::command]
 #[specta::specta]

@@ -83,7 +83,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
         savedAramMode: null, profileMatchModeFilter: "all", aramMayhemLastChampion: null,
         rankedFilterRegion: "global", rankedFilterTier: "emerald_plus", rankedFilterLane: "all",
         rankedFilterPatch: null, rankedChampionTierFilter: "all", arenaFilterPatch: "16.21",
-        arenaChampionTierFilter: "1", lastSummonerId: null,
+        arenaChampionTierFilter: "1", lastSummonerId: null, favoriteChampions: [],
       },
     });
 

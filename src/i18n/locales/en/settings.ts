@@ -102,6 +102,14 @@ export const enSettings: SettingsTranslations = {
       "Are you sure you want to delete all local cache ({size})? All cached data, builds, and images will be removed from disk.",
     cacheConfirmBack: "Back",
     cacheConfirmAction: "Confirm deletion",
+    favoritesResetBtn: "Reset favorites",
+    favoritesModalTitle: "Reset favorites?",
+    favoritesModalDescSingular:
+      "Are you sure you want to remove {count} champion from favorites? This action cannot be undone.",
+    favoritesModalDescPlural:
+      "Are you sure you want to remove {count} champions from favorites? This action cannot be undone.",
+    favoritesModalCancel: "Cancel",
+    favoritesModalConfirm: "Confirm reset",
     updatesTitle: "Updates & Version",
     updatesDesc:
       "View the current version, distribution mode, and check for new updates.",

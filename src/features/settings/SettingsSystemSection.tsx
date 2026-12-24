@@ -16,6 +16,8 @@ interface SettingsSystemSectionProps {
   cacheClearing?: boolean;
   cacheStatus?: LocalCacheStatus;
   onClearCache?: (scope: CacheClearScope) => void;
+  favoritesCount?: number;
+  onResetFavorites?: () => void;
   updateState?: AppUpdateState;
   distributionInfo?: AppDistributionInfo | null;
   lastUpdateCheckResult?: UpdateCheckResult;
@@ -37,6 +39,8 @@ export const SettingsSystemSection = memo(function SettingsSystemSection({
   cacheClearing = false,
   cacheStatus = "idle",
   onClearCache,
+  favoritesCount = 0,
+  onResetFavorites,
   updateState = { status: "idle" },
   distributionInfo = null,
   lastUpdateCheckResult = "idle",
@@ -64,6 +68,8 @@ export const SettingsSystemSection = memo(function SettingsSystemSection({
           cacheClearing={cacheClearing}
           cacheStatus={cacheStatus}
           onClearCache={onClearCache}
+          favoritesCount={favoritesCount}
+          onResetFavorites={onResetFavorites}
         />
 
         <div className="settings-card-divider" />

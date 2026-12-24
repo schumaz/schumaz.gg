@@ -39,6 +39,7 @@ export const DEFAULT_NAVIGATION_STATE: NavigationState = {
   arenaFilterPatch: null,
   arenaChampionTierFilter: "all",
   lastSummonerId: null,
+  favoriteChampions: [],
 };
 
 export function isValidAppSettings(value: unknown): value is AppSettings {
@@ -68,6 +69,29 @@ export function clampProfileBlur(val: number): number {
 export function profileBlurPercentToPx(percent: number): number {
   const clamped = clampProfileBlur(percent);
   return Math.round((clamped / 100) * MAX_PROFILE_BLUR_PX * 10) / 10;
+}
+
+export function normalizeFavoriteChampions(
+  ids: readonly number[] | undefined | null
+): number[] {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  const unique = new Set<number>();
+  for (const id of ids) {
+    if (Number.isInteger(id) && id > 0) unique.add(id);
+  }
+  return Array.from(unique).sort((a, b) => a - b);
+}
+
+export function toggleFavoriteChampionId(
+  ids: readonly number[],
+  championId: number
+): number[] {
+  const normalized = normalizeFavoriteChampions(ids);
+  if (!Number.isInteger(championId) || championId <= 0) return normalized;
+  const next = new Set(normalized);
+  if (next.has(championId)) next.delete(championId);
+  else next.add(championId);
+  return Array.from(next).sort((a, b) => a - b);
 }
 
 export function mergeNavigationState(
@@ -123,5 +147,6 @@ export function mergeNavigationState(
         : base.arenaChampionTierFilter,
     lastSummonerId:
       patch.lastSummonerId !== undefined ? patch.lastSummonerId : base.lastSummonerId ?? null,
+    favoriteChampions: base.favoriteChampions ?? [],
   };
 }

@@ -10,6 +10,7 @@ import {
   mergeNavigationState, type PreferencesSeqState,
 } from "./preferencesStorage";
 import { extractHydratedIniSettings, fetchInitialIniSettings } from "./preferencesHydration";
+import { useFavoriteChampions } from "./useFavoriteChampions";
 import { useHardwareAcceleration } from "./useHardwareAcceleration";
 import { PROFILE_BLUR_PERSIST_DEBOUNCE_MS, type ProfileBlurUpdateOptions, useProfileAppearance } from "./useProfileAppearance";
 
@@ -32,6 +33,8 @@ export function usePreferences(
   const { getGpuSeq, invalidateGpuSeq, hydrateFromIni, applyGpuStatus } = gpu;
   const appearance = useProfileAppearance();
   const { hydrateProfileAppearance } = appearance;
+  const favorites = useFavoriteChampions();
+  const { getFavoritesSeq, invalidateFavoritesSeq, hydrateFavoritesFromIni } = favorites;
 
   const [navigationState, setNavigationState] = useState<NavigationState | null>(null);
 
@@ -49,6 +52,7 @@ export function usePreferences(
     let active = true;
     const initSeq = { ...seqRef.current };
     const initGpuSeq = getGpuSeq();
+    const initFavSeq = getFavoritesSeq();
     const initialize = async () => {
       try {
         const settings = await fetchInitialIniSettings();
@@ -68,6 +72,7 @@ export function usePreferences(
           if (seqRef.current.closeToTray === initSeq.closeToTray) setCloseToTray(hydrated.closeToTray);
           hydrateProfileAppearance(hydrated.blur, hydrated.wallpaperVisible);
           hydrateFromIni(hydrated.hardwareAcceleration, initGpuSeq);
+          hydrateFavoritesFromIni(hydrated.navigation.favoriteChampions, initFavSeq);
           if (seqRef.current.navigation === initSeq.navigation) setNavigationState(hydrated.navigation);
         }
 
@@ -86,9 +91,13 @@ export function usePreferences(
     return () => {
       active = false;
       invalidateGpuSeq();
+      invalidateFavoritesSeq();
       invalidatePreferencesSeqState(seqRef.current);
     };
-  }, [applyGpuStatus, getGpuSeq, hydrateFromIni, hydrateProfileAppearance, invalidateGpuSeq]);
+  }, [
+    applyGpuStatus, getFavoritesSeq, getGpuSeq, hydrateFavoritesFromIni,
+    hydrateFromIni, hydrateProfileAppearance, invalidateFavoritesSeq, invalidateGpuSeq,
+  ]);
 
   const commitPreferences = useCallback((patch: Partial<UserPreferences>, persist = false): Promise<void> => {
     seqRef.current.preferences += 1;
@@ -227,6 +236,9 @@ export function usePreferences(
     restartApp: gpu.restartApp,
     navigationState,
     updateNavigationState,
+    favoriteChampions: favorites.favoriteChampions,
+    toggleFavoriteChampion: favorites.toggleFavoriteChampion,
+    resetFavoriteChampions: favorites.resetFavoriteChampions,
     iniBacked: preferencesReady,
     preferencesReady,
   };

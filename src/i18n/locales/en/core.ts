@@ -15,6 +15,14 @@ export const enCore: CoreTranslations = {
     itemAlt: "Item {id}",
     searchChampionPlaceholder: "Search champion...",
   },
+  favorites: {
+    filterLabel: "Favorites",
+    filterAria: "Filter favorite champions only",
+    addAria: "Favorite {name}",
+    removeAria: "Remove {name} from favorites",
+    emptyList: "No favorite champions yet. Click a champion's star to add one.",
+    emptyFiltered: "No favorite champions match the current filters.",
+  },
   startup: {
     ariaLabel: "Loading schumaz.gg",
     stages: {

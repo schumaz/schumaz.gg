@@ -99,10 +99,12 @@ export function filterRankedChampions(
   entries: RankedChampionEntry[],
   lane: RankedLaneFilter,
   tierFilter: string,
-  search: string
+  search: string,
+  favoriteChampionIds?: ReadonlySet<number> | null
 ): RankedChampionEntry[] {
   const query = normalizeChampionSearch(search);
   return entries.filter((c) => {
+    if (favoriteChampionIds && !favoriteChampionIds.has(c.id)) return false;
     if (lane !== "all" && c.lane !== lane) return false;
     if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
     if (query && !normalizeChampionSearch(c.name).includes(query)) return false;

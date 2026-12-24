@@ -45,6 +45,10 @@ export const settingsIpc = {
     return commands.updateNavigationState(patch);
   },
 
+  async setFavoriteChampions(championIds: number[]): Promise<AppSettings> {
+    return commands.setFavoriteChampions(championIds);
+  },
+
   async completeLanguageOnboarding(locale: AppLocale): Promise<AppSettings> {
     return commands.completeLanguageOnboarding(locale);
   },

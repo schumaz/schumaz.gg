@@ -10,7 +10,7 @@ import { AramTab, type useAram } from "./features/aram";
 import { ArenaTab, type useArena } from "./features/arena";
 import { RankedTab, type useRanked } from "./features/ranked";
 import { resolveChampionShortcutDestination } from "./utils/championRouting";
-import { useAramTabModels, useSettingsTabModels } from "./appTabsModels";
+import { useAramTabModels, useFavoritesModel, useSettingsTabModels } from "./appTabsModels";
 
 export interface AppTabsViewportProps {
   activeTab: ActiveTab;
@@ -62,6 +62,7 @@ export function AppTabsViewport({
   const openArenaShortcut = arena.openChampionShortcut;
   const openAramShortcut = aram.openChampionShortcut;
   const aramModels = useAramTabModels(aram);
+  const favoritesModel = useFavoritesModel(prefs);
   const settingsModels = useSettingsTabModels(prefs, updater);
 
   const handleOpenChampionBuild = useCallback(
@@ -86,18 +87,9 @@ export function AppTabsViewport({
     const list = playerProfile.profile?.all_masteries?.length ? playerProfile.profile.all_masteries : playerProfile.profile?.top_masteries;
     return activeChampBuildId > 0 ? (list?.find((m) => m.champion_id === activeChampBuildId) ?? null) : null;
   }, [activeChampBuildId, playerProfile.profile]);
-  const rankedResetKeys = useMemo(
-    () => [ranked.tierData, ranked.championBuild, ranked.selectedChampion],
-    [ranked.tierData, ranked.championBuild, ranked.selectedChampion]
-  );
-  const arenaResetKeys = useMemo(
-    () => [arena.tierData, arena.championBuild, arena.selectedChampion],
-    [arena.tierData, arena.championBuild, arena.selectedChampion]
-  );
-  const aramResetKeys = useMemo(
-    () => [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion],
-    [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion]
-  );
+  const rankedResetKeys = useMemo(() => [ranked.tierData, ranked.championBuild, ranked.selectedChampion], [ranked.tierData, ranked.championBuild, ranked.selectedChampion]);
+  const arenaResetKeys = useMemo(() => [arena.tierData, arena.championBuild, arena.selectedChampion], [arena.tierData, arena.championBuild, arena.selectedChampion]);
+  const aramResetKeys = useMemo(() => [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion], [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion]);
   const settingsResetKeys = useMemo(() => [locale, preferences], [locale, preferences]);
 
   return (
@@ -186,6 +178,8 @@ export function AppTabsViewport({
             onSelectMatchupChampion={ranked.selectChampionById}
             savedChampionTierFilter={navigationState?.rankedChampionTierFilter}
             onChampionTierFilterChange={handleRankedTierFilterChange}
+            favoriteChampionIds={favoritesModel.favoriteChampionIds}
+            onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
           />
         </TabErrorBoundary>
       )}
@@ -213,6 +207,8 @@ export function AppTabsViewport({
             onSelectBuild={arena.setSelectedBuildIndex}
             savedChampionTierFilter={navigationState?.arenaChampionTierFilter}
             onChampionTierFilterChange={handleArenaTierFilterChange}
+            favoriteChampionIds={favoritesModel.favoriteChampionIds}
+            onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
           />
         </TabErrorBoundary>
       )}
@@ -226,6 +222,8 @@ export function AppTabsViewport({
             tierList={aramModels.tierList}
             classic={aramModels.classic}
             mayhem={aramModels.mayhem}
+            favoriteChampionIds={favoritesModel.favoriteChampionIds}
+            onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
           />
         </TabErrorBoundary>
       )}
@@ -239,6 +237,7 @@ export function AppTabsViewport({
             general={settingsModels.general}
             appearance={settingsModels.appearance}
             updates={settingsModels.updates}
+            favorites={settingsModels.favorites}
           />
         </TabErrorBoundary>
       )}

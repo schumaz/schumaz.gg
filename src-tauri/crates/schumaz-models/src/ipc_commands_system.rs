@@ -84,6 +84,13 @@ pub async fn update_navigation_state(patch: NavigationStatePatch) -> CmdResult<A
     unreachable!()
 }
 
+/// Replaces `[NavigationState]` (`FavoriteChampions`) with the normalized list of champion IDs
+/// (passing an empty list clears favorites and omits the key from `UserSettings.ini`).
+#[specta::specta]
+pub async fn set_favorite_champions(champion_ids: Vec<i64>) -> CmdResult<AppSettings> {
+    unreachable!()
+}
+
 /// Marks the first-run language onboarding completed with `locale` and persists to `UserSettings.ini`.
 #[specta::specta]
 pub async fn complete_language_onboarding(locale: AppLocale) -> CmdResult<AppSettings> {

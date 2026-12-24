@@ -3,13 +3,13 @@ import { useTranslation } from "../../i18n";
 import { AramChampionRank, AramMode } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
-import {
-  getChampionTierFilterOptions,
-  getTierListSortOptions,
-} from "../../components/ui/filterOptions";
+import { FavoritesFilterPill, FavoriteStarButton } from "../../components/ui/FavoriteControls";
+import { getChampionTierFilterOptions, getTierListSortOptions } from "../../components/ui/filterOptions";
 import { ListSkeleton, LoadingBar, LoadingDots } from "../../components/ui/LoadingIndicators";
 import { SearchInput } from "../../components/ui/SearchInput";
 import { AramSortBy, getChampionTierClass, getChampionTierLabel } from "./aramHelpers";
+
+const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
 
 interface AramClassicViewProps {
   currentChampions: AramChampionRank[];
@@ -23,6 +23,10 @@ interface AramClassicViewProps {
   onSelectTierFilter?: (val: string) => void;
   sortBy?: AramSortBy;
   onSelectSortBy?: (val: AramSortBy) => void;
+  favoritesOnly?: boolean;
+  favoriteChampionIds?: ReadonlySet<number>;
+  onToggleFavoritesOnly?: () => void;
+  onToggleFavoriteChampion?: (championId: number) => void;
   onSelectChampion?: (champ: AramChampionRank) => void;
   onRetryTierList: (mode: AramMode) => void;
   motionClassName?: string;
@@ -40,6 +44,10 @@ export const AramClassicView = memo(function AramClassicView({
   onSelectTierFilter,
   sortBy = "default",
   onSelectSortBy,
+  favoritesOnly = false,
+  favoriteChampionIds = EMPTY_FAVORITES,
+  onToggleFavoritesOnly,
+  onToggleFavoriteChampion,
   onSelectChampion,
   onRetryTierList,
   motionClassName,
@@ -87,11 +95,7 @@ export const AramClassicView = memo(function AramClassicView({
 
         <div className="champ-filters-bar" data-testid="aram-classic-filters-bar">
           <div className="filter-group">
-            <label
-              id="aram-filter-champ-tier-label"
-              htmlFor="aram-filter-champ-tier"
-              className="filter-label"
-            >
+            <label id="aram-filter-champ-tier-label" htmlFor="aram-filter-champ-tier" className="filter-label">
               {t("filters.tierLabel")}
             </label>
             <FilterDropdown
@@ -106,11 +110,7 @@ export const AramClassicView = memo(function AramClassicView({
           </div>
 
           <div className="filter-group">
-            <label
-              id="aram-filter-sort-label"
-              htmlFor="aram-filter-sort"
-              className="filter-label"
-            >
+            <label id="aram-filter-sort-label" htmlFor="aram-filter-sort" className="filter-label">
               {t("ranked.sortLabel")}
             </label>
             <FilterDropdown
@@ -123,6 +123,16 @@ export const AramClassicView = memo(function AramClassicView({
               onChange={(val) => onSelectSortBy?.(val as AramSortBy)}
             />
           </div>
+
+          {onToggleFavoritesOnly && (
+            <FavoritesFilterPill
+              active={favoritesOnly}
+              count={favoriteChampionIds.size}
+              disabled={controlsDisabled}
+              onToggle={onToggleFavoritesOnly}
+              testId="aram-classic-favorites-filter"
+            />
+          )}
         </div>
       </div>
 
@@ -150,7 +160,11 @@ export const AramClassicView = memo(function AramClassicView({
         ) : filteredAramChampions.length === 0 ? (
           <div className="tierlist-state-box">
             <span>
-              {aramSearch.trim()
+              {favoritesOnly && favoriteChampionIds.size === 0
+                ? t("favorites.emptyList")
+                : favoritesOnly
+                ? t("favorites.emptyFiltered")
+                : aramSearch.trim()
                 ? t("aram.noChampFoundSearch", { query: aramSearch })
                 : tierFilter !== "all"
                 ? t("aram.noChampFoundTier")
@@ -160,55 +174,50 @@ export const AramClassicView = memo(function AramClassicView({
         ) : (
           <div className="tierlist-list-scroll aram-classic-list" data-testid="aram-classic-list">
             {filteredAramChampions.map((champ, index) => (
-              <button
-                key={champ.id}
-                type="button"
-                className="tierlist-champ-row"
-                onClick={() => onSelectChampion?.(champ)}
-                data-testid={`aram-classic-champ-${champ.key}`}
-              >
-                <span className="tierlist-rank-num">
-                  #{sortBy === "default" ? champ.rank : index + 1}
-                </span>
-                <div className="dd-icon-frame tierlist-champ-frame">
-                  <img
-                    src={resolveCachedAssetUrl(champ.icon_url)}
-                    alt={champ.name}
-                    className="tierlist-champ-avatar"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-                <span className="tierlist-champ-name">{champ.name}</span>
-
-                <div className="tierlist-row-stats">
-                  {champ.win_rate !== null && champ.win_rate !== undefined && (
-                    <span className={`stat-pill ${sortBy === "win_rate" ? "is-sort-active" : ""}`}>
-                      <span className="stat-pill-label">WR</span>
-                      <span
-                        className={`stat-pill-val ${
-                          champ.win_rate >= 52
-                            ? "is-high"
-                            : champ.win_rate < 48
-                            ? "is-low"
-                            : ""
-                        }`}
-                      >
-                        {champ.win_rate.toFixed(1)}%
-                      </span>
-                    </span>
-                  )}
-                  {champ.pick_rate !== null && champ.pick_rate !== undefined && (
-                    <span className={`stat-pill ${sortBy === "pick_rate" ? "is-sort-active" : ""}`}>
-                      <span className="stat-pill-label">PR</span>
-                      <span className="stat-pill-val">{champ.pick_rate.toFixed(1)}%</span>
-                    </span>
-                  )}
-                  <span className={`tier-pill ${getChampionTierClass(champ.tier)}`}>
-                    {getChampionTierLabel(champ.tier)}
+              <div key={champ.id} className="tierlist-champ-row">
+                <button
+                  type="button"
+                  className="tierlist-champ-row-main"
+                  onClick={() => onSelectChampion?.(champ)}
+                  data-testid={`aram-classic-champ-${champ.key}`}
+                >
+                  <span className="tierlist-rank-num">
+                    #{sortBy === "default" ? champ.rank : index + 1}
                   </span>
-                </div>
-              </button>
+                  <div className="dd-icon-frame tierlist-champ-frame">
+                    <img src={resolveCachedAssetUrl(champ.icon_url)} alt={champ.name} className="tierlist-champ-avatar" loading="lazy" decoding="async" />
+                  </div>
+                  <span className="tierlist-champ-name">{champ.name}</span>
+
+                  <div className="tierlist-row-stats">
+                    {champ.win_rate !== null && champ.win_rate !== undefined && (
+                      <span className={`stat-pill ${sortBy === "win_rate" ? "is-sort-active" : ""}`}>
+                        <span className="stat-pill-label">WR</span>
+                        <span className={`stat-pill-val ${champ.win_rate >= 52 ? "is-high" : champ.win_rate < 48 ? "is-low" : ""}`}>
+                          {champ.win_rate.toFixed(1)}%
+                        </span>
+                      </span>
+                    )}
+                    {champ.pick_rate !== null && champ.pick_rate !== undefined && (
+                      <span className={`stat-pill ${sortBy === "pick_rate" ? "is-sort-active" : ""}`}>
+                        <span className="stat-pill-label">PR</span>
+                        <span className="stat-pill-val">{champ.pick_rate.toFixed(1)}%</span>
+                      </span>
+                    )}
+                    <span className={`tier-pill ${getChampionTierClass(champ.tier)}`}>
+                      {getChampionTierLabel(champ.tier)}
+                    </span>
+                  </div>
+                </button>
+                {onToggleFavoriteChampion && (
+                  <FavoriteStarButton
+                    championName={champ.name}
+                    isFavorite={favoriteChampionIds.has(champ.id)}
+                    onToggle={() => onToggleFavoriteChampion(champ.id)}
+                    testId={`aram-classic-fav-${champ.key}`}
+                  />
+                )}
+              </div>
             ))}
           </div>
         )}

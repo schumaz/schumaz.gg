@@ -236,6 +236,8 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       ["src/features/ranked/RankedTab.css", /\.ranked-lane-pill:focus-visible/],
       ["src/features/aram/AramTab.css", /\.aram-choice-card:focus-visible/],
       ["src/features/aram/AramMayhem.css", /\.aram-mayhem-champ-row:focus-visible/],
+      ["src/styles/TierListPillsStates.css", /\.champ-favorite-btn:focus-visible/],
+      ["src/styles/TierListPillsStates.css", /\.favorites-filter-pill:focus-visible/],
       ["src/features/settings/SettingsBlurSlider.css", /\.blur-range-slider:focus-visible/],
     ];
     for (const [filePath, pattern] of checks) {

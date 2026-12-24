@@ -83,6 +83,12 @@ export interface SettingsTranslations {
     cacheConfirmAllBody: string;
     cacheConfirmBack: string;
     cacheConfirmAction: string;
+    favoritesResetBtn: string;
+    favoritesModalTitle: string;
+    favoritesModalDescSingular: string;
+    favoritesModalDescPlural: string;
+    favoritesModalCancel: string;
+    favoritesModalConfirm: string;
     updatesTitle: string;
     updatesDesc: string;
     updatesVersionLabel: string;

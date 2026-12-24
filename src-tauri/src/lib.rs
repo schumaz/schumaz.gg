@@ -58,6 +58,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::get_app_settings,
             commands::update_profile_appearance,
             commands::update_navigation_state,
+            commands::set_favorite_champions,
             commands::complete_language_onboarding,
             commands::complete_flash_onboarding,
             commands::get_local_cache_info,

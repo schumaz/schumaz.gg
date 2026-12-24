@@ -1,7 +1,7 @@
 use super::{
     AppSettings, SEC_AUTOMATION, SEC_GENERAL, SEC_GRAPHICS, SEC_NAVIGATION, SEC_PROFILE_APPEARANCE,
-    SEC_UPDATER, SEC_WINDOW, parse_aram_mode, parse_bool, parse_flash_key, parse_locale,
-    validate_champion_tier_filter, validate_ranked_lane,
+    SEC_UPDATER, SEC_WINDOW, parse_aram_mode, parse_bool, parse_favorite_champions,
+    parse_flash_key, parse_locale, validate_champion_tier_filter, validate_ranked_lane,
 };
 
 pub fn parse_user_settings_ini(raw: &str) -> AppSettings {
@@ -203,6 +203,9 @@ pub fn parse_user_settings_ini(raw: &str) -> AppSettings {
                     {
                         settings.navigation.last_summoner_id = Some(id);
                     }
+                }
+                "FavoriteChampions" => {
+                    settings.navigation.favorite_champions = parse_favorite_champions(val);
                 }
                 _ => {}
             },

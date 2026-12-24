@@ -86,6 +86,7 @@ pub struct NavigationState {
     pub arena_filter_patch: Option<String>,
     pub arena_champion_tier_filter: String,
     pub last_summoner_id: Option<u64>,
+    pub favorite_champions: Vec<i64>,
 }
 
 impl Default for NavigationState {
@@ -102,6 +103,7 @@ impl Default for NavigationState {
             arena_filter_patch: None,
             arena_champion_tier_filter: "all".to_string(),
             last_summoner_id: None,
+            favorite_champions: Vec::new(),
         }
     }
 }

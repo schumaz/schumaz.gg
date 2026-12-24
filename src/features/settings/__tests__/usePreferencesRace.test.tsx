@@ -14,6 +14,7 @@ vi.mock("../../../services/ipc", () => ({
     completeFlashOnboarding: vi.fn(),
     setCloseToTray: vi.fn(),
     updateNavigationState: vi.fn(),
+    setFavoriteChampions: vi.fn(),
     setHardwareAcceleration: vi.fn(),
     updateProfileAppearance: vi.fn(),
   },
@@ -76,6 +77,7 @@ function makeIniSettings(overrides: Partial<AppSettings> = {}): AppSettings {
       arenaFilterPatch: null,
       arenaChampionTierFilter: "all",
       lastSummonerId: null,
+      favoriteChampions: [],
     },
     ...overrides,
   };

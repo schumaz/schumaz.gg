@@ -15,6 +15,14 @@ export const ptCore: CoreTranslations = {
     itemAlt: "Item {id}",
     searchChampionPlaceholder: "Buscar campeão...",
   },
+  favorites: {
+    filterLabel: "Favoritos",
+    filterAria: "Filtrar apenas campeões favoritos",
+    addAria: "Favoritar {name}",
+    removeAria: "Remover {name} dos favoritos",
+    emptyList: "Nenhum campeão favoritado ainda. Clique na estrela de um campeão para adicioná-lo.",
+    emptyFiltered: "Nenhum campeão favorito encontrado com os filtros atuais.",
+  },
   startup: {
     ariaLabel: "Carregando schumaz.gg",
     stages: {

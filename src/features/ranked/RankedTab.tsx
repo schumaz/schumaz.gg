@@ -1,23 +1,10 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
-import {
-  ChampionBuild,
-  FlashKeyPreference,
-  RankedChampionEntry,
-  RankedTierListResponse,
-  SpellMetadata,
-} from "../../types";
+import { ChampionBuild, FlashKeyPreference, RankedChampionEntry, RankedTierListResponse, SpellMetadata } from "../../types";
 import { getChampionTierLabel } from "../../components/ui/championTier";
 import { RankedFilters } from "./rankedStorage";
-import {
-  filterRankedChampions,
-  getLaneMeta,
-  groupByTier,
-  RankedSortBy,
-  sortRankedChampions,
-  TierGroup,
-} from "./rankedHelpers";
+import { filterRankedChampions, getLaneMeta, groupByTier, RankedSortBy, sortRankedChampions, TierGroup } from "./rankedHelpers";
 import { RankedToolbarCard } from "./RankedToolbarCard";
 import { RankedTierListCard } from "./RankedTierListCard";
 import { RankedChampionDetail } from "./RankedChampionDetail";
@@ -26,6 +13,7 @@ export * from "./rankedHelpers";
 
 const EMPTY_TIER_GROUPS: TierGroup[] = [];
 const EMPTY_CHAMPIONS: RankedChampionEntry[] = [];
+const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
 
 interface RankedTabProps {
   isActive: boolean;
@@ -60,6 +48,8 @@ interface RankedTabProps {
   onSelectMatchupChampion?: (championId: number) => void;
   savedChampionTierFilter?: string;
   onChampionTierFilterChange?: (tier: string) => void;
+  favoriteChampionIds?: ReadonlySet<number>;
+  onToggleFavoriteChampion?: (championId: number) => void;
 }
 
 export const RankedTab = memo(function RankedTab({
@@ -89,11 +79,14 @@ export const RankedTab = memo(function RankedTab({
   onSelectMatchupChampion,
   savedChampionTierFilter,
   onChampionTierFilterChange,
+  favoriteChampionIds = EMPTY_FAVORITES,
+  onToggleFavoriteChampion,
 }: RankedTabProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState<string>(savedChampionTierFilter || "all");
   const [sortBy, setSortBy] = useState<RankedSortBy>("default");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
@@ -116,13 +109,18 @@ export const RankedTab = memo(function RankedTab({
     startTransition(() => setSortBy(next));
   }, []);
 
+  const handleToggleFavoritesOnly = useCallback(() => {
+    startTransition(() => setFavoritesOnly((prev) => !prev));
+  }, []);
+
   const laneMeta = useMemo(() => getLaneMeta(t), [t]);
   const isAllLanes = filters.lane === "all";
   const sortMode = isAllLanes ? "all" : "lane";
+  const activeFavorites = favoritesOnly ? favoriteChampionIds : null;
 
   const filteredChampions = useMemo(
-    () => filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, deferredSearch),
-    [tierData?.champions, filters.lane, tierFilter, deferredSearch]
+    () => filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, deferredSearch, activeFavorites),
+    [tierData?.champions, filters.lane, tierFilter, deferredSearch, activeFavorites]
   );
 
   const tierGroups = useMemo(
@@ -140,14 +138,11 @@ export const RankedTab = memo(function RankedTab({
     if (search === deferredSearch) {
       first = sortBy === "default" ? tierGroups[0]?.items[0] : sortedChampions[0];
     } else {
-      const immediate = filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, search);
-      first =
-        sortBy === "default"
-          ? groupByTier(immediate, sortMode)[0]?.items[0]
-          : sortRankedChampions(immediate, sortBy, sortMode)[0];
+      const immediate = filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, search, activeFavorites);
+      first = sortBy === "default" ? groupByTier(immediate, sortMode)[0]?.items[0] : sortRankedChampions(immediate, sortBy, sortMode)[0];
     }
     if (first) onSelectChampion(first);
-  }, [search, deferredSearch, sortBy, tierGroups, sortedChampions, tierData?.champions, filters.lane, tierFilter, sortMode, onSelectChampion]);
+  }, [search, deferredSearch, sortBy, tierGroups, sortedChampions, tierData?.champions, filters.lane, tierFilter, activeFavorites, sortMode, onSelectChampion]);
 
   const activeLaneMeta = filters.lane !== "all" ? laneMeta[filters.lane] : null;
 
@@ -217,6 +212,9 @@ export const RankedTab = memo(function RankedTab({
             onSelectTierFilter={handleSelectTierFilter}
             sortBy={sortBy}
             onSelectSortBy={handleSelectSortBy}
+            favoritesOnly={favoritesOnly}
+            favoritesCount={favoriteChampionIds.size}
+            onToggleFavoritesOnly={handleToggleFavoritesOnly}
             laneMeta={laneMeta}
             onTierListFilterChange={onTierListFilterChange}
           />
@@ -230,6 +228,9 @@ export const RankedTab = memo(function RankedTab({
             sortedChampions={sortedChampions}
             search={deferredSearch}
             tierFilter={tierFilter}
+            favoritesOnly={favoritesOnly}
+            favoriteChampionIds={favoriteChampionIds}
+            onToggleFavoriteChampion={onToggleFavoriteChampion}
             laneFilter={filters.lane}
             isAllLanes={isAllLanes}
             activeLaneMeta={activeLaneMeta}

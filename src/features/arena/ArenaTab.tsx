@@ -23,6 +23,7 @@ export * from "./arenaHelpers";
 
 const EMPTY_TIER_GROUPS: ArenaTierGroup[] = [];
 const EMPTY_CHAMPIONS: ArenaChampionEntry[] = [];
+const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
 
 interface ArenaTabProps {
   isActive: boolean;
@@ -48,6 +49,8 @@ interface ArenaTabProps {
   onSelectBuild: (index: number) => void;
   savedChampionTierFilter?: string;
   onChampionTierFilterChange?: (tier: string) => void;
+  favoriteChampionIds?: ReadonlySet<number>;
+  onToggleFavoriteChampion?: (championId: number) => void;
 }
 
 /**
@@ -74,6 +77,8 @@ export const ArenaTab = memo(function ArenaTab({
   onSelectBuild,
   savedChampionTierFilter,
   onChampionTierFilterChange,
+  favoriteChampionIds = EMPTY_FAVORITES,
+  onToggleFavoriteChampion,
 }: ArenaTabProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -81,6 +86,7 @@ export const ArenaTab = memo(function ArenaTab({
     normalizeArenaTierFilter(savedChampionTierFilter)
   );
   const [sortBy, setSortBy] = useState<ArenaSortBy>("default");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
@@ -104,9 +110,15 @@ export const ArenaTab = memo(function ArenaTab({
     startTransition(() => setSortBy(next));
   }, []);
 
+  const handleToggleFavoritesOnly = useCallback(() => {
+    startTransition(() => setFavoritesOnly((prev) => !prev));
+  }, []);
+
+  const activeFavorites = favoritesOnly ? favoriteChampionIds : null;
+
   const filteredChampions = useMemo(
-    () => filterArenaChampions(tierData?.champions ?? [], tierFilter, deferredSearch),
-    [tierData?.champions, tierFilter, deferredSearch]
+    () => filterArenaChampions(tierData?.champions ?? [], tierFilter, deferredSearch, activeFavorites),
+    [tierData?.champions, tierFilter, deferredSearch, activeFavorites]
   );
 
   const tierGroups = useMemo(
@@ -124,14 +136,14 @@ export const ArenaTab = memo(function ArenaTab({
     if (search === deferredSearch) {
       first = sortBy === "default" ? tierGroups[0]?.items[0] : sortedChampions[0];
     } else {
-      const immediate = filterArenaChampions(tierData?.champions ?? [], tierFilter, search);
+      const immediate = filterArenaChampions(tierData?.champions ?? [], tierFilter, search, activeFavorites);
       first =
         sortBy === "default"
           ? groupArenaByTier(immediate)[0]?.items[0]
           : sortArenaChampions(immediate, sortBy)[0];
     }
     if (first) onSelectChampion(first);
-  }, [search, deferredSearch, sortBy, tierGroups, sortedChampions, tierData?.champions, tierFilter, onSelectChampion]);
+  }, [search, deferredSearch, sortBy, tierGroups, sortedChampions, tierData?.champions, tierFilter, activeFavorites, onSelectChampion]);
 
   const detailStatusTag =
     selectedChampion && selectedChampion.rank > 0
@@ -186,6 +198,9 @@ export const ArenaTab = memo(function ArenaTab({
             onSelectTierFilter={handleSelectTierFilter}
             sortBy={sortBy}
             onSelectSortBy={handleSelectSortBy}
+            favoritesOnly={favoritesOnly}
+            favoritesCount={favoriteChampionIds.size}
+            onToggleFavoritesOnly={handleToggleFavoritesOnly}
             onPatchChange={onPatchChange}
           />
 
@@ -198,6 +213,9 @@ export const ArenaTab = memo(function ArenaTab({
             sortedChampions={sortedChampions}
             search={deferredSearch}
             tierFilter={tierFilter}
+            favoritesOnly={favoritesOnly}
+            favoriteChampionIds={favoriteChampionIds}
+            onToggleFavoriteChampion={onToggleFavoriteChampion}
             onSelectChampion={onSelectChampion}
             onRetryTierList={onRetryTierList}
           />

@@ -98,6 +98,8 @@ export interface AramTabProps {
   tierList: AramTierListModel;
   classic?: AramClassicModel;
   mayhem?: AramMayhemModel;
+  favoriteChampionIds?: ReadonlySet<number>;
+  onToggleFavoriteChampion?: (championId: number) => void;
 }
 
 type TranslatorFn = (key: TranslationKey, params?: TranslationParams) => string;
@@ -159,10 +161,12 @@ export function getAugmentRarityInfo(
 export function filterAramChampions(
   entries: AramChampionRank[],
   tierFilter: string,
-  search: string
+  search: string,
+  favoriteChampionIds?: ReadonlySet<number> | null
 ): AramChampionRank[] {
   const query = normalizeChampionSearch(search);
   return entries.filter((c) => {
+    if (favoriteChampionIds && !favoriteChampionIds.has(c.id)) return false;
     if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
     if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
     return true;

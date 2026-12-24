@@ -14,6 +14,7 @@ vi.mock("../../../services/ipc", () => ({
     completeFlashOnboarding: vi.fn(),
     setCloseToTray: vi.fn(),
     updateNavigationState: vi.fn(),
+    setFavoriteChampions: vi.fn(),
     setHardwareAcceleration: vi.fn(),
     updateProfileAppearance: vi.fn(),
   },
@@ -46,7 +47,7 @@ function makeIniSettings(overrides: Partial<AppSettings> = {}): AppSettings {
       savedAramMode: null, profileMatchModeFilter: "all", aramMayhemLastChampion: null,
       rankedFilterRegion: "global", rankedFilterTier: "emerald_plus", rankedFilterLane: "all",
       rankedFilterPatch: null, rankedChampionTierFilter: "all", arenaFilterPatch: null,
-      arenaChampionTierFilter: "all", lastSummonerId: null,
+      arenaChampionTierFilter: "all", lastSummonerId: null, favoriteChampions: [],
     },
     ...overrides,
   };

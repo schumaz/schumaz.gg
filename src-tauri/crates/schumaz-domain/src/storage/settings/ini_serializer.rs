@@ -3,6 +3,7 @@ use crate::models::FlashKeyPreference;
 use super::{
     AppSettings, SEC_AUTOMATION, SEC_GENERAL, SEC_GRAPHICS, SEC_NAVIGATION, SEC_PROFILE_APPEARANCE,
     SEC_UPDATER, SEC_WINDOW, clamp_profile_blur, fmt_bool, format_aram_mode,
+    format_favorite_champions,
 };
 
 pub fn serialize_user_settings_ini(s: &AppSettings) -> String {
@@ -142,9 +143,13 @@ pub fn serialize_user_settings_ini(s: &AppSettings) -> String {
         s.navigation.arena_champion_tier_filter
     ));
     match s.navigation.last_summoner_id {
-        Some(id) => out.push_str(&format!("LastSummonerId={id}\n\n")),
-        None => out.push_str("LastSummonerId=\n\n"),
+        Some(id) => out.push_str(&format!("LastSummonerId={id}\n")),
+        None => out.push_str("LastSummonerId=\n"),
     }
+    if let Some(csv) = format_favorite_champions(&s.navigation.favorite_champions) {
+        out.push_str(&format!("FavoriteChampions={csv}\n"));
+    }
+    out.push('\n');
 
     out.push_str(&format!("[{SEC_UPDATER}]\n"));
     match s.updater.last_check_epoch_secs {

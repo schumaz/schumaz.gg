@@ -103,6 +103,14 @@ export const ptSettings: SettingsTranslations = {
       "Tem certeza que deseja excluir todo o cache local ({size})? Todos os dados, builds e imagens salvos em disco serão removidos.",
     cacheConfirmBack: "Voltar",
     cacheConfirmAction: "Confirmar exclusão",
+    favoritesResetBtn: "Resetar favoritos",
+    favoritesModalTitle: "Resetar favoritos?",
+    favoritesModalDescSingular:
+      "Tem certeza que deseja remover {count} campeão dos favoritos? Essa ação não pode ser desfeita.",
+    favoritesModalDescPlural:
+      "Tem certeza que deseja remover {count} campeões dos favoritos? Essa ação não pode ser desfeita.",
+    favoritesModalCancel: "Cancelar",
+    favoritesModalConfirm: "Confirmar reset",
     updatesTitle: "Atualizações e Versão",
     updatesDesc:
       "Consulte a versão instalada, o modo de distribuição e verifique novas atualizações.",

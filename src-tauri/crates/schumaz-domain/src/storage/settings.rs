@@ -83,3 +83,33 @@ pub(super) fn validate_champion_tier_filter(raw: &str) -> String {
         _ => "all".to_string(),
     }
 }
+
+/// Keeps only valid positive champion IDs, sorted ascending without duplicates.
+pub fn normalize_favorite_champions(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
+    let mut normalized: Vec<i64> = ids.into_iter().filter(|&id| id > 0).collect();
+    normalized.sort_unstable();
+    normalized.dedup();
+    normalized
+}
+
+pub(super) fn parse_favorite_champions(raw: &str) -> Vec<i64> {
+    normalize_favorite_champions(
+        raw.split(',')
+            .filter_map(|token| token.trim().parse::<i64>().ok()),
+    )
+}
+
+pub(super) fn format_favorite_champions(ids: &[i64]) -> Option<String> {
+    let normalized = normalize_favorite_champions(ids.iter().copied());
+    if normalized.is_empty() {
+        return None;
+    }
+    let mut csv = String::with_capacity(normalized.len() * 4);
+    for (idx, id) in normalized.iter().enumerate() {
+        if idx > 0 {
+            csv.push(',');
+        }
+        let _ = std::fmt::Write::write_fmt(&mut csv, format_args!("{id}"));
+    }
+    Some(csv)
+}

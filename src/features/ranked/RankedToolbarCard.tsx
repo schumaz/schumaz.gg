@@ -2,13 +2,8 @@ import { useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import { RankedLane, RankedTierListResponse } from "../../types";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
-import {
-  buildIconImg,
-  getChampionTierFilterOptions,
-  getRegionOptions,
-  getTierListSortOptions,
-  getTierOptions,
-} from "../../components/ui/filterOptions";
+import { FavoritesFilterPill } from "../../components/ui/FavoriteControls";
+import { buildIconImg, getChampionTierFilterOptions, getRegionOptions, getTierListSortOptions, getTierOptions } from "../../components/ui/filterOptions";
 import { LoadingBar } from "../../components/ui/LoadingIndicators";
 import { PatchProtectionIndicator } from "../../components/ui/PatchProtectionIndicator";
 import { computePatchUiMeta } from "../../components/ui/patchUiMeta";
@@ -27,6 +22,9 @@ interface RankedToolbarCardProps {
   onSelectTierFilter: (val: string) => void;
   sortBy?: RankedSortBy;
   onSelectSortBy?: (val: RankedSortBy) => void;
+  favoritesOnly?: boolean;
+  favoritesCount?: number;
+  onToggleFavoritesOnly?: () => void;
   laneMeta: Record<RankedLane, LaneMetaItem>;
   onTierListFilterChange: (
     filterType: "position" | "tier" | "region" | "patch",
@@ -45,6 +43,9 @@ export function RankedToolbarCard({
   onSelectTierFilter,
   sortBy = "default",
   onSelectSortBy,
+  favoritesOnly = false,
+  favoritesCount = 0,
+  onToggleFavoritesOnly,
   laneMeta,
   onTierListFilterChange,
 }: RankedToolbarCardProps) {
@@ -202,11 +203,7 @@ export function RankedToolbarCard({
         <span className="ranked-tabs-pipe" aria-hidden="true">|</span>
 
         <div className="filter-group ranked-tier-filter-group">
-          <label
-            id="ranked-filter-champ-tier-label"
-            htmlFor="ranked-filter-champ-tier"
-            className="filter-label"
-          >
+          <label id="ranked-filter-champ-tier-label" htmlFor="ranked-filter-champ-tier" className="filter-label">
             {t("filters.tierLabel")}
           </label>
           <FilterDropdown
@@ -221,11 +218,7 @@ export function RankedToolbarCard({
         </div>
 
         <div className="filter-group ranked-tier-filter-group">
-          <label
-            id="ranked-filter-sort-label"
-            htmlFor="ranked-filter-sort"
-            className="filter-label"
-          >
+          <label id="ranked-filter-sort-label" htmlFor="ranked-filter-sort" className="filter-label">
             {t("ranked.sortLabel")}
           </label>
           <FilterDropdown
@@ -238,6 +231,16 @@ export function RankedToolbarCard({
             onChange={(val) => onSelectSortBy?.(val as RankedSortBy)}
           />
         </div>
+
+        {onToggleFavoritesOnly && (
+          <FavoritesFilterPill
+            active={favoritesOnly}
+            count={favoritesCount}
+            disabled={tierLoading && !tierData}
+            onToggle={onToggleFavoritesOnly}
+            testId="ranked-favorites-filter"
+          />
+        )}
       </div>
     </section>
   );

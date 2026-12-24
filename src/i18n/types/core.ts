@@ -31,6 +31,14 @@ export interface CoreTranslations {
     itemAlt: string;
     searchChampionPlaceholder: string;
   };
+  favorites: {
+    filterLabel: string;
+    filterAria: string;
+    addAria: string;
+    removeAria: string;
+    emptyList: string;
+    emptyFiltered: string;
+  };
   startup: {
     ariaLabel: string;
     stages: {

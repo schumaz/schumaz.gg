@@ -47,6 +47,7 @@ export function makeDefaultMockAppSettings(): AppSettings {
       arenaFilterPatch: null,
       arenaChampionTierFilter: "all",
       lastSummonerId: null,
+      favoriteChampions: [],
     },
     updater: {
       lastCheckEpochSecs: null,
@@ -138,6 +139,15 @@ export function defaultAppInvokeMock(cmd: string, args?: Record<string, unknown>
     activeMockAppSettings.navigation = {
       ...activeMockAppSettings.navigation,
       ...(args?.patch as any),
+    };
+    return Promise.resolve(activeMockAppSettings);
+  }
+  if (cmd === "set_favorite_champions") {
+    const rawIds = Array.isArray(args?.championIds) ? (args.championIds as number[]) : [];
+    const normalized = Array.from(new Set(rawIds.filter((id) => Number.isInteger(id) && id > 0))).sort((a, b) => a - b);
+    activeMockAppSettings.navigation = {
+      ...activeMockAppSettings.navigation,
+      favoriteChampions: normalized,
     };
     return Promise.resolve(activeMockAppSettings);
   }

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import type { ArenaTierListResponse } from "../../types";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
+import { FavoritesFilterPill } from "../../components/ui/FavoriteControls";
 import {
   getChampionTierFilterOptions,
   getTierListSortOptions,
@@ -24,6 +25,9 @@ interface ArenaToolbarCardProps {
   onSelectTierFilter: (val: string) => void;
   sortBy?: ArenaSortBy;
   onSelectSortBy?: (val: ArenaSortBy) => void;
+  favoritesOnly?: boolean;
+  favoritesCount?: number;
+  onToggleFavoritesOnly?: () => void;
   onPatchChange: (patch: string) => void;
 }
 
@@ -41,6 +45,9 @@ export function ArenaToolbarCard({
   onSelectTierFilter,
   sortBy = "default",
   onSelectSortBy,
+  favoritesOnly = false,
+  favoritesCount = 0,
+  onToggleFavoritesOnly,
   onPatchChange,
 }: ArenaToolbarCardProps) {
   const { t } = useTranslation();
@@ -164,6 +171,16 @@ export function ArenaToolbarCard({
             />
           )}
         </div>
+
+        {onToggleFavoritesOnly && (
+          <FavoritesFilterPill
+            active={favoritesOnly}
+            count={favoritesCount}
+            disabled={tierLoading && !tierData}
+            onToggle={onToggleFavoritesOnly}
+            testId="arena-favorites-filter"
+          />
+        )}
       </div>
     </section>
   );

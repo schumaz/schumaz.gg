@@ -102,6 +102,11 @@ export const commands = {
 	updateProfileAppearance: (blurPercent: number, wallpaperVisible: boolean) => __TAURI_INVOKE<AppSettings_Serialize>("update_profile_appearance", { blurPercent, wallpaperVisible }),
 	/**  Applies a partial patch to `[NavigationState]` in `UserSettings.ini`. */
 	updateNavigationState: (patch: NavigationStatePatch_Deserialize) => __TAURI_INVOKE<AppSettings_Serialize>("update_navigation_state", { patch }),
+	/**
+	 *  Replaces `[NavigationState]` (`FavoriteChampions`) with the normalized list of champion IDs
+	 *  (passing an empty list clears favorites and omits the key from `UserSettings.ini`).
+	 */
+	setFavoriteChampions: (championIds: number[]) => __TAURI_INVOKE<AppSettings_Serialize>("set_favorite_champions", { championIds }),
 	/**  Marks the first-run language onboarding completed with `locale` and persists to `UserSettings.ini`. */
 	completeLanguageOnboarding: (locale: AppLocale) => __TAURI_INVOKE<AppSettings_Serialize>("complete_language_onboarding", { locale }),
 	/**  Marks the first-run Flash key onboarding completed with `flash_key` (`D` | `F`) and persists to `UserSettings.ini`. */
@@ -1007,6 +1012,7 @@ export type NavigationState_Deserialize = {
 	arenaFilterPatch?: string | null,
 	arenaChampionTierFilter: string,
 	lastSummonerId?: number | null,
+	favoriteChampions: number[],
 };
 
 export type NavigationState_Serialize = {
@@ -1021,6 +1027,7 @@ export type NavigationState_Serialize = {
 	arenaFilterPatch: string | null,
 	arenaChampionTierFilter: string,
 	lastSummonerId: number | null,
+	favoriteChampions: number[],
 };
 
 /**  Aggregated player profile payload for the Profile tab. */

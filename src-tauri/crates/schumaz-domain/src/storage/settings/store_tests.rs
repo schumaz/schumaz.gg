@@ -154,3 +154,44 @@ fn test_concurrent_settings_writes_serialize_and_persist_latest_snapshot() {
         assert_eq!(snap.window.window_width, 1600.0);
     }
 }
+
+#[test]
+fn test_favorite_champions_store_normalizes_and_clears_without_ini_key() {
+    let store = RwLock::new(SettingsStore {
+        settings: AppSettings::default(),
+        ini_path: Some(PathBuf::from("UserSettings.ini")),
+    });
+    let disk_lock = Mutex::new(());
+    let mut written_inis: Vec<String> = Vec::new();
+
+    let updated = update_global_settings_in(
+        &store,
+        &disk_lock,
+        |s| {
+            s.navigation.favorite_champions =
+                normalize_favorite_champions(vec![145, 1, 103, 1, 0, -4]);
+        },
+        |_path, snap| {
+            written_inis.push(serialize_user_settings_ini(snap));
+            Ok(())
+        },
+    )
+    .expect("set favorites should succeed");
+    assert_eq!(updated.navigation.favorite_champions, vec![1, 103, 145]);
+    assert!(written_inis[0].contains("FavoriteChampions=1,103,145\n"));
+
+    let cleared = update_global_settings_in(
+        &store,
+        &disk_lock,
+        |s| {
+            s.navigation.favorite_champions = normalize_favorite_champions(Vec::new());
+        },
+        |_path, snap| {
+            written_inis.push(serialize_user_settings_ini(snap));
+            Ok(())
+        },
+    )
+    .expect("clear favorites should succeed");
+    assert!(cleared.navigation.favorite_champions.is_empty());
+    assert!(!written_inis[1].contains("FavoriteChampions"));
+}

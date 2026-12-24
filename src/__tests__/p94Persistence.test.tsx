@@ -63,6 +63,7 @@ function makeIniSettings(overrides: Partial<AppSettings> = {}): AppSettings {
       arenaFilterPatch: "16.22",
       arenaChampionTierFilter: "1",
       lastSummonerId: 123456,
+      favoriteChampions: [],
     },
     ...overrides,
   };

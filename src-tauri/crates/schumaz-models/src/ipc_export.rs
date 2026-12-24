@@ -130,6 +130,7 @@ fn collect_ipc_surface() -> (Types, Vec<Function>, Vec<IpcEventSpec>) {
         crate::ipc_commands_system::get_app_settings,
         crate::ipc_commands_system::update_profile_appearance,
         crate::ipc_commands_system::update_navigation_state,
+        crate::ipc_commands_system::set_favorite_champions,
         crate::ipc_commands_system::complete_language_onboarding,
         crate::ipc_commands_system::complete_flash_onboarding,
         crate::ipc_commands_system::get_local_cache_info,

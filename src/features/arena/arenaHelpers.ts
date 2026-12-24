@@ -40,10 +40,12 @@ function compareArenaEntries(a: ArenaChampionEntry, b: ArenaChampionEntry): numb
 export function filterArenaChampions(
   entries: ArenaChampionEntry[],
   tierFilter: string,
-  search: string
+  search: string,
+  favoriteChampionIds?: ReadonlySet<number> | null
 ): ArenaChampionEntry[] {
   const query = normalizeChampionSearch(search);
   return entries.filter((c) => {
+    if (favoriteChampionIds && !favoriteChampionIds.has(c.id)) return false;
     if (tierFilter !== "all" && String(normalizeChampionTier(c.tier)) !== tierFilter) return false;
     if (query && !normalizeChampionSearch(c.name).includes(query)) return false;
     return true;
