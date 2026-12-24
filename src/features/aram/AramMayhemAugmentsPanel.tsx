@@ -131,6 +131,7 @@ export const AramMayhemAugmentsPanel = memo(function AramMayhemAugmentsPanel({
               key={String(opt.id)}
               type="button"
               className={`segment-btn ${rarityFilter === opt.id ? "active" : ""}`}
+              aria-pressed={rarityFilter === opt.id}
               onClick={() => onSelectRarityFilter(opt.id)}
             >
               {opt.dot && <span className={`augment-rarity-dot ${opt.dot}`} />}

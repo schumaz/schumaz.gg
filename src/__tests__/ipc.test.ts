@@ -214,32 +214,34 @@ describe("Frontend IPC Adapters (src/services/ipc/)", () => {
     expect(capturedHandler).toBeDefined();
 
     const mockSummoner = {
-      summonerId: 100,
-      gameName: "Tester",
-      tagLine: "NA1",
-      displayName: "Tester",
-      summonerLevel: 50,
-      profileIconId: 1,
+      summonerId: 100, gameName: "Tester", tagLine: "NA1",
+      displayName: "Tester", summonerLevel: 50, profileIconId: 1,
     };
     capturedHandler?.({ payload: mockSummoner });
 
     expect(received).toEqual([mockSummoner]);
 
-    let capturedCacheHandler: ((event: { payload: unknown }) => void) | undefined;
-    vi.mocked(listen).mockImplementationOnce((event: string, handler: unknown) => {
-      expect(event).toBe("cache-cleared");
-      capturedCacheHandler = handler as (event: { payload: unknown }) => void;
-      return Promise.resolve(() => {});
-    });
     const clearedScopes: string[] = [];
-    const unlistenCache = await settingsIpc.onCacheCleared((scope) => {
-      clearedScopes.push(scope);
-    });
-    capturedCacheHandler?.({ payload: "all" });
+    const unlistenLocal = await settingsIpc.onCacheCleared((scope) => clearedScopes.push(scope));
     await settingsIpc.clearLocalCache("builds");
-    expect(clearedScopes).toEqual(["all", "builds"]);
-    unlistenCache();
+    unlistenLocal();
 
+    let capturedCacheHandler: ((event: { payload: unknown }) => void) | undefined;
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    try {
+      vi.mocked(listen).mockImplementationOnce((event: string, handler: unknown) => {
+        expect(event).toBe("cache-cleared");
+        capturedCacheHandler = handler as (event: { payload: unknown }) => void;
+        return Promise.resolve(() => {});
+      });
+      const unlistenTauri = await settingsIpc.onCacheCleared((scope) => clearedScopes.push(scope));
+      capturedCacheHandler?.({ payload: "all" });
+      await settingsIpc.clearLocalCache("builds");
+      unlistenTauri();
+    } finally {
+      delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
+    expect(clearedScopes).toEqual(["builds", "all"]);
     expect(assetsIpc.isTauriRuntime()).toBe(false);
     expect(assetsIpc.convertAssetFileSrc("v1_xyz.png")).toBe("schumaz-asset://localhost/v1_xyz.png");
   });

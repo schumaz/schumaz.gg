@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
@@ -16,11 +16,15 @@ import {
 
 let eventListeners: Record<string, (event: { payload: unknown }) => void> = {};
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn().mockImplementation((cmd: string, args?: unknown) =>
-    defaultAppInvokeMock(cmd, args as Record<string, unknown> | undefined)
-  ),
-}));
+vi.mock("@tauri-apps/api/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tauri-apps/api/core")>();
+  return {
+    ...actual,
+    invoke: vi.fn().mockImplementation((cmd: string, args?: unknown) =>
+      defaultAppInvokeMock(cmd, args as Record<string, unknown> | undefined)
+    ),
+  };
+});
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockImplementation((event: string, cb: (payload: unknown) => void) => {
@@ -36,12 +40,27 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     eventListeners = {};
     vi.clearAllMocks();
     resetMockAppSettings();
-    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) =>
-      defaultAppInvokeMock(cmd, args as Record<string, unknown> | undefined)
-    );
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
+      convertFileSrc: (path: string) => path,
+    };
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "get_local_cache_info") {
+        return Promise.resolve({
+          totalBytes: 4 * 1024 * 1024,
+          assetsBytes: 3 * 1024 * 1024,
+          dataBytes: 1024 * 1024,
+          fileCount: 10,
+        });
+      }
+      return defaultAppInvokeMock(cmd, args as Record<string, unknown> | undefined);
+    });
   });
 
-  it("closes ClearCacheModal when SettingsTab becomes inactive and traps Tab focus inside the modal", () => {
+  afterEach(() => {
+    delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  });
+
+  it("closes ClearCacheModal when SettingsTab becomes inactive and traps Tab focus inside the modal", async () => {
     const { rerender } = render(
       <SettingsTab
         preferences={DEFAULT_PREFERENCES}
@@ -51,6 +70,9 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     );
 
     const clearBtn = screen.getByTestId("settings-cache-clear-btn");
+    await waitFor(() => {
+      expect(clearBtn).toBeEnabled();
+    });
     clearBtn.focus();
     fireEvent.click(clearBtn);
 
@@ -156,12 +178,12 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
 
     const { container } = render(<App />);
 
-    const langEn = await screen.findByTestId("onboarding-lang-en_US");
+    const langPt = await screen.findByTestId("onboarding-lang-pt_BR");
     const langContinue = screen.getByTestId("onboarding-continue-btn");
     expect(container.querySelector(".tabs-viewport")).toHaveAttribute("aria-hidden", "true");
-    expect(langEn).toHaveFocus();
+    expect(langPt).toHaveFocus();
     fireEvent.keyDown(langContinue, { key: "Tab" });
-    expect(langEn).toHaveFocus();
+    expect(langPt).toHaveFocus();
     fireEvent.click(langContinue);
 
     const flashD = await screen.findByTestId("onboarding-flash-D");

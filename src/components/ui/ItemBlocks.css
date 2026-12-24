@@ -91,6 +91,12 @@
   box-shadow: 0 0 10px var(--accent-subtle);
 }
 
+.unified-build-pill:focus-visible {
+  outline: 1.5px solid var(--accent-primary-hover);
+  outline-offset: 2px;
+  border-color: var(--accent-primary);
+}
+
 .build-pill-top {
   display: flex;
   align-items: center;

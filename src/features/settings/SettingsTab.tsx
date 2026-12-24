@@ -79,7 +79,8 @@ export const SettingsTab = memo(function SettingsTab({
   useEffect(() => {
     if (!showDisablePatchProtectionModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
         setShowDisablePatchProtectionModal(false);
       }
     };

@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type KeyboardEvent } from "react";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import { AramAugmentEntry, AramChampionRank, AramMode, ChampionBuild, FlashKeyPreference, SpellMetadata } from "../../types";
@@ -64,6 +64,15 @@ export const AramMayhemView = memo(function AramMayhemView({
     isTabActive && Boolean(selectedChampionKey),
     "horizontal"
   );
+
+  const handlePanelTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const next: AramMayhemPanel =
+      e.key === "Home" ? "augments" : e.key === "End" ? "build" : activePanel === "augments" ? "build" : "augments";
+    onSelectPanel?.(next);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-testid="mayhem-tab-${next}"]`)?.focus();
+  };
 
   return (
     <div
@@ -159,11 +168,14 @@ export const AramMayhemView = memo(function AramMayhemView({
                 </div>
 
                 <div className="aram-mayhem-panel-switch-row">
-                  <div className="segmented-control aram-mayhem-panel-switch" role="tablist" aria-label={t("aram.mayhemPanelTabsAria")}>
+                  <div className="segmented-control aram-mayhem-panel-switch" role="tablist" aria-label={t("aram.mayhemPanelTabsAria")} onKeyDown={handlePanelTabKeyDown}>
                     <button
+                      id="mayhem-tab-augments"
                       type="button"
                       role="tab"
                       aria-selected={activePanel === "augments"}
+                      aria-controls="mayhem-panel-augments"
+                      tabIndex={activePanel === "augments" ? 0 : -1}
                       className={`segment-btn ${activePanel === "augments" ? "active" : ""}`}
                       data-testid="mayhem-tab-augments"
                       onClick={() => onSelectPanel?.("augments")}
@@ -171,9 +183,12 @@ export const AramMayhemView = memo(function AramMayhemView({
                       {t("aram.mayhemTabAugments")}
                     </button>
                     <button
+                      id="mayhem-tab-build"
                       type="button"
                       role="tab"
                       aria-selected={activePanel === "build"}
+                      aria-controls="mayhem-panel-build"
+                      tabIndex={activePanel === "build" ? 0 : -1}
                       className={`segment-btn ${activePanel === "build" ? "active" : ""}`}
                       data-testid="mayhem-tab-build"
                       onClick={() => onSelectPanel?.("build")}
@@ -193,9 +208,10 @@ export const AramMayhemView = memo(function AramMayhemView({
               </div>
 
               <div
-                className={`aram-mayhem-panel-stage${
-                  panelMotionClass ? ` ${panelMotionClass}` : ""
-                }`}
+                id={`mayhem-panel-${activePanel}`}
+                role="tabpanel"
+                aria-labelledby={`mayhem-tab-${activePanel}`}
+                className={`aram-mayhem-panel-stage${panelMotionClass ? ` ${panelMotionClass}` : ""}`}
               >
                 {activePanel === "augments" ? (
                   <AramMayhemAugmentsPanel

@@ -79,7 +79,9 @@ export function LaneMatchupsPopover({
         {previewItems.length > 0 && (
           <span
             className="lane-matchups-preview-avatars"
-            aria-label={t("matchups.hardPreviewAria")}
+            aria-label={t(
+              isHardPreview ? "matchups.hardPreviewAria" : "matchups.favorablePreviewAria"
+            )}
           >
             {previewItems.map((entry) => {
               const name = entry.name?.trim() || `#${entry.champion_id}`;

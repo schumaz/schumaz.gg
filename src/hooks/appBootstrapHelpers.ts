@@ -95,7 +95,8 @@ export function subscribeToBackendBootstrap(
       } else {
         unlisten = fn;
       }
-    });
+    })
+    .catch(() => {});
 
   void windowIpc
     .getBootstrapStatus()

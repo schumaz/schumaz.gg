@@ -6,10 +6,11 @@ import {
   type BootstrapStatus,
   type WindowMinimizedChanged,
 } from "../../types/bindings";
+import { isTauriRuntime } from "./assets.ipc";
 import type { UnlistenFn } from "./lcu.ipc";
 
 export function isTauriWindowAvailable(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  return isTauriRuntime();
 }
 
 /**

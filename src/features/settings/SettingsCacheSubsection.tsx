@@ -67,7 +67,7 @@ export function SettingsCacheSubsection({
     });
   }
 
-  const isEmpty = cacheInfo !== null && cacheInfo.totalBytes === 0;
+  const isEmpty = cacheInfo === null || cacheInfo.totalBytes === 0;
   const isDisabled = cacheClearing || cacheLoading || isEmpty;
 
   return (

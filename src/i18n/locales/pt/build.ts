@@ -97,6 +97,7 @@ export const ptBuild: BuildTranslations = {
     closePopoverAria: "Fechar painel de confrontos na rota",
     openBuildHint: "Abrir build de {name} nesta rota",
     hardPreviewAria: "Principais counters na rota",
+    favorablePreviewAria: "Principais confrontos favoráveis na rota",
   },
   arena: {
     modeNoticeBadge: "Arena",

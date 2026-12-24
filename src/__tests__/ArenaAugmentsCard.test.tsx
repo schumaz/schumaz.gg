@@ -64,7 +64,13 @@ describe("ArenaAugmentsCard", () => {
     expect(screen.queryByTestId("arena-augment-103")).not.toBeInTheDocument();
 
     // Combining incompatible rarity shows the search empty state
-    fireEvent.click(screen.getByTestId("arena-rarity-btn-8"));
+    const allRarityBtn = screen.getByTestId("arena-rarity-btn-all");
+    const prismaticRarityBtn = screen.getByTestId("arena-rarity-btn-8");
+    expect(allRarityBtn).toHaveAttribute("aria-pressed", "true");
+    expect(prismaticRarityBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(prismaticRarityBtn);
+    expect(allRarityBtn).toHaveAttribute("aria-pressed", "false");
+    expect(prismaticRarityBtn).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("arena-augments-empty")).toHaveTextContent(
       "Nenhum aprimoramento encontrado com esses filtros."
     );

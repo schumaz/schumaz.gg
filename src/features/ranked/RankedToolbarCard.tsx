@@ -162,6 +162,7 @@ export function RankedToolbarCard({
           <button
             type="button"
             className={`ranked-lane-pill ${filters.lane === "all" ? "active" : ""}`}
+            aria-pressed={filters.lane === "all"}
             onClick={() => onTierListFilterChange("position", "all")}
             data-testid="ranked-lane-tab-all"
           >
@@ -175,6 +176,7 @@ export function RankedToolbarCard({
                 key={lane}
                 type="button"
                 className={`ranked-lane-pill ${isSelected ? "active" : ""}`}
+                aria-pressed={isSelected}
                 onClick={() => onTierListFilterChange("position", lane)}
                 data-testid={`ranked-lane-tab-${lane}`}
               >

@@ -91,7 +91,9 @@ export function handleFilterDropdownKeyDown({
     default: {
       if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
         const query = event.key.toLowerCase();
-        const startIdx = isOpen ? (highlightedIndex + 1) % options.length : 0;
+        const startIdx = isOpen
+          ? (highlightedIndex + 1) % options.length
+          : (Math.max(selectedIndex, -1) + 1) % options.length;
         const orderedIndices = [
           ...Array.from({ length: options.length - startIdx }, (_, i) => startIdx + i),
           ...Array.from({ length: startIdx }, (_, i) => i),

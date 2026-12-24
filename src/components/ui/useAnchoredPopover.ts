@@ -121,7 +121,8 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
         setOpen(false);
         triggerRef.current?.focus();
       }

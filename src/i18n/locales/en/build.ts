@@ -97,6 +97,7 @@ export const enBuild: BuildTranslations = {
     closePopoverAria: "Close lane matchups panel",
     openBuildHint: "Open {name} build for this lane",
     hardPreviewAria: "Top lane counters",
+    favorablePreviewAria: "Top favorable lane matchups",
   },
   arena: {
     modeNoticeBadge: "Arena",

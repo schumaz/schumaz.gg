@@ -90,6 +90,9 @@ export const settingsIpc = {
   async onCacheCleared(handler: (scope: CacheClearScope) => void): Promise<UnlistenFn> {
     if (!isTauriRuntime()) {
       cacheClearedListeners.add(handler);
+      return () => {
+        cacheClearedListeners.delete(handler);
+      };
     }
     let unlistenEvent: UnlistenFn | null = null;
     if (typeof events?.cacheCleared?.listen === "function") {

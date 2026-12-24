@@ -70,6 +70,7 @@ export function TooltipPortalHost({ store }: { store: TooltipStore }) {
     const handleDismiss = () => store.dismiss();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         store.dismiss();
       }
     };
@@ -88,12 +89,12 @@ export function TooltipPortalHost({ store }: { store: TooltipStore }) {
     window.addEventListener("scroll", handleDismiss, true);
     window.addEventListener("resize", handleResize);
     window.addEventListener("blur", handleDismiss);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
     return () => {
       window.removeEventListener("scroll", handleDismiss, true);
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("blur", handleDismiss);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [isVisible, store]);
 

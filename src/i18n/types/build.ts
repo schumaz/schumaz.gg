@@ -94,6 +94,7 @@ export interface BuildTranslations {
     closePopoverAria: string;
     openBuildHint: string;
     hardPreviewAria: string;
+    favorablePreviewAria: string;
   };
   arena: {
     modeNoticeBadge: string;

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import flashSpellIconUrl from "../../assets/spells/SummonerFlash.png";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";
@@ -19,6 +19,31 @@ export function FlashOnboardingModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useModalFocusTrap(dialogRef);
+
+  const handleRadioKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const { key } = e;
+    if (
+      key !== "ArrowLeft" &&
+      key !== "ArrowRight" &&
+      key !== "ArrowUp" &&
+      key !== "ArrowDown" &&
+      key !== "Home" &&
+      key !== "End"
+    ) {
+      return;
+    }
+    e.preventDefault();
+    const next: FlashKeyPreference =
+      key === "Home"
+        ? "D"
+        : key === "End"
+          ? "F"
+          : selectedFlashKey === "D"
+            ? "F"
+            : "D";
+    onSelectFlashKey(next);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-testid="onboarding-flash-${next}"]`)?.focus();
+  };
 
   return (
     <div
@@ -45,11 +70,13 @@ export function FlashOnboardingModal({
           className="language-onboarding-grid"
           role="radiogroup"
           aria-label={t("onboarding.flashAriaGroup")}
+          onKeyDown={handleRadioKeyDown}
         >
           <button
             type="button"
             role="radio"
             aria-checked={selectedFlashKey === "D"}
+            tabIndex={selectedFlashKey === "D" ? 0 : -1}
             className={`language-flag-card flash-option-card ${selectedFlashKey === "D" ? "active" : ""}`}
             data-testid="onboarding-flash-D"
             onClick={() => onSelectFlashKey("D")}
@@ -77,6 +104,7 @@ export function FlashOnboardingModal({
             type="button"
             role="radio"
             aria-checked={selectedFlashKey === "F"}
+            tabIndex={selectedFlashKey === "F" ? 0 : -1}
             className={`language-flag-card flash-option-card ${selectedFlashKey === "F" ? "active" : ""}`}
             data-testid="onboarding-flash-F"
             onClick={() => onSelectFlashKey("F")}

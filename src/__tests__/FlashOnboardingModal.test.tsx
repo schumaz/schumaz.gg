@@ -98,7 +98,17 @@ describe("First-Launch Flash Key Onboarding Screen", () => {
     const optionD = screen.getByTestId("onboarding-flash-D");
     const optionF = screen.getByTestId("onboarding-flash-F");
     expect(optionD).toHaveAttribute("aria-checked", "true");
+    expect(optionD).toHaveAttribute("tabindex", "0");
     expect(optionF).toHaveAttribute("aria-checked", "false");
+    expect(optionF).toHaveAttribute("tabindex", "-1");
+
+    // Arrow key navigation switches selection and moves focus inside the radiogroup
+    fireEvent.keyDown(optionD, { key: "ArrowRight" });
+    expect(optionF).toHaveAttribute("aria-checked", "true");
+    expect(optionF).toHaveFocus();
+    fireEvent.keyDown(optionF, { key: "Home" });
+    expect(optionD).toHaveAttribute("aria-checked", "true");
+    expect(optionD).toHaveFocus();
 
     // Selecting F updates radio state without dismissing or persisting yet
     fireEvent.click(optionF);

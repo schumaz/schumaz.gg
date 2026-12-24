@@ -314,6 +314,13 @@
   border-color: var(--border-highlight);
 }
 
+.arena-synergy-item.is-interactive:focus-visible {
+  background: var(--bg-card-hover);
+  border-color: var(--accent-primary);
+  outline: 1.5px solid var(--accent-primary-hover);
+  outline-offset: 2px;
+}
+
 .arena-synergy-frame {
   width: var(--icon-synergy-size);
   height: var(--icon-synergy-size);

@@ -81,7 +81,11 @@ export const AramClassicView = memo(function AramClassicView({
           </div>
         ) : filteredAramChampions.length === 0 ? (
           <div className="tierlist-state-box">
-            <span>{t("aram.noChampFoundSearch", { query: aramSearch })}</span>
+            <span>
+              {aramSearch.trim()
+                ? t("aram.noChampFoundSearch", { query: aramSearch })
+                : t("aram.noChampFound")}
+            </span>
           </div>
         ) : (
           <div className="tierlist-list-scroll aram-classic-list" data-testid="aram-classic-list">

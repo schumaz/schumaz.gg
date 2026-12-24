@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { AppLocale, useTranslation } from "../../i18n";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { LanguageFlag } from "../../components/ui/LanguageFlag";
@@ -18,6 +18,31 @@ export function LanguageOnboardingModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useModalFocusTrap(dialogRef);
+
+  const handleRadioKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const { key } = e;
+    if (
+      key !== "ArrowLeft" &&
+      key !== "ArrowRight" &&
+      key !== "ArrowUp" &&
+      key !== "ArrowDown" &&
+      key !== "Home" &&
+      key !== "End"
+    ) {
+      return;
+    }
+    e.preventDefault();
+    const next: AppLocale =
+      key === "Home"
+        ? "en_US"
+        : key === "End"
+          ? "pt_BR"
+          : selectedLocale === "en_US"
+            ? "pt_BR"
+            : "en_US";
+    onSelectLocale(next);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-testid="onboarding-lang-${next}"]`)?.focus();
+  };
 
   return (
     <div
@@ -44,11 +69,13 @@ export function LanguageOnboardingModal({
           className="language-onboarding-grid"
           role="radiogroup"
           aria-label={t("onboarding.ariaGroup")}
+          onKeyDown={handleRadioKeyDown}
         >
           <button
             type="button"
             role="radio"
             aria-checked={selectedLocale === "en_US"}
+            tabIndex={selectedLocale === "en_US" ? 0 : -1}
             className={`language-flag-card ${selectedLocale === "en_US" ? "active" : ""}`}
             data-testid="onboarding-lang-en_US"
             onClick={() => onSelectLocale("en_US")}
@@ -66,6 +93,7 @@ export function LanguageOnboardingModal({
             type="button"
             role="radio"
             aria-checked={selectedLocale === "pt_BR"}
+            tabIndex={selectedLocale === "pt_BR" ? 0 : -1}
             className={`language-flag-card ${selectedLocale === "pt_BR" ? "active" : ""}`}
             data-testid="onboarding-lang-pt_BR"
             onClick={() => onSelectLocale("pt_BR")}

@@ -190,9 +190,9 @@ export const ptTabs: TabTranslations = {
     loadingBuild: "Carregando runas e build de {name}",
     loadingMayhemBuild: "Carregando build e feitiços de {name}",
     fetchBuildError: "Não foi possível carregar a build desse campeão.",
-    mayhemTabAugments: "Augments",
+    mayhemTabAugments: "Cartinhas",
     mayhemTabBuild: "Build & Feitiços",
-    mayhemPanelTabsAria: "Alternar entre Augments e Build & Feitiços",
+    mayhemPanelTabsAria: "Alternar entre Cartinhas e Build & Feitiços",
     mayhemBuildSubtitle: "Itens recomendados, feitiços e ordem de habilidades",
   },
 };

@@ -71,9 +71,21 @@ describe("First-Launch Language Onboarding Screen", () => {
     const enBtn = screen.getByTestId("onboarding-lang-en_US");
     const ptBtn = screen.getByTestId("onboarding-lang-pt_BR");
     expect(enBtn).toHaveAttribute("aria-checked", "true");
+    expect(enBtn).toHaveAttribute("tabindex", "0");
     expect(ptBtn).toHaveAttribute("aria-checked", "false");
+    expect(ptBtn).toHaveAttribute("tabindex", "-1");
     expect(enBtn.querySelector("img")).toHaveAttribute("src", expect.stringMatching(/us\.svg|data:image/i));
     expect(ptBtn.querySelector("img")).toHaveAttribute("src", expect.stringMatching(/br\.svg|data:image/i));
+
+    // Arrow key navigation switches selection and moves focus inside the radiogroup
+    fireEvent.keyDown(enBtn, { key: "ArrowRight" });
+    expect(ptBtn).toHaveAttribute("aria-checked", "true");
+    expect(ptBtn).toHaveFocus();
+    expect(enBtn).toHaveAttribute("tabindex", "-1");
+    expect(ptBtn).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(ptBtn, { key: "ArrowLeft" });
+    expect(enBtn).toHaveAttribute("aria-checked", "true");
+    expect(enBtn).toHaveFocus();
 
     // Not persisted yet before Continue
     expect(localStorage.getItem("schumaz_language")).toBeNull();

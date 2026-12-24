@@ -76,6 +76,7 @@ export function ArenaAugmentsCard({
                 key={String(opt.id)}
                 type="button"
                 className={`segment-btn ${rarityFilter === opt.id ? "active" : ""}`}
+                aria-pressed={rarityFilter === opt.id}
                 data-testid={`arena-rarity-btn-${opt.id}`}
                 onClick={() => setRarityFilter(opt.id)}
               >

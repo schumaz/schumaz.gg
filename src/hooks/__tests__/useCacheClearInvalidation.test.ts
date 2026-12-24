@@ -24,13 +24,7 @@ describe("useCacheClearInvalidation", () => {
     vi.clearAllMocks();
   });
 
-  it("flushes matching L1 RAM caches per scope on both IPC events and local clearLocalCache calls", async () => {
-    let emittedHandler: ((event: { payload: unknown }) => void) | undefined;
-    vi.mocked(listen).mockImplementationOnce((_event, handler) => {
-      emittedHandler = handler as (event: { payload: unknown }) => void;
-      return Promise.resolve(() => {});
-    });
-
+  it("flushes matching L1 RAM caches per scope on local clearLocalCache calls outside Tauri without calling listen", async () => {
     const onInvalidateBuilds = vi.fn();
     const clearAssetsSpy = vi.spyOn(assetsUtils, "clearAssetUrlCache");
 
@@ -39,9 +33,10 @@ describe("useCacheClearInvalidation", () => {
     await act(async () => {
       await Promise.resolve();
     });
+    expect(listen).not.toHaveBeenCalled();
 
-    act(() => {
-      emittedHandler?.({ payload: "images" });
+    await act(async () => {
+      await settingsIpc.clearLocalCache("images");
     });
     expect(onInvalidateBuilds).not.toHaveBeenCalled();
     expect(clearAssetsSpy).toHaveBeenCalledTimes(1);

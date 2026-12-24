@@ -74,6 +74,7 @@ describe("LaneMatchups UI & FiltersHeader visibility", () => {
 
     const trigger = screen.getByTestId("lane-matchups-trigger");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(within(trigger).getByLabelText("Principais counters na rota")).toBeInTheDocument();
     expect(within(trigger).getAllByRole("img")).toHaveLength(2);
     expect(screen.queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
 
@@ -105,7 +106,7 @@ describe("LaneMatchups UI & FiltersHeader visibility", () => {
           Fora
         </button>
         <LaneMatchupsPopover
-          matchups={sampleMatchups}
+          matchups={{ hard: [], favorable: sampleMatchups.favorable }}
           championName="Ahri"
           laneLabel="Topo"
           onSelectChampion={onSelectChampion}
@@ -114,6 +115,11 @@ describe("LaneMatchups UI & FiltersHeader visibility", () => {
       </div>
     );
     expect(screen.queryByTestId("lane-matchups-popover")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("lane-matchups-trigger")).getByLabelText(
+        "Principais confrontos favoráveis na rota"
+      )
+    ).toBeInTheDocument();
   });
 
   it("renders LaneMatchupsPopover via Portal and clamps 540px panel within 840x600 viewport", () => {

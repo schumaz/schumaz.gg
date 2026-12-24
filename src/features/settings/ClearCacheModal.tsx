@@ -25,7 +25,8 @@ export function ClearCacheModal({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
         if (pendingScope !== null) {
           setPendingScope(null);
         } else {

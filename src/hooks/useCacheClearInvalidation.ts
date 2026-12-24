@@ -27,13 +27,16 @@ export function useCacheClearInvalidation({
       }
     };
 
-    void settingsIpc.onCacheCleared(handleScope).then((dispose) => {
-      if (!active) {
-        dispose();
-        return;
-      }
-      unlisten = dispose;
-    });
+    void settingsIpc
+      .onCacheCleared(handleScope)
+      .then((dispose) => {
+        if (!active) {
+          dispose();
+          return;
+        }
+        unlisten = dispose;
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
