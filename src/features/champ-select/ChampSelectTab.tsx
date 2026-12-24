@@ -3,6 +3,7 @@ import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import {
   BuildInjected,
   ChampionBuild,
+  ChampionMasteryInfo,
   ChampSelectedPayload,
   FlashKeyPreference,
   SpellMetadata,
@@ -45,6 +46,7 @@ interface ChampSelectTabProps {
   onSelectSpellPair: (pairIndex: number) => void;
   onSelectBuild: (index: number) => void;
   onSelectLobbySlot?: (slotIndex: number) => void;
+  championMastery?: ChampionMasteryInfo | null;
 }
 
 export const ChampSelectTab = memo(function ChampSelectTab({
@@ -70,6 +72,7 @@ export const ChampSelectTab = memo(function ChampSelectTab({
   onSelectSpellPair,
   onSelectBuild,
   onSelectLobbySlot,
+  championMastery = null,
 }: ChampSelectTabProps) {
   const isArena = isArenaBuildContext(build, champSelect);
   const isSpellsLocked = isSpellsLockedPhase(gameflowPhase, champSelect?.is_lobby_preselect);
@@ -109,6 +112,7 @@ export const ChampSelectTab = memo(function ChampSelectTab({
             injectionReport={injectionReport}
             autoInjectPrefs={autoInjectPrefs}
             hideSpellsInjectionPill={hideSpellsInjectionPill}
+            championMastery={championMastery}
           />
 
           <InlineErrorAlert message={errorMsg} testId="champ-select-inline-error" />

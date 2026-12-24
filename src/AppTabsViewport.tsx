@@ -81,6 +81,11 @@ export function AppTabsViewport({
 
   const profileResetKeys = useMemo(() => [playerProfile.profile, lcu.summoner], [playerProfile.profile, lcu.summoner]);
   const runesResetKeys = useMemo(() => [lcu.build, lcu.champSelect], [lcu.build, lcu.champSelect]);
+  const activeChampBuildId = lcu.build?.champion_id ?? 0;
+  const activeChampionMastery = useMemo(() => {
+    const list = playerProfile.profile?.all_masteries?.length ? playerProfile.profile.all_masteries : playerProfile.profile?.top_masteries;
+    return activeChampBuildId > 0 ? (list?.find((m) => m.champion_id === activeChampBuildId) ?? null) : null;
+  }, [activeChampBuildId, playerProfile.profile]);
   const rankedResetKeys = useMemo(
     () => [ranked.tierData, ranked.championBuild, ranked.selectedChampion],
     [ranked.tierData, ranked.championBuild, ranked.selectedChampion]
@@ -147,6 +152,7 @@ export function AppTabsViewport({
             onSelectSpellPair={lcu.handleSelectSpellPair}
             onSelectBuild={lcu.handleSelectBuild}
             onSelectLobbySlot={lcu.handleSelectLobbySlot}
+            championMastery={activeChampionMastery}
           />
         </TabErrorBoundary>
       )}

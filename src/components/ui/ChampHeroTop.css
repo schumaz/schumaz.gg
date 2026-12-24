@@ -1,0 +1,23 @@
+/* Compact read-only champion mastery pill inside ChampHeroTop */
+.champ-mastery-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background-color: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-primary-hover);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: default;
+}
+
+.champ-mastery-sep {
+  opacity: 0.65;
+  font-weight: 700;
+}

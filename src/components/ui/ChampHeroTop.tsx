@@ -1,5 +1,5 @@
 import { useTranslation } from "../../i18n";
-import { BuildInjected, ChampionBuild, ChampSelectedPayload } from "../../types";
+import { BuildInjected, ChampionBuild, ChampionMasteryInfo, ChampSelectedPayload } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getChampionTierClass, getChampionTierLabel } from "./championTier";
 import { FallbackImage } from "./FallbackImage";
@@ -22,6 +22,8 @@ interface ChampHeroTopProps {
   injectionReport?: BuildInjected | null;
   autoInjectPrefs?: AutoInjectPreferences;
   hideSpellsInjectionPill?: boolean;
+  showTierPill?: boolean;
+  championMastery?: ChampionMasteryInfo | null;
 }
 
 /**
@@ -42,8 +44,10 @@ export function ChampHeroTop({
   injectionReport,
   autoInjectPrefs,
   hideSpellsInjectionPill = false,
+  showTierPill = true,
+  championMastery = null,
 }: ChampHeroTopProps) {
-  const { t } = useTranslation();
+  const { t, formatCompactNumber, formatNumber } = useTranslation();
 
   return (
     <div className="champ-hero-top">
@@ -86,15 +90,6 @@ export function ChampHeroTop({
         <h2 className="champ-name" title={build.champion_name}>
           {build.champion_name}
         </h2>
-
-        {typeof build.tier === "number" && (
-          <span
-            className={`tier-pill champ-hero-tier-pill ${getChampionTierClass(build.tier)}`}
-            data-testid="champ-tier-badge"
-          >
-            {getChampionTierLabel(build.tier)}
-          </span>
-        )}
       </div>
 
       <div className="champ-hero-right">
@@ -109,11 +104,30 @@ export function ChampHeroTop({
               autoInjectPrefs={autoInjectPrefs}
             />
           )}
+          {showTierPill && typeof build.tier === "number" && (
+            <span
+              className={`tier-pill champ-hero-tier-pill ${getChampionTierClass(build.tier)}`}
+              data-testid="champ-tier-badge"
+            >
+              {getChampionTierLabel(build.tier)}
+            </span>
+          )}
           <span className={resolvedTagClass}>{resolvedTagText}</span>
         </div>
 
         <div className="champ-meta-row">
           <span className="badge-meta">{resolvedQueueLabel}</span>
+          {championMastery && championMastery.champion_level > 0 && (
+            <span
+              className="champ-mastery-pill"
+              title={`${t("profile.levelPrefix", { level: championMastery.champion_level })} · ${t("profile.pointsSuffix", { points: formatNumber(championMastery.champion_points) })}`}
+              data-testid="champ-mastery-pill"
+            >
+              {t("profile.levelPrefix", { level: championMastery.champion_level })}
+              <span className="champ-mastery-sep" aria-hidden="true">·</span>
+              {t("profile.pointsSuffix", { points: formatCompactNumber(championMastery.champion_points) })}
+            </span>
+          )}
           {(build.win_rate ?? 0) > 0 && (
             <span className="badge badge-neutral badge-stat">
               {t(isArena ? "filters.top3Rate" : "filters.winRate", {

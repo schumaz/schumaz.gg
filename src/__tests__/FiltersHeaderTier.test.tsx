@@ -32,7 +32,7 @@ describe("FiltersHeader — Champion Meta Tier Badge", () => {
     [3, "Tier 3", "tier-3"],
     [4, "Tier 4", "tier-4"],
   ])(
-    "renders tier %i badge next to champion name with label %s and class %s",
+    "renders tier %i badge only on the right status row with label %s and class %s",
     (tier, expectedLabel, expectedClass) => {
       render(
         <FiltersHeader
@@ -48,9 +48,26 @@ describe("FiltersHeader — Champion Meta Tier Badge", () => {
       expect(badge).toHaveClass("tier-pill", "champ-hero-tier-pill", expectedClass);
 
       const champName = screen.getByRole("heading", { name: "Ahri" });
-      expect(champName.nextElementSibling).toBe(badge);
+      expect(champName.nextElementSibling).toBeNull();
+      expect(badge.closest(".champ-hero-left")).toBeNull();
+      expect(badge.closest(".champ-hero-status-row")).not.toBeNull();
     }
   );
+
+  it("does not duplicate the tier badge when statusTagText is provided", () => {
+    render(
+      <FiltersHeader
+        build={{ ...baseBuild, tier: 0 }}
+        champSelect={null}
+        statusTagText="OP · #1"
+        loading={false}
+        onFilterChange={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId("champ-tier-badge")).not.toBeInTheDocument();
+    expect(screen.getByText("OP · #1").closest(".champ-hero-status-row")).not.toBeNull();
+  });
 
   it("omits the tier badge gracefully when tier is null or undefined", () => {
     const { rerender } = render(

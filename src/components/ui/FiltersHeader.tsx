@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import { useTranslation } from "../../i18n";
-import { BuildInjected, ChampionBuild, ChampSelectedPayload } from "../../types";
+import { BuildInjected, ChampionBuild, ChampionMasteryInfo, ChampSelectedPayload } from "../../types";
 import { ChampHeroTop, resolveChampHeroQueueLabel } from "./ChampHeroTop";
 import type { AutoInjectPreferences } from "./InjectionStatusPills";
 import { FilterDropdown } from "./FilterDropdown";
@@ -32,6 +32,7 @@ interface FiltersHeaderProps {
   injectionReport?: BuildInjected | null;
   autoInjectPrefs?: AutoInjectPreferences;
   hideSpellsInjectionPill?: boolean;
+  championMastery?: ChampionMasteryInfo | null;
 }
 
 export function FiltersHeader({
@@ -50,6 +51,7 @@ export function FiltersHeader({
   injectionReport,
   autoInjectPrefs,
   hideSpellsInjectionPill = false,
+  championMastery = null,
 }: FiltersHeaderProps) {
   const { t } = useTranslation();
   const baseId = useId();
@@ -122,6 +124,8 @@ export function FiltersHeader({
         injectionReport={readOnly ? null : injectionReport}
         autoInjectPrefs={autoInjectPrefs}
         hideSpellsInjectionPill={hideSpellsInjectionPill}
+        showTierPill={!statusTagText?.trim()}
+        championMastery={championMastery}
       />
 
       {champSelect?.is_lobby_preselect && (champSelect.lobby_slots?.length ?? 0) > 0 && (
