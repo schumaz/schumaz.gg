@@ -2,6 +2,7 @@ import { useTranslation } from "../../i18n";
 import { BuildInjected, ChampionBuild, ChampSelectedPayload } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getChampionTierClass, getChampionTierLabel } from "./championTier";
+import { FallbackImage } from "./FallbackImage";
 import {
   AutoInjectPreferences,
   InjectionStatusPills,
@@ -64,14 +65,16 @@ export function ChampHeroTop({
 
         {build.champion_icon_url ? (
           <div className="dd-icon-frame champ-avatar-frame">
-            <img
+            <FallbackImage
               src={resolveCachedAssetUrl(build.champion_icon_url)}
               alt={build.champion_name}
               className="champ-avatar"
               decoding="async"
-              onError={(e) => {
-                (e.target as HTMLElement).style.display = "none";
-              }}
+              fallback={
+                <div className="champ-avatar-placeholder">
+                  {build.champion_name.slice(0, 2).toUpperCase()}
+                </div>
+              }
             />
           </div>
         ) : (

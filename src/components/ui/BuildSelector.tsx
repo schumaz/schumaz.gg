@@ -3,6 +3,7 @@ import { UnifiedBuildOption } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { ItemMetadataMap, ItemTooltipContent, lookupItemMetadata } from "./BuildTooltips";
+import { FallbackImage } from "./FallbackImage";
 import { Tooltip } from "./Tooltip";
 import { computeWinRate, getWinRateToneClass } from "./winRate";
 
@@ -94,14 +95,11 @@ export function BuildSelector({
                           focusable={false}
                         >
                           <span className="dd-icon-frame build-pill-mini-frame">
-                            <img
+                            <FallbackImage
                               src={resolveCachedAssetUrl(iconUrl)}
                               alt={itemAlt}
                               className="build-pill-mini-icon"
                               decoding="async"
-                              onError={(e) => {
-                                (e.target as HTMLElement).style.display = "none";
-                              }}
                             />
                           </span>
                         </Tooltip>

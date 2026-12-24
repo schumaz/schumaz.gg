@@ -3,6 +3,7 @@ import { ChampionAbilityMetadata, SkillOrderRecommendation } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { SkillTooltipContent } from "./BuildTooltips";
+import { FallbackImage } from "./FallbackImage";
 import { Tooltip } from "./Tooltip";
 
 const ABILITY_ROWS = ["Q", "W", "E", "R"] as const;
@@ -86,14 +87,11 @@ export function SkillOrderCard({ skillOrder, readOnly = false, onClose }: SkillO
                       >
                         {ability?.icon_url && (
                           <span className="dd-icon-frame skill-priority-icon-frame">
-                            <img
+                            <FallbackImage
                               src={resolveCachedAssetUrl(ability.icon_url)}
                               alt={label}
                               className="skill-ability-icon"
                               decoding="async"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLElement).style.display = "none";
-                              }}
                             />
                           </span>
                         )}
@@ -179,14 +177,12 @@ export function SkillOrderCard({ skillOrder, readOnly = false, onClose }: SkillO
                     <span className={`skill-row-label skill-key-${rowKey.toLowerCase()}`}>
                       {ability?.icon_url ? (
                         <span className="dd-icon-frame skill-row-icon-frame">
-                          <img
+                          <FallbackImage
                             src={resolveCachedAssetUrl(ability.icon_url)}
                             alt={abilityLabel}
                             className="skill-ability-icon"
                             decoding="async"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLElement).style.display = "none";
-                            }}
+                            fallback={<span className="skill-row-key-fallback">{rowKey}</span>}
                           />
                         </span>
                       ) : (

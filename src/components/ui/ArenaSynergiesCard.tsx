@@ -1,6 +1,7 @@
 import type { ArenaSynergyEntry } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FallbackImage } from "./FallbackImage";
 
 export interface ArenaSynergiesCardProps {
   synergies: ArenaSynergyEntry[];
@@ -43,22 +44,18 @@ export function ArenaSynergiesCard({
             const content = (
               <>
                 <div className="dd-icon-frame arena-synergy-frame">
-                  {syn.icon_url ? (
-                    <img
-                      src={resolveCachedAssetUrl(syn.icon_url)}
-                      alt={syn.name}
-                      className="arena-synergy-avatar"
-                      loading="lazy"
-                      decoding="async"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = "none";
-                      }}
-                    />
-                  ) : (
-                    <span className="arena-icon-fallback">
-                      {syn.name.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
+                  <FallbackImage
+                    src={syn.icon_url ? resolveCachedAssetUrl(syn.icon_url) : null}
+                    alt={syn.name}
+                    className="arena-synergy-avatar"
+                    loading="lazy"
+                    decoding="async"
+                    fallback={
+                      <span className="arena-icon-fallback">
+                        {syn.name.slice(0, 2).toUpperCase()}
+                      </span>
+                    }
+                  />
                 </div>
 
                 <div className="arena-synergy-info">

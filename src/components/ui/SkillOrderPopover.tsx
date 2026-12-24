@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ChampionAbilityMetadata, SkillOrderRecommendation } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FallbackImage } from "./FallbackImage";
 import { SkillOrderCard } from "./SkillOrderCard";
 import { useAnchoredPopover } from "./useAnchoredPopover";
 
@@ -105,14 +106,11 @@ export function SkillOrderPopover({
                   >
                     {ability?.icon_url && (
                       <span className="dd-icon-frame skill-priority-icon-frame">
-                        <img
+                        <FallbackImage
                           src={resolveCachedAssetUrl(ability.icon_url)}
                           alt={label}
                           className="skill-ability-icon"
                           decoding="async"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = "none";
-                          }}
                         />
                       </span>
                     )}

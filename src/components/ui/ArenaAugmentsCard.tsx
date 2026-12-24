@@ -8,6 +8,7 @@ import {
   getAugmentRarityMeta,
 } from "../../utils/augmentRarity";
 import { normalizeChampionSearch } from "../../utils/championSearch";
+import { FallbackImage } from "./FallbackImage";
 import { AugmentTooltipContent } from "./MatchTooltips";
 import { SearchInput } from "./SearchInput";
 import { Tooltip } from "./Tooltip";
@@ -158,22 +159,18 @@ export function ArenaAugmentsCard({
                   data-testid={`arena-augment-${aug.id}`}
                 >
                   <div className={`arena-augment-icon-frame ${rarityMeta.className}`}>
-                    {aug.icon_url ? (
-                      <img
-                        src={resolveCachedAssetUrl(aug.icon_url)}
-                        alt={aug.name}
-                        className="arena-augment-icon"
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      <span className="arena-icon-fallback">
-                        {aug.name.slice(0, 2).toUpperCase()}
-                      </span>
-                    )}
+                    <FallbackImage
+                      src={aug.icon_url ? resolveCachedAssetUrl(aug.icon_url) : null}
+                      alt={aug.name}
+                      className="arena-augment-icon"
+                      loading="lazy"
+                      decoding="async"
+                      fallback={
+                        <span className="arena-icon-fallback">
+                          {aug.name.slice(0, 2).toUpperCase()}
+                        </span>
+                      }
+                    />
                   </div>
 
                   <div className="arena-augment-info">

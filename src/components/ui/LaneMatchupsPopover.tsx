@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { LaneMatchupsSummary } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FallbackImage } from "./FallbackImage";
 import { LaneMatchupsCard } from "./LaneMatchupsCard";
 import { useAnchoredPopover } from "./useAnchoredPopover";
 
@@ -89,21 +90,17 @@ export function LaneMatchupsPopover({
                     isHardPreview ? "is-hard" : "is-favorable"
                   }`}
                 >
-                  {entry.icon_url ? (
-                    <img
-                      src={resolveCachedAssetUrl(entry.icon_url)}
-                      alt={name}
-                      className="lane-matchups-preview-avatar"
-                      decoding="async"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLElement).style.display = "none";
-                      }}
-                    />
-                  ) : (
-                    <span className="lane-matchups-preview-fallback" aria-hidden="true">
-                      {name.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
+                  <FallbackImage
+                    src={entry.icon_url ? resolveCachedAssetUrl(entry.icon_url) : null}
+                    alt={name}
+                    className="lane-matchups-preview-avatar"
+                    decoding="async"
+                    fallback={
+                      <span className="lane-matchups-preview-fallback" aria-hidden="true">
+                        {name.slice(0, 2).toUpperCase()}
+                      </span>
+                    }
+                  />
                 </span>
               );
             })}

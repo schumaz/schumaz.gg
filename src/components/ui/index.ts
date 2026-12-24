@@ -9,6 +9,7 @@ export * from "./StartupLoadingScreen";
 export * from "./StatusDock";
 export * from "./ErrorBoundary";
 export * from "./ErrorFallbackCard";
+export * from "./FallbackImage";
 export * from "./NavigationDock";
 export * from "./BuildSelector";
 export * from "./Tooltip";

@@ -4,6 +4,7 @@ import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { BuildSelector } from "./BuildSelector";
 import { ItemMetadataMap, ItemTooltipContent, lookupItemMetadata } from "./BuildTooltips";
+import { FallbackImage } from "./FallbackImage";
 import { isArenaBuildContext } from "./queueContext";
 import { Tooltip } from "./Tooltip";
 
@@ -217,19 +218,13 @@ export const ItemBlocks = memo(function ItemBlocks({
                         ariaLabel={itemAlt}
                       >
                         <div className="item-icon-box">
-                          {iconUrl ? (
-                            <img
-                              src={resolveCachedAssetUrl(iconUrl)}
-                              alt={itemAlt}
-                              className="shop-item-icon"
-                              decoding="async"
-                              onError={(e) => {
-                                (e.target as HTMLElement).style.display = "none";
-                              }}
-                            />
-                          ) : (
-                            <span className="item-id-fallback">{itemId}</span>
-                          )}
+                          <FallbackImage
+                            src={iconUrl ? resolveCachedAssetUrl(iconUrl) : null}
+                            alt={itemAlt}
+                            className="shop-item-icon"
+                            decoding="async"
+                            fallback={<span className="item-id-fallback">{itemId}</span>}
+                          />
                         </div>
                       </Tooltip>
                     </Fragment>

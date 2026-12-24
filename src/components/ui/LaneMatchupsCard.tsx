@@ -1,6 +1,7 @@
 import { LaneMatchupEntry, LaneMatchupsSummary } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FallbackImage } from "./FallbackImage";
 
 interface LaneMatchupsCardProps {
   matchups: LaneMatchupsSummary;
@@ -52,22 +53,18 @@ export function LaneMatchupsCard({
             const rowBody = (
               <>
                 <div className="dd-icon-frame lane-matchup-avatar-frame">
-                  {entry.icon_url ? (
-                    <img
-                      src={resolveCachedAssetUrl(entry.icon_url)}
-                      alt={name}
-                      className="lane-matchup-avatar"
-                      loading="lazy"
-                      decoding="async"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLElement).style.display = "none";
-                      }}
-                    />
-                  ) : (
-                    <span className="lane-matchup-avatar-fallback" aria-hidden="true">
-                      {name.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
+                  <FallbackImage
+                    src={entry.icon_url ? resolveCachedAssetUrl(entry.icon_url) : null}
+                    alt={name}
+                    className="lane-matchup-avatar"
+                    loading="lazy"
+                    decoding="async"
+                    fallback={
+                      <span className="lane-matchup-avatar-fallback" aria-hidden="true">
+                        {name.slice(0, 2).toUpperCase()}
+                      </span>
+                    }
+                  />
                 </div>
 
                 <span className="lane-matchup-name" title={name}>
