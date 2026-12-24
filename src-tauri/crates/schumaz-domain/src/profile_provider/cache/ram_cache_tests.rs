@@ -13,6 +13,7 @@ fn make_profile(summoner_id: u64) -> PlayerProfile {
             tag_line: "BR1".to_string(),
             profile_icon_id: 1,
             summoner_level: 50,
+            ..Default::default()
         },
         profile_icon_url: String::new(),
         background_skin_id: 103000,
@@ -28,6 +29,7 @@ fn make_profile(summoner_id: u64) -> PlayerProfile {
             league_points: 40,
             wins: 12,
             losses: 8,
+            ..Default::default()
         }],
         top_masteries: Vec::new(),
         all_masteries: Vec::new(),
@@ -46,6 +48,7 @@ fn make_profile(summoner_id: u64) -> PlayerProfile {
         rune_metadata: HashMap::new(),
         spell_metadata: HashMap::new(),
         augment_metadata: HashMap::new(),
+        challenges: None,
     }
 }
 

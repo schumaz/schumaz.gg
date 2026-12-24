@@ -3,6 +3,7 @@ import { resolveCachedAssetUrl } from "../../utils/assets";
 import { resolveChampionShortcutDestination } from "../../utils/championRouting";
 
 export * from "./profileMasteryHelpers";
+export * from "./profileAnalytics";
 
 const CDRAGON_RANKED_EMBLEM_BASE =
   "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-shared-components/global/default/images";

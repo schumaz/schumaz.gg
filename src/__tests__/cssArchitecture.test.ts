@@ -137,8 +137,9 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       /\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/
     );
     expect(shellViewportPowerCss).toMatch(
-      /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
+      /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]:not\(\[data-entering-tab="profile"\]\)\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
     );
+    expect(profileCss).toContain(".profile-view .card:not(.idle-card) .card::before");
     expect(shellViewportPowerCss).not.toMatch(/\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*/);
     expect(shellViewportPowerCss).toContain(".gpu-effects-disabled .card::before");
 
@@ -186,15 +187,15 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     );
   });
 
-  it("replaces dead <840px breakpoints in RuneTree and ProfileMasteriesModal, wraps rune pills, and scales scoreboard badge and masteries modal", () => {
+  it("replaces dead <840px breakpoints in RuneTree, wraps rune pills, and enforces virtualized Mastery catalog grid", () => {
     const runeTreeCss = readFileSync("src/components/ui/RuneTree.css", "utf8") as string;
     const runePagesCss = readFileSync("src/components/ui/RunePagesSelector.css", "utf8") as string;
     const scoreboardCellsCss = readFileSync(
       "src/features/profile/MatchScoreboardCells.css",
       "utf8"
     ) as string;
-    const masteriesModalCss = readFileSync(
-      "src/features/profile/ProfileMasteriesModal.css",
+    const masteriesViewCss = readFileSync(
+      "src/features/profile/ProfileMasteriesView.css",
       "utf8"
     ) as string;
 
@@ -208,13 +209,10 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       /\.sb-level-badge\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/
     );
 
-    expect(masteriesModalCss).not.toContain("@media (max-width: 640px)");
-    expect(masteriesModalCss).toMatch(
-      /\.masteries-modal-dialog\s*\{[^}]*max-width:\s*min\([^;]*em[^;]*\);[^}]*height:\s*min\([^;]*em,\s*[0-9.]+vh\);/
-    );
-    expect(masteriesModalCss).toMatch(/\.masteries-modal-title\s*\{[^}]*font-size:\s*[0-9.]+em;/);
-    expect(masteriesModalCss).toMatch(
-      /\.masteries-summary-strip\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
+    expect(masteriesViewCss).toMatch(/\.mastery-catalog-card\s*\{[^}]*content-visibility:\s*auto;/);
+    expect(masteriesViewCss).toMatch(/\.mastery-catalog-card\s*\{[^}]*contain-intrinsic-block-size:\s*auto\s+96px;/);
+    expect(masteriesViewCss).toMatch(
+      /\.masteries-catalog-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,/
     );
   });
 

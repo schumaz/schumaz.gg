@@ -15,119 +15,23 @@ use crate::models::{
 
 fn sample_cache() -> DataDragonCache {
     let mut champions = HashMap::new();
-    champions.insert(
-        103,
-        ChampionMetadata {
-            champion_id: 103,
-            key_name: "Ahri".to_string(),
-            display_name: "Ahri".to_string(),
-            icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png"
-                .to_string(),
-        },
-    );
-
+    champions.insert(103, ChampionMetadata {
+        champion_id: 103, key_name: "Ahri".into(), display_name: "Ahri".into(),
+        icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png".into(),
+    });
     let mut items = HashMap::new();
-    items.insert(
-        3089,
-        ItemMetadata {
-            id: 3089,
-            name: "Rabadon's Deathcap".to_string(),
-            gold_total: 3500,
-            stats: vec!["130 Ability Power".to_string()],
-            plaintext: "Massively increases Ability Power".to_string(),
-        },
-    );
-    items.insert(
-        3340,
-        ItemMetadata {
-            id: 3340,
-            name: "Stealth Ward".to_string(),
-            gold_total: 0,
-            stats: vec![],
-            plaintext: "Places an invisible ward.".to_string(),
-        },
-    );
-
+    items.insert(3089, ItemMetadata { id: 3089, name: "Rabadon's Deathcap".into(), gold_total: 3500, stats: vec!["130 Ability Power".into()], plaintext: "Massively increases Ability Power".into() });
+    items.insert(3340, ItemMetadata { id: 3340, name: "Stealth Ward".into(), gold_total: 0, stats: vec![], plaintext: "Places an invisible ward.".into() });
     let mut runes = HashMap::new();
-    runes.insert(
-        8112,
-        RuneMetadata {
-            id: 8112,
-            key: "Electrocute".to_string(),
-            name: "Electrocute".to_string(),
-            icon_url: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png".to_string(),
-            short_desc: "Burst damage on 3 hits.".to_string(),
-        },
-    );
-    runes.insert(
-        8100,
-        RuneMetadata {
-            id: 8100,
-            key: "Domination".to_string(),
-            name: "Domination".to_string(),
-            icon_url: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png".to_string(),
-            short_desc: String::new(),
-        },
-    );
-    runes.insert(
-        8200,
-        RuneMetadata {
-            id: 8200,
-            key: "Sorcery".to_string(),
-            name: "Sorcery".to_string(),
-            icon_url: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7202_Sorcery.png".to_string(),
-            short_desc: String::new(),
-        },
-    );
-
+    runes.insert(8112, RuneMetadata { id: 8112, key: "Electrocute".into(), name: "Electrocute".into(), icon_url: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png".into(), short_desc: "Burst damage on 3 hits.".into() });
+    runes.insert(8100, RuneMetadata { id: 8100, key: "Domination".into(), name: "Domination".into(), icon_url: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png".into(), short_desc: String::new() });
+    runes.insert(8200, RuneMetadata { id: 8200, key: "Sorcery".into(), name: "Sorcery".into(), icon_url: "https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7202_Sorcery.png".into(), short_desc: String::new() });
     let mut spells = HashMap::new();
-    spells.insert(
-        4,
-        SpellMetadata {
-            id: 4,
-            name: "Flash".to_string(),
-            icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/spell/SummonerFlash.png"
-                .to_string(),
-            description: "Teleports your champion.".to_string(),
-            cooldown_secs: Some(300),
-            ..Default::default()
-        },
-    );
-    spells.insert(
-        14,
-        SpellMetadata {
-            id: 14,
-            name: "Ignite".to_string(),
-            icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/spell/SummonerDot.png"
-                .to_string(),
-            description: "Ignites target enemy.".to_string(),
-            cooldown_secs: Some(180),
-            ..Default::default()
-        },
-    );
-
+    spells.insert(4, SpellMetadata { id: 4, name: "Flash".into(), icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/spell/SummonerFlash.png".into(), description: "Teleports your champion.".into(), cooldown_secs: Some(300), ..Default::default() });
+    spells.insert(14, SpellMetadata { id: 14, name: "Ignite".into(), icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/spell/SummonerDot.png".into(), description: "Ignites target enemy.".into(), cooldown_secs: Some(180), ..Default::default() });
     let mut arena_augments = HashMap::new();
-    arena_augments.insert(
-        501,
-        ArenaAugmentMetadata {
-            id: 501,
-            name: "Eureka".to_string(),
-            desc: "Gain Ability Haste equal to AP.".to_string(),
-            icon_url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/cherry/augments/icons/eureka_small.png".to_string(),
-            rarity: 8,
-            ability_slot: None,
-        },
-    );
-
-    DataDragonCache {
-        version: "16.22.1".to_string(),
-        champions,
-        runes,
-        spells,
-        items,
-        arena_augments,
-        ..Default::default()
-    }
+    arena_augments.insert(501, ArenaAugmentMetadata { id: 501, name: "Eureka".into(), desc: "Gain Ability Haste equal to AP.".into(), icon_url: "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/assets/ux/cherry/augments/icons/eureka_small.png".into(), rarity: 8, ability_slot: None });
+    DataDragonCache { version: "16.22.1".into(), champions, runes, spells, items, arena_augments, ..Default::default() }
 }
 
 #[tokio::test]
@@ -195,6 +99,7 @@ async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization(
             tag_line: "BR1".to_string(),
             profile_icon_id: 123,
             summoner_level: 100,
+            ..Default::default()
         },
         profile_icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/profileicon/123.png"
             .to_string(),
@@ -213,6 +118,7 @@ async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization(
             league_points: 50,
             wins: 10,
             losses: 8,
+            ..Default::default()
         }],
         top_masteries: vec![ChampionMasteryInfo {
             champion_id: 103, champion_name: "Ahri".to_string(), champion_icon_url: String::new(),
@@ -269,6 +175,7 @@ async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization(
         rune_metadata: HashMap::new(),
         spell_metadata: HashMap::new(),
         augment_metadata: HashMap::new(),
+        challenges: None,
     };
 
     save_profile_to_dir(&profile_dir, &profile, "16.22.1").unwrap();
@@ -340,6 +247,72 @@ async fn test_skin_cache_lz4_incremental_and_profile_persistence_relocalization(
 
     // Expired after 48h
     assert!(load_profile_from_dir(&profile_dir, 55501, now + 49 * 3600).is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_legacy_profile_lz4_deserializes_with_defaults_and_relocalizes_new_fields() {
+    let dir = std::env::temp_dir().join(format!(
+        "schumazgg_legacy_profile_lz4_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // Exact pre-FEAT-05.1 payload missing percentCompleteForNextLevel, peak/prev/provisional, lane, and challenges
+    let legacy_payload = serde_json::json!({
+        "summoner": { "summonerId": 99123, "gameName": "LegacyUser", "tagLine": "BR1", "displayName": "LegacyUser", "summonerLevel": 250, "profileIconId": 7 },
+        "profile_icon_url": "", "background_skin_id": 103000, "background_skin_name": "Ahri",
+        "background_splash_url": "", "background_splash_fallback_url": "",
+        "ranked_stats": [{
+            "queue_type": "RANKED_SOLO_5x5", "queue_label": "Solo/Duo", "tier": "EMERALD",
+            "tier_label": "Esmeralda", "division": "II", "league_points": 55, "wins": 10, "losses": 9
+        }],
+        "top_masteries": [],
+        "recent_matches": [{
+            "game_id": 7001, "queue_id": 420, "game_mode_key": "ranked_solo", "game_mode_label": "Solo/Duo",
+            "champion_id": 103, "champion_name": "Ahri", "champion_icon_url": "", "win": true,
+            "kills": 7, "deaths": 2, "assists": 9, "cs": 180, "game_duration_secs": 1620,
+            "game_creation_ms": 1732500000000i64, "spell1_id": 4, "spell1_icon_url": "",
+            "spell2_id": 14, "spell2_icon_url": "", "item_ids": [3089, 0, 0, 0, 0, 0],
+            "item_icon_urls": ["", "", "", "", "", ""], "gold_earned": 12000,
+            "total_damage_dealt_to_champions": 24000, "vision_score": 18, "wards_placed": 8,
+            "champ_level": 15, "double_kills": 1, "triple_kills": 0, "quadra_kills": 0, "penta_kills": 0
+        }]
+    });
+
+    let cache_path = profile_cache_file_path(&dir, 99123);
+    crate::storage::write_lz4_envelope(&cache_path, "16.22.1", &legacy_payload).unwrap();
+    let now = crate::storage::now_unix_secs();
+    let mut loaded = load_profile_from_dir(&dir, 99123, now)
+        .expect("legacy .lz4 payload must remain readable");
+
+    assert_eq!(loaded.profile.summoner.percent_complete_for_next_level, 0);
+    assert_eq!(loaded.profile.ranked_stats[0].highest_tier, "");
+    assert_eq!(loaded.profile.ranked_stats[0].previous_season_tier, "");
+    assert!(!loaded.profile.ranked_stats[0].is_provisional);
+    assert_eq!(loaded.profile.ranked_stats[0].provisional_games_remaining, 0);
+    assert_eq!(loaded.profile.recent_matches[0].lane, "");
+    assert!(loaded.profile.challenges.is_none());
+
+    // Confirm relocalization also translates enriched ranked & challenge labels
+    loaded.profile.ranked_stats[0].highest_tier = "MASTER".into();
+    loaded.profile.ranked_stats[0].previous_season_tier = "DIAMOND".into();
+    loaded.profile.challenges = Some(crate::models::ProfileChallengesSummary {
+        overall_level: "EMERALD".into(),
+        overall_level_label: "Esmeralda".into(),
+        total_points: 9000,
+        title: "Legend".into(),
+        title_level: "GOLD".into(),
+    });
+    relocalize_player_profile(&mut loaded.profile, AppLocale::EnUs, None);
+    assert_eq!(loaded.profile.ranked_stats[0].highest_tier_label, "Master");
+    assert_eq!(loaded.profile.ranked_stats[0].previous_season_tier_label, "Diamond");
+    assert_eq!(
+        loaded.profile.challenges.as_ref().map(|c| c.overall_level_label.as_str()),
+        Some("Emerald")
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

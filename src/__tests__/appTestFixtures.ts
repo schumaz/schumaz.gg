@@ -164,6 +164,9 @@ export function defaultAppInvokeMock(cmd: string, args?: Record<string, unknown>
   ) {
     return Promise.resolve(null);
   }
+  if (cmd === "get_cached_profile_meta_summary") {
+    return Promise.resolve([]);
+  }
   if (cmd === "get_active_champ_select_snapshot") {
     return Promise.resolve({ gameflow_phase: null, champ_selected: null, build: null });
   }

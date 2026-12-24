@@ -321,3 +321,30 @@ fn test_parse_recent_matches_arena_placement_and_augments() {
     assert_eq!(aug_meta.get(&401).map(|a| a.name.as_str()), Some("Infernal Conduit"));
     assert!(!aug_meta.contains_key(&402));
 }
+
+#[test]
+fn test_parse_recent_matches_extracts_normalized_lane_for_sr_and_clears_non_lane_modes() {
+    let cache = sample_cache();
+    let games = [
+        (401, 420, "CLASSIC", serde_json::json!({ "teamPosition": "TOP", "individualPosition": "MIDDLE" })),
+        (402, 420, "CLASSIC", serde_json::json!({ "individualPosition": "JUNGLE" })),
+        (403, 420, "CLASSIC", serde_json::json!({ "stats": { "teamPosition": "MIDDLE" } })),
+        (404, 420, "CLASSIC", serde_json::json!({ "timeline": { "lane": "BOTTOM", "role": "DUO_SUPPORT" } })),
+        (405, 420, "CLASSIC", serde_json::json!({ "timeline": { "lane": "BOTTOM", "role": "DUO_CARRY" } })),
+        (406, 420, "CLASSIC", serde_json::json!({ "timeline": { "lane": "NONE", "role": "DUO_SUPPORT" } })),
+        (407, 450, "ARAM", serde_json::json!({ "teamPosition": "MIDDLE" })),
+        (408, 1700, "CHERRY", serde_json::json!({ "teamPosition": "TOP" })),
+        (409, 2400, "KIWI", serde_json::json!({ "timeline": { "lane": "TOP" } })),
+    ]
+    .into_iter()
+    .map(|(id, qid, mode, extra)| {
+        let mut p = serde_json::json!({ "championId": 103, "stats": { "win": true } });
+        for (k, v) in extra.as_object().unwrap() {
+            if k == "stats" { p["stats"] = v.clone(); } else { p[k] = v.clone(); }
+        }
+        serde_json::json!({ "gameId": id, "queueId": qid, "gameMode": mode, "gameDuration": 1200, "gameCreation": 1_700_000_000_000i64 - (id as i64) * 1000, "participants": [p] })
+    })
+    .collect::<Vec<_>>();
+    let parsed = parse_recent_matches(&serde_json::json!({ "games": { "games": games } }), 0, &cache, 10);
+    assert_eq!(parsed.iter().map(|m| m.lane.as_str()).collect::<Vec<_>>(), vec!["top", "jungle", "mid", "support", "adc", "support", "", "", ""]);
+}

@@ -120,6 +120,17 @@ impl LcuConnection {
             .await
     }
 
+    /// Best-effort fetch of local player challenges summary via GET /lol-challenges/v1/summary-player-data/local-player.
+    pub async fn get_challenges_summary(&self) -> Result<serde_json::Value, String> {
+        let val = self
+            .get_json_required(CHALLENGES_SUMMARY_ENDPOINT, "challenges summary")
+            .await?;
+        if is_lcu_error_payload(&val) {
+            return Err("LCU returned an error payload for challenges summary".to_string());
+        }
+        Ok(val)
+    }
+
     /// Fetches an inclusive page (`begIndex..=endIndex`) of recent match history.
     /// Only falls back to the unparameterized endpoint when `beg_index == 0`.
     pub async fn get_match_history_page(

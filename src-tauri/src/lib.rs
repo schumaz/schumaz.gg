@@ -29,6 +29,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::get_gameflow_phase,
             commands::get_active_champ_select_snapshot,
             commands::get_cached_player_profile,
+            commands::get_cached_profile_meta_summary,
             commands::get_player_profile,
             commands::get_player_match_history_page,
             commands::get_match_scoreboard_detail,

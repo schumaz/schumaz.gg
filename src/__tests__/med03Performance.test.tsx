@@ -9,7 +9,7 @@ import { StatusDock } from "../components/ui/StatusDock";
 import { NavigationDock } from "../components/ui/NavigationDock";
 import { ProfileTab } from "../features/profile/ProfileTab";
 import { ProfileHeroCard } from "../features/profile/ProfileHeroCard";
-import { ProfileLeftColumn } from "../features/profile/ProfileLeftColumn";
+import { ProfileOverviewView } from "../features/profile/ProfileOverviewView";
 import { ProfileMatchesCard } from "../features/profile/ProfileMatchesCard";
 import { ProfileRefreshButton } from "../features/profile/ProfileRefreshButton";
 import { ProfileWallpaperBackdrop } from "../features/profile/ProfileWallpaperBackdrop";
@@ -122,7 +122,7 @@ describe("MED-03 React Rendering, IPC Debounce & Asset/CSS Performance", () => {
   it("memoizes all 6 tabs and shell components with React.memo to skip re-renders when parent updates", () => {
     const memoized = [
       ProfileTab, ChampSelectTab, RankedTab, ArenaTab, AramTab, SettingsTab, StatusDock,
-      NavigationDock, ProfileWallpaperBackdrop, ProfileHeroCard, ProfileLeftColumn,
+      NavigationDock, ProfileWallpaperBackdrop, ProfileHeroCard, ProfileOverviewView,
       ProfileMatchesCard, ProfileRefreshButton,
     ];
     for (const component of memoized) {

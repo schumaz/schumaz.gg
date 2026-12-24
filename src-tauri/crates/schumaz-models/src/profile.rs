@@ -1,6 +1,7 @@
 use super::arena::ArenaAugmentMetadata;
 use super::ddragon::{ItemMetadata, RuneMetadata, SpellMetadata};
 use super::lcu::SummonerInfo;
+use super::ranked::RankedLane;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::HashMap;
@@ -16,6 +17,22 @@ pub struct RankedQueueStats {
     pub league_points: i32,
     pub wins: i32,
     pub losses: i32,
+    #[serde(default)]
+    pub highest_tier: String,
+    #[serde(default)]
+    pub highest_tier_label: String,
+    #[serde(default)]
+    pub highest_division: String,
+    #[serde(default)]
+    pub previous_season_tier: String,
+    #[serde(default)]
+    pub previous_season_tier_label: String,
+    #[serde(default)]
+    pub previous_season_division: String,
+    #[serde(default)]
+    pub is_provisional: bool,
+    #[serde(default)]
+    pub provisional_games_remaining: i32,
 }
 
 /// Champion mastery entry from `/lol-champion-mastery/v1/local-player/champion-masteries`.
@@ -45,6 +62,8 @@ pub struct RecentMatchInfo {
     pub queue_id: i32,
     pub game_mode_key: String,
     pub game_mode_label: String,
+    #[serde(default)]
+    pub lane: String,
     pub champion_id: i32,
     pub champion_name: String,
     pub champion_icon_url: String,
@@ -94,6 +113,41 @@ pub struct RecentMatchInfo {
     pub penta_kills: i32,
 }
 
+/// Optional local player challenges summary from `/lol-challenges/v1/summary-player-data/local-player`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, Type)]
+pub struct ProfileChallengesSummary {
+    #[serde(default)]
+    pub overall_level: String,
+    #[serde(default)]
+    pub overall_level_label: String,
+    #[serde(default)]
+    pub total_points: u64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub title_level: String,
+}
+
+/// Pure-RAM meta snapshot for a single champion across prewarmed Ranked, Arena, and ARAM tier lists.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, Type)]
+pub struct ProfileChampionMeta {
+    pub champion_id: i32,
+    #[serde(default)]
+    pub ranked_tier: Option<i32>,
+    #[serde(default)]
+    pub ranked_rank: Option<i32>,
+    #[serde(default)]
+    pub ranked_lane: Option<RankedLane>,
+    #[serde(default)]
+    pub arena_tier: Option<i32>,
+    #[serde(default)]
+    pub arena_rank: Option<i32>,
+    #[serde(default)]
+    pub aram_tier: Option<i32>,
+    #[serde(default)]
+    pub aram_mayhem_tier: Option<i32>,
+}
+
 /// Aggregated player profile payload for the Profile tab.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Type)]
 pub struct PlayerProfile {
@@ -120,6 +174,8 @@ pub struct PlayerProfile {
     pub spell_metadata: HashMap<i32, SpellMetadata>,
     #[serde(default)]
     pub augment_metadata: HashMap<i32, ArenaAugmentMetadata>,
+    #[serde(default)]
+    pub challenges: Option<ProfileChallengesSummary>,
 }
 
 /// Paginated match history window returned by `get_player_match_history_page`.

@@ -1,8 +1,11 @@
-/* Profile Hero Banner, Avatar, Ranked Pills & Actions */
+/* Profile Hero Banner, Avatar + XP Ring, Locked Summoner Name, Ranked Pills & Glass Sub-tab Dock */
 .profile-hero-card {
   flex-shrink: 0;
   margin-bottom: 0;
-  padding: 14px 18px;
+  padding: 12px 18px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
   background: rgba(19, 20, 26, 0.36);
   border: 1px solid var(--border-highlight);
 }
@@ -29,28 +32,42 @@
   flex-shrink: 0;
 }
 
+.profile-xp-ring {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.profile-xp-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 3.5;
+}
+
+.profile-xp-ring-fill {
+  fill: none;
+  stroke: var(--accent-primary-hover);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
 .profile-avatar-frame {
-  width: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
-  height: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  width: 100%;
+  height: 100%;
   border-radius: clamp(16px, calc(16px + var(--ui-grow) * 0.6), 24px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
 }
 
-.profile-avatar-frame::after {
-  box-shadow: inset 0 0 0 1.5px var(--accent-border);
-}
+.profile-avatar-frame::after { box-shadow: inset 0 0 0 1.5px var(--accent-border); }
 
-.profile-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transform: scale(1.06);
-}
+.profile-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.06); }
 
 .profile-avatar-placeholder {
-  width: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
-  height: clamp(64px, calc(64px + var(--ui-grow) * 3.8), 114px);
+  width: 100%;
+  height: 100%;
   border-radius: clamp(16px, calc(16px + var(--ui-grow) * 0.6), 24px);
   border: 1.5px solid var(--accent-border);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
@@ -68,6 +85,7 @@
   bottom: -6px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 3;
   padding: 1px 8px;
   border-radius: 9999px;
   background-color: var(--bg-base);
@@ -78,6 +96,7 @@
   white-space: nowrap;
 }
 
+/* LOCKED INVARIANT (AGENTS.md): Keep summoner name vertically centered at original display scale — never stack badges/titles below it. */
 .profile-identity-meta {
   display: flex;
   align-items: center;
@@ -118,23 +137,11 @@
   transition: opacity 0.15s ease;
 }
 
-.profile-riot-id:hover:not(:disabled) .profile-summoner-name {
-  opacity: 0.88;
-}
-
+.profile-riot-id:hover:not(:disabled) .profile-summoner-name { opacity: 0.88; }
 .profile-riot-id:hover:not(:disabled) .profile-tagline,
-.profile-riot-id:focus-visible .profile-tagline {
-  color: var(--accent-primary-hover);
-}
-
-.profile-riot-id:focus-visible {
-  outline: 2px solid var(--accent-border);
-  outline-offset: 3px;
-}
-
-.profile-riot-id:disabled {
-  cursor: default;
-}
+.profile-riot-id:focus-visible .profile-tagline { color: var(--accent-primary-hover); }
+.profile-riot-id:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 3px; }
+.profile-riot-id:disabled { cursor: default; }
 
 .profile-hero-card .profile-summoner-name,
 .profile-summoner-name {
@@ -176,20 +183,8 @@
   white-space: nowrap;
 }
 
-.profile-hero-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.profile-ranked-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-}
+.profile-hero-right { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-shrink: 0; }
+.profile-ranked-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
 
 .ranked-pill {
   position: relative;
@@ -217,75 +212,30 @@
   transition: opacity 0.16s ease;
 }
 
-.ranked-pill:hover::after {
-  opacity: 1;
-}
-
-.ranked-pill.unranked {
-  background-color: rgba(19, 20, 26, 0.26);
-  border-color: var(--border-subtle);
-}
+.ranked-pill:hover::after { opacity: 1; }
+.ranked-pill.unranked { background-color: rgba(19, 20, 26, 0.26); border-color: var(--border-subtle); }
 
 .ranked-crest-wrap {
-  width: clamp(46px, calc(46px + var(--ui-grow) * 2.6), 80px);
-  height: clamp(46px, calc(46px + var(--ui-grow) * 2.6), 80px);
+  width: clamp(44px, calc(44px + var(--ui-grow) * 2.4), 76px);
+  height: clamp(44px, calc(44px + var(--ui-grow) * 2.4), 76px);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.ranked-crest-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
-}
-
-.ranked-crest-img.unranked {
-  opacity: 0.72;
-  filter: brightness(1.3) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
-}
-
-.ranked-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.ranked-queue-label {
-  color: var(--text-secondary);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.45px;
-  font-size: 0.74rem;
-  line-height: 1.15;
-}
-
-.ranked-tier-text {
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 0.94rem;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.ranked-lp-meta {
-  color: var(--text-secondary);
-  font-size: 0.76rem;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.profile-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
+.ranked-crest-img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55)); }
+.ranked-crest-img.unranked { opacity: 0.72; filter: brightness(1.3) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45)); }
+.ranked-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ranked-queue-top { display: flex; align-items: center; gap: 5px; }
+.ranked-queue-label { color: var(--text-secondary); font-weight: 700; text-transform: uppercase; letter-spacing: 0.45px; font-size: 0.72rem; line-height: 1.15; }
+.ranked-provisional-pill { padding: 0 5px; border-radius: 9999px; background-color: rgba(251, 191, 36, 0.15); border: 1px solid rgba(251, 191, 36, 0.36); color: var(--accent-warning); font-size: 0.64rem; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.ranked-tier-text { color: #ffffff; font-weight: 800; font-size: 0.92rem; line-height: 1.18; white-space: nowrap; }
+.ranked-lp-meta { color: var(--text-secondary); font-size: 0.74rem; line-height: 1.18; white-space: nowrap; }
+.ranked-lp-bar-track { width: 100%; min-width: 92px; height: 3.5px; margin-top: 2px; border-radius: 9999px; background-color: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.ranked-lp-bar-fill { height: 100%; border-radius: 9999px; background: linear-gradient(90deg, var(--accent-primary), var(--accent-primary-hover)); }
+.ranked-history-meta { color: var(--text-muted); font-size: 0.68rem; line-height: 1.18; white-space: nowrap; }
+.profile-hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 
 .profile-action-btn {
   position: relative;
@@ -318,53 +268,107 @@
   transition: opacity 0.16s ease;
 }
 
-.profile-action-btn:hover:not(:disabled) {
+.profile-action-btn:hover:not(:disabled) { color: var(--text-primary); }
+.profile-action-btn:hover:not(:disabled)::after { opacity: 1; }
+.profile-action-btn:active:not(:disabled) { transform: scale(0.97); }
+.profile-action-btn.primary { background-color: var(--accent-subtle); border-color: var(--accent-border); color: var(--accent-primary-hover); }
+.profile-action-btn.primary::after { background-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); }
+.profile-action-btn.primary:hover:not(:disabled) { color: #ffffff; }
+.profile-action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Dock-inspired single-line Glass Sub-tab Pill */
+.profile-hero-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+
+.profile-subtab-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9999px;
+  background-color: rgba(15, 16, 23, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  flex-shrink: 0;
+}
+
+.profile-subtab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.profile-subtab-btn:hover:not(.active) {
+  background-color: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
 }
 
-.profile-action-btn:hover:not(:disabled)::after {
+.profile-subtab-btn.active {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.34), rgba(168, 85, 247, 0.2));
+  border-color: rgba(167, 139, 250, 0.48);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.profile-subtab-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+.profile-subtab-icon {
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.profile-subtab-btn.active .profile-subtab-icon {
   opacity: 1;
-}
-
-.profile-action-btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.profile-action-btn.primary {
-  background-color: var(--accent-subtle);
-  border-color: var(--accent-border);
   color: var(--accent-primary-hover);
 }
 
-.profile-action-btn.primary::after {
-  background-color: var(--accent-primary);
-  box-shadow: inset 0 0 0 1px var(--accent-primary);
+.profile-subtab-count {
+  padding: 0 6px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  font-size: 0.67rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
-.profile-action-btn.primary:hover:not(:disabled) {
+.profile-subtab-btn.active .profile-subtab-count {
+  background-color: rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
-.profile-action-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
+.profile-skin-credit { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 34%; color: var(--text-muted); font-size: 0.72rem; font-weight: 500; white-space: nowrap; }
+.profile-skin-credit svg { flex-shrink: 0; opacity: 0.72; }
+.profile-skin-credit-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 1080px) {
-  .profile-hero-main {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .profile-identity {
-    flex: 1 1 100%;
-  }
-  .profile-hero-right {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .profile-ranked-row {
-    flex-wrap: wrap;
-  }
+  .profile-hero-main { flex-wrap: wrap; gap: 10px; }
+  .profile-identity { flex: 1 1 100%; }
+  .profile-hero-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .profile-ranked-row { flex-wrap: wrap; }
+  .profile-hero-nav-row { flex-wrap: wrap; gap: 8px; }
+  .profile-skin-credit { max-width: 100%; }
 }

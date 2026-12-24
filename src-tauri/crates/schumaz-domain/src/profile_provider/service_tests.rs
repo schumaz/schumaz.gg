@@ -35,6 +35,7 @@ fn sample_summoner() -> SummonerInfo {
         tag_line: "BR1".to_string(),
         profile_icon_id: 99,
         summoner_level: 120,
+        percent_complete_for_next_level: 45,
     }
 }
 
@@ -172,12 +173,27 @@ impl ProfileLcuClient for BarrierMockLcu {
             }]
         }))
     }
+
+    async fn get_challenges_summary(&self) -> Result<serde_json::Value, String> {
+        if let Some(ref b) = self.profile_barrier {
+            b.wait().await;
+        }
+        Ok(serde_json::json!({
+            "overallChallengeLevel": "DIAMOND",
+            "totalChallengeScore": 14250,
+            "title": {
+                "itemId": 1001,
+                "name": "Poroking's Champion",
+                "challengeTitleData": { "level": "MASTER" }
+            }
+        }))
+    }
 }
 
 #[tokio::test]
 async fn test_live_profile_parallelizes_ddragon_lcu_and_skin_fetch() {
-    // 5-way barrier proves DataDragon + all 4 LCU calls start concurrently
-    let initial_barrier = Arc::new(Barrier::new(5));
+    // 6-way barrier proves DataDragon + all 5 LCU calls start concurrently
+    let initial_barrier = Arc::new(Barrier::new(6));
     // 2-way barrier proves skin fetch runs while match history is still in flight
     let skin_overlap = Arc::new(Barrier::new(2));
 
@@ -222,6 +238,12 @@ async fn test_live_profile_parallelizes_ddragon_lcu_and_skin_fetch() {
     assert_eq!(profile.ranked_stats[0].tier_label, "Diamond");
     assert_eq!(profile.top_masteries.len(), 1);
     assert_eq!(profile.recent_matches.len(), 1);
+    let ch = profile.challenges.expect("challenges should be populated");
+    assert_eq!(ch.overall_level, "DIAMOND");
+    assert_eq!(ch.overall_level_label, "Diamond");
+    assert_eq!(ch.total_points, 14250);
+    assert_eq!(ch.title, "Poroking's Champion");
+    assert_eq!(ch.title_level, "MASTER");
 }
 
 #[tokio::test]

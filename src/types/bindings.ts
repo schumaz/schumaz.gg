@@ -20,6 +20,8 @@ export const commands = {
 	getActiveChampSelectSnapshot: () => __TAURI_INVOKE<ActiveChampSelectSnapshot_Serialize>("get_active_champ_select_snapshot"),
 	/**  Tauri command to return the cached profile for the last known summoner in 0ms (even before LCU connects). */
 	getCachedPlayerProfile: (summonerId: number | null) => __TAURI_INVOKE<CachedProfileResult_Serialize | null>("get_cached_player_profile", { summonerId }),
+	/**  Tauri command returning a pure-RAM meta tier summary across prewarmed Ranked, Arena, and ARAM caches (zero network I/O). */
+	getCachedProfileMetaSummary: () => __TAURI_INVOKE<ProfileChampionMeta_Serialize[]>("get_cached_profile_meta_summary"),
 	/**
 	 *  Tauri command to fetch aggregated player profile (wallpaper, ranked stats, top 3 masteries, 10 matches).
 	 *  When `force_refresh` is `Some(true)`, bypasses the `.lz4` disk cache.
@@ -1041,7 +1043,7 @@ export type PlayerProfile_Deserialize = {
 	background_skin_name: string,
 	background_splash_url: string,
 	background_splash_fallback_url: string,
-	ranked_stats: RankedQueueStats[],
+	ranked_stats: RankedQueueStats_Deserialize[],
 	top_masteries: ChampionMasteryInfo_Deserialize[],
 	all_masteries?: ChampionMasteryInfo_Deserialize[],
 	recent_matches: RecentMatchInfo_Deserialize[],
@@ -1051,6 +1053,7 @@ export type PlayerProfile_Deserialize = {
 	rune_metadata?: { [key in number]: RuneMetadata_Deserialize },
 	spell_metadata?: { [key in number]: SpellMetadata_Deserialize },
 	augment_metadata?: { [key in number]: ArenaAugmentMetadata_Deserialize },
+	challenges?: ProfileChallengesSummary_Deserialize | null,
 };
 
 /**  Aggregated player profile payload for the Profile tab. */
@@ -1061,7 +1064,7 @@ export type PlayerProfile_Serialize = {
 	background_skin_name: string,
 	background_splash_url: string,
 	background_splash_fallback_url: string,
-	ranked_stats: RankedQueueStats[],
+	ranked_stats: RankedQueueStats_Serialize[],
 	top_masteries: ChampionMasteryInfo_Serialize[],
 	all_masteries: ChampionMasteryInfo_Serialize[],
 	recent_matches: RecentMatchInfo_Serialize[],
@@ -1071,11 +1074,60 @@ export type PlayerProfile_Serialize = {
 	rune_metadata: { [key in number]: RuneMetadata_Serialize },
 	spell_metadata: { [key in number]: SpellMetadata_Serialize },
 	augment_metadata: { [key in number]: ArenaAugmentMetadata_Serialize },
+	challenges: ProfileChallengesSummary_Serialize | null,
 };
 
 export type ProfileAppearanceSettings = {
 	profileBlurPercent: number,
 	wallpaperVisible: boolean,
+};
+
+/**  Optional local player challenges summary from `/lol-challenges/v1/summary-player-data/local-player`. */
+export type ProfileChallengesSummary = ProfileChallengesSummary_Serialize | ProfileChallengesSummary_Deserialize;
+
+/**  Optional local player challenges summary from `/lol-challenges/v1/summary-player-data/local-player`. */
+export type ProfileChallengesSummary_Deserialize = {
+	overall_level?: string,
+	overall_level_label?: string,
+	total_points?: number,
+	title?: string,
+	title_level?: string,
+};
+
+/**  Optional local player challenges summary from `/lol-challenges/v1/summary-player-data/local-player`. */
+export type ProfileChallengesSummary_Serialize = {
+	overall_level: string,
+	overall_level_label: string,
+	total_points: number,
+	title: string,
+	title_level: string,
+};
+
+/**  Pure-RAM meta snapshot for a single champion across prewarmed Ranked, Arena, and ARAM tier lists. */
+export type ProfileChampionMeta = ProfileChampionMeta_Serialize | ProfileChampionMeta_Deserialize;
+
+/**  Pure-RAM meta snapshot for a single champion across prewarmed Ranked, Arena, and ARAM tier lists. */
+export type ProfileChampionMeta_Deserialize = {
+	champion_id: number,
+	ranked_tier?: number | null,
+	ranked_rank?: number | null,
+	ranked_lane?: RankedLane | null,
+	arena_tier?: number | null,
+	arena_rank?: number | null,
+	aram_tier?: number | null,
+	aram_mayhem_tier?: number | null,
+};
+
+/**  Pure-RAM meta snapshot for a single champion across prewarmed Ranked, Arena, and ARAM tier lists. */
+export type ProfileChampionMeta_Serialize = {
+	champion_id: number,
+	ranked_tier: number | null,
+	ranked_rank: number | null,
+	ranked_lane: RankedLane | null,
+	arena_tier: number | null,
+	arena_rank: number | null,
+	aram_tier: number | null,
+	aram_mayhem_tier: number | null,
 };
 
 export type ProfileRefreshRequested = null;
@@ -1118,7 +1170,10 @@ export type RankedChampionEntry_Serialize = {
 export type RankedLane = "top" | "jungle" | "mid" | "adc" | "support";
 
 /**  Ranked queue summary (Solo/Duo or Flex) from `/lol-ranked/v1/current-ranked-stats`. */
-export type RankedQueueStats = {
+export type RankedQueueStats = RankedQueueStats_Serialize | RankedQueueStats_Deserialize;
+
+/**  Ranked queue summary (Solo/Duo or Flex) from `/lol-ranked/v1/current-ranked-stats`. */
+export type RankedQueueStats_Deserialize = {
 	queue_type: string,
 	queue_label: string,
 	tier: string,
@@ -1127,6 +1182,34 @@ export type RankedQueueStats = {
 	league_points: number,
 	wins: number,
 	losses: number,
+	highest_tier?: string,
+	highest_tier_label?: string,
+	highest_division?: string,
+	previous_season_tier?: string,
+	previous_season_tier_label?: string,
+	previous_season_division?: string,
+	is_provisional?: boolean,
+	provisional_games_remaining?: number,
+};
+
+/**  Ranked queue summary (Solo/Duo or Flex) from `/lol-ranked/v1/current-ranked-stats`. */
+export type RankedQueueStats_Serialize = {
+	queue_type: string,
+	queue_label: string,
+	tier: string,
+	tier_label: string,
+	division: string,
+	league_points: number,
+	wins: number,
+	losses: number,
+	highest_tier: string,
+	highest_tier_label: string,
+	highest_division: string,
+	previous_season_tier: string,
+	previous_season_tier_label: string,
+	previous_season_division: string,
+	is_provisional: boolean,
+	provisional_games_remaining: number,
 };
 
 export type RankedTierListResponse = RankedTierListResponse_Serialize | RankedTierListResponse_Deserialize;
@@ -1160,6 +1243,7 @@ export type RecentMatchInfo_Deserialize = {
 	queue_id: number,
 	game_mode_key: string,
 	game_mode_label: string,
+	lane?: string,
 	champion_id: number,
 	champion_name: string,
 	champion_icon_url: string,
@@ -1204,6 +1288,7 @@ export type RecentMatchInfo_Serialize = {
 	queue_id: number,
 	game_mode_key: string,
 	game_mode_label: string,
+	lane: string,
 	champion_id: number,
 	champion_name: string,
 	champion_icon_url: string,
@@ -1547,6 +1632,7 @@ export type SummonerInfo_Deserialize = {
 	displayName?: string,
 	summonerLevel: number,
 	profileIconId: number,
+	percentCompleteForNextLevel?: number,
 };
 
 /**  Basic summoner details parsed from `/lol-summoner/v1/current-summoner`. */
@@ -1557,6 +1643,7 @@ export type SummonerInfo_Serialize = {
 	displayName: string,
 	summonerLevel: number,
 	profileIconId: number,
+	percentCompleteForNextLevel: number,
 };
 
 /**  Complete unified build archetype (Core 3 + matching 6-item Final Build). */

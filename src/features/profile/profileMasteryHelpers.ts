@@ -1,12 +1,21 @@
 import { AppLocale, ChampionMasteryInfo, PlayerProfile } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
+import type { MergedProfileChampionMeta } from "./profileAnalytics";
 
-export type MasterySortKey = "points" | "level" | "recent" | "name";
+export type MasterySortKey = "points" | "level" | "recent" | "name" | "meta";
+export type MasteryQuickFilter = "all" | "favorites" | "meta" | "recent";
 
 export interface MasterySummaryStats {
   totalLevel: number;
   totalPoints: number;
   championCount: number;
+}
+
+export interface MasteryFilterSortOptions {
+  quickFilter?: MasteryQuickFilter;
+  favoriteChampionIds?: ReadonlySet<number>;
+  championMetaMap?: ReadonlyMap<number, MergedProfileChampionMeta>;
+  recentChampionIds?: ReadonlySet<number>;
 }
 
 export function resolveAllMasteries(profile: PlayerProfile | null): ChampionMasteryInfo[] {
@@ -31,13 +40,33 @@ export function filterAndSortMasteries(
   masteries: ChampionMasteryInfo[],
   query: string,
   sortBy: MasterySortKey,
-  locale: AppLocale
+  locale: AppLocale,
+  options?: MasteryFilterSortOptions
 ): ChampionMasteryInfo[] {
   const normalizedQuery = normalizeChampionSearch(query);
-  const filtered = normalizedQuery
-    ? masteries.filter((m) => normalizeChampionSearch(m.champion_name).includes(normalizedQuery))
-    : [...masteries];
+  const quickFilter = options?.quickFilter ?? "all";
+  const favs = options?.favoriteChampionIds;
+  const metaMap = options?.championMetaMap;
+  const recentIds = options?.recentChampionIds;
+
+  const filtered = masteries.filter((m) => {
+    if (normalizedQuery && !normalizeChampionSearch(m.champion_name).includes(normalizedQuery)) {
+      return false;
+    }
+    if (quickFilter === "favorites") {
+      return Boolean(favs?.has(m.champion_id) || metaMap?.get(m.champion_id)?.isFavorite);
+    }
+    if (quickFilter === "meta") {
+      return Boolean(metaMap?.get(m.champion_id)?.isInMeta);
+    }
+    if (quickFilter === "recent") {
+      return Boolean(recentIds?.has(m.champion_id));
+    }
+    return true;
+  });
+
   const collatorLocale = locale === "pt_BR" ? "pt-BR" : "en-US";
+  const getMetaTier = (id: number) => metaMap?.get(id)?.bestTier ?? 99;
 
   return filtered.sort((a, b) => {
     const byName = a.champion_name.localeCompare(b.champion_name, collatorLocale);
@@ -53,6 +82,13 @@ export function filterAndSortMasteries(
     }
     if (sortBy === "name") {
       return byName || b.champion_points - a.champion_points;
+    }
+    if (sortBy === "meta") {
+      return (
+        getMetaTier(a.champion_id) - getMetaTier(b.champion_id) ||
+        b.champion_points - a.champion_points ||
+        byName
+      );
     }
     return b.champion_points - a.champion_points || b.champion_level - a.champion_level || byName;
   });

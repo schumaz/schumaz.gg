@@ -249,6 +249,7 @@ mod tests {
             rune_metadata: HashMap::new(),
             spell_metadata: HashMap::new(),
             augment_metadata: HashMap::new(),
+            challenges: None,
         };
         let active_dd_version = get_ddragon_cache_store()
             .read()

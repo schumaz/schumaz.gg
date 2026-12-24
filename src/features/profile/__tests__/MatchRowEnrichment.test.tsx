@@ -78,13 +78,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
 
     render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab
-          summoner={mockSummoner}
-          profile={profile}
-          loading={false}
-          errorMsg={null}
-          onRefresh={vi.fn()}
-        />
+        <ProfileTab summoner={mockSummoner} profile={profile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -140,19 +134,15 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
 
     render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab
-          summoner={mockSummoner}
-          profile={profile}
-          loading={false}
-          errorMsg={null}
-          onRefresh={vi.fn()}
-        />
+        <ProfileTab summoner={mockSummoner} profile={profile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
       </I18nProvider>
     );
 
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     const remakeCard = screen.getByTestId("match-item-2002");
     expect(remakeCard).toHaveClass("remake");
     expect(screen.getByTestId("match-remake-badge-2002")).toHaveTextContent("Remake");
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("50%");
     expect(screen.getByTestId("win-count")).toHaveTextContent("1");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("1");
@@ -211,13 +201,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
 
     render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab
-          summoner={mockSummoner}
-          profile={profile}
-          loading={false}
-          errorMsg={null}
-          onRefresh={vi.fn()}
-        />
+        <ProfileTab summoner={mockSummoner} profile={profile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 

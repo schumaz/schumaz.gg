@@ -228,10 +228,12 @@ describe("Page & Subview Transitions", () => {
     }
 
     expect(shellViewportPowerCss).toContain('data-exiting-tab="profile"');
+    expect(shellViewportPowerCss).toContain(':not([data-entering-tab="profile"]) .tab-content .card::before');
     expect(shellViewportPowerCss).not.toContain("data-fading-tab");
     expect(shellViewportPowerCss).toMatch(/content-visibility:\s*hidden/);
     expect(shellViewportPowerCss).toMatch(/contain-intrinsic-block-size:\s*600px/);
-
+    expect(pageTransitionsCss).toMatch(/\.tabs-viewport\[data-transition-dir\]\[data-entering-tab="profile"\]\s*>\s*\[data-tab="profile"\]\.active-tab\s*\{[^}]*animation:\s*tabFadeEnter/);
+    expect(pageTransitionsCss).not.toMatch(/\.profile-layout\s*\{[^}]*subviewDrillIn/);
     expect(pageTransitionsCss).toMatch(
       /\.gpu-effects-disabled\s+\.tabs-viewport\[data-transition-dir\]\[data-entering-tab\][^}]*animation:\s*tabFadeEnter/
     );
@@ -241,9 +243,6 @@ describe("Page & Subview Transitions", () => {
     expect(pageTransitionsCss).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*animation:\s*none\s*!important;\s*transition:\s*none\s*!important;/
     );
-
-    expect(profileTabCss).toMatch(
-      /\.profile-wallpaper-backdrop\s*\{[\s\S]*transition:\s*opacity\s+var\(--motion-wallpaper-enter-duration/
-    );
+    expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\s*\{[\s\S]*transition:\s*opacity\s+var\(--motion-wallpaper-enter-duration/);
   });
 });

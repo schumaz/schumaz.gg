@@ -116,11 +116,21 @@ where
     }
 
     /// Inspects a fresh L1 RAM entry under the read lock without cloning `V` unnecessarily.
-    pub fn get_ram_with<F, R>(&self, key: &K, ttl: Option<Duration>, f: F) -> Option<R>
-    where
-        F: FnOnce(&RamCacheEntry<V>) -> Option<R>,
-    {
+    pub fn get_ram_with<F: FnOnce(&RamCacheEntry<V>) -> Option<R>, R>(&self, key: &K, ttl: Option<Duration>, f: F) -> Option<R> {
         self.get_ram_with_at(key, ttl, Instant::now(), f)
+    }
+
+    /// Inspects the most recently accessed non-expired L1 RAM entry matching `key_pred` without cloning `V`.
+    pub fn get_freshest_ram_matching_with<P: Fn(&K) -> bool, F: FnOnce(&RamCacheEntry<V>) -> Option<R>, R>(
+        &self, ttl: Option<Duration>, key_pred: P, f: F,
+    ) -> Option<R> {
+        let now = Instant::now();
+        let guard = self.ram.read().ok()?;
+        let (_, stored) = guard
+            .iter()
+            .filter(|(k, s)| key_pred(k) && !is_expired_at(s.entry.cached_at, effective_ttl(ttl, s.entry.max_ttl), now))
+            .max_by_key(|(_, s)| s.last_access_seq.load(Ordering::Relaxed))?;
+        f(&stored.entry)
     }
 
     /// Inspects a fresh L1 RAM entry evaluated at `now`, lazily pruning `key` if expired.

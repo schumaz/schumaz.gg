@@ -4,7 +4,7 @@ import type { useAppUpdater } from "./hooks/useAppUpdater";
 import { useTabTransition } from "./hooks/useTabTransition";
 import { TabErrorBoundary } from "./components/ui";
 import { SettingsTab, type usePreferences } from "./features/settings";
-import { ProfileTab, type ProfileChampionTarget, type usePlayerProfile } from "./features/profile";
+import { ProfileTab, useProfileMetaSummary, type ProfileChampionTarget, type ProfileSubTab, type usePlayerProfile } from "./features/profile";
 import { ChampSelectTab, type useLcuEvents } from "./features/champ-select";
 import { AramTab, type useAram } from "./features/aram";
 import { ArenaTab, type useArena } from "./features/arena";
@@ -14,6 +14,8 @@ import { useAramTabModels, useFavoritesModel, useSettingsTabModels } from "./app
 
 export interface AppTabsViewportProps {
   activeTab: ActiveTab;
+  profileSubTab: ProfileSubTab;
+  onSelectProfileSubTab: (tab: ProfileSubTab) => void;
   isBooting: boolean;
   isBlockedByOverlay?: boolean;
   disableTabTransitions?: boolean;
@@ -29,21 +31,11 @@ export interface AppTabsViewportProps {
 }
 
 export function AppTabsViewport({
-  activeTab,
-  isBooting,
-  isBlockedByOverlay = false,
-  disableTabTransitions = false,
-  prefs,
-  lcu,
-  playerProfile,
-  ranked,
-  arena,
-  aram,
-  updater,
-  onInvertSpells,
-  onSelectTab,
+  activeTab, profileSubTab, onSelectProfileSubTab, isBooting, isBlockedByOverlay = false,
+  disableTabTransitions = false, prefs, lcu, playerProfile, ranked, arena, aram, updater,
+  onInvertSpells, onSelectTab,
 }: AppTabsViewportProps) {
-  const { locale, preferences, navigationState, updateNavigationState } = prefs;
+  const { locale, committedLocale, preferences, navigationState, updateNavigationState } = prefs;
   const tabTransition = useTabTransition(activeTab, disableTabTransitions);
   const hasActiveTransition = tabTransition.enteringTab !== null || tabTransition.exitingTab !== null;
   const visitedTabsRef = useRef<Set<ActiveTab> | null>(null);
@@ -58,6 +50,9 @@ export function AppTabsViewport({
   const aramModels = useAramTabModels(aram);
   const favoritesModel = useFavoritesModel(prefs);
   const settingsModels = useSettingsTabModels(prefs, updater);
+  const profileMetaMap = useProfileMetaSummary(
+    activeTab === "profile", committedLocale, ranked.tierData, arena.tierData, aram.tierLists, favoritesModel.favoriteChampionIds
+  );
 
   const handleOpenChampionBuild = useCallback(
     (target: ProfileChampionTarget) => {
@@ -110,9 +105,14 @@ export function AppTabsViewport({
             profileBlur={prefs.profileBlur}
             wallpaperVisible={prefs.wallpaperVisible}
             isActive={activeTab === "profile"}
+            activeSubTab={profileSubTab}
+            onSelectSubTab={onSelectProfileSubTab}
             savedModeFilter={navigationState?.profileMatchModeFilter}
             onModeFilterChange={handleProfileModeFilterChange}
             onOpenChampionBuild={handleOpenChampionBuild}
+            favoriteChampionIds={favoritesModel.favoriteChampionIds}
+            onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
+            championMetaMap={profileMetaMap}
           />
         </TabErrorBoundary>
       )}

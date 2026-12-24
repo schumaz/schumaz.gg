@@ -206,18 +206,13 @@ function App({ forceStartupLoading }: AppProps = {}) {
         <ShellErrorBoundary>
           <AppTabsViewport
             activeTab={activeTab}
+            profileSubTab={nav.profileSubTab}
+            onSelectProfileSubTab={nav.setProfileSubTab}
             isBooting={boot.isBooting}
             isBlockedByOverlay={hasOnboardingOverlay}
             disableTabTransitions={boot.isBooting || graphics.isZeroGpu || prefersReducedMotion}
-            prefs={prefs}
-            lcu={lcu}
-            playerProfile={playerProfile}
-            ranked={ranked}
-            arena={arena}
-            aram={aram}
-            updater={updater}
-            onInvertSpells={handleInvertSpells}
-            onSelectTab={handleSelectTab}
+            prefs={prefs} lcu={lcu} playerProfile={playerProfile} ranked={ranked} arena={arena} aram={aram} updater={updater}
+            onInvertSpells={handleInvertSpells} onSelectTab={handleSelectTab}
           />
 
           <NavigationDock

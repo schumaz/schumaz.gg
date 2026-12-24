@@ -5,6 +5,7 @@ import {
   type MatchHistoryPage,
   type MatchScoreboardDetail,
   type PlayerProfile,
+  type ProfileChampionMeta,
 } from "../../types/bindings";
 import type { UnlistenFn } from "./lcu.ipc";
 
@@ -14,6 +15,10 @@ import type { UnlistenFn } from "./lcu.ipc";
 export const profileIpc = {
   async getCachedPlayerProfile(summonerId: number | null): Promise<CachedProfileResult | null> {
     return commands.getCachedPlayerProfile(summonerId);
+  },
+
+  async getCachedProfileMetaSummary(): Promise<ProfileChampionMeta[]> {
+    return commands.getCachedProfileMetaSummary();
   },
 
   async getPlayerProfile(forceRefresh: boolean | null): Promise<PlayerProfile | null> {

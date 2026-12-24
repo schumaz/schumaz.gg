@@ -86,10 +86,11 @@ describe("ProfileTab Component", () => {
     expect(screen.getByTestId("mastery-item-2")).toHaveTextContent("Zed");
     expect(screen.getByTestId("mastery-item-3")).toHaveTextContent("Yasuo");
 
-    expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(10);
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("60%");
     expect(screen.getByTestId("win-count")).toHaveTextContent("6");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("4");
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
+    expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(10);
   });
 
   it("filters the 10 matches by game mode, updates Win/Loss chart dynamically, and never displays Practice Tool", () => {
@@ -117,18 +118,22 @@ describe("ProfileTab Component", () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     expect(screen.queryByTestId("mode-filter-practicetool")).not.toBeInTheDocument();
     expect(screen.queryByText(/Modo Treino/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("match-item-9999")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("mode-filter-ranked_solo"));
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(5);
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("80%");
     expect(screen.getByTestId("win-count")).toHaveTextContent("4");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("1");
 
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     fireEvent.click(screen.getByTestId("mode-filter-aram"));
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(3);
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("33%");
     expect(screen.getByTestId("win-count")).toHaveTextContent("1");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("2");
@@ -161,6 +166,7 @@ describe("ProfileTab Component", () => {
     );
 
     expect(screen.queryByTestId("wallpaper-mode-btn")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     expect(screen.queryByTestId("match-details-1000")).not.toBeInTheDocument();
 
     const firstMatchCard = screen.getByTestId("match-item-1000");

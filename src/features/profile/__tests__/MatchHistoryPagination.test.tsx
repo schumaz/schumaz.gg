@@ -74,6 +74,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
         <ProfileTab summoner={mockSummoner} profile={makeProfile(initial8Matches, 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} />
       </I18nProvider>
     );
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     expect(screen.getByRole("heading", { name: "Match History" })).toBeInTheDocument();
 
     rerender(
@@ -83,24 +84,23 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
     );
     expect(screen.getByRole("heading", { name: "Histórico de Partidas" })).toBeInTheDocument();
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(8);
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("50%");
 
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     fireEvent.click(screen.getByTestId("load-more-matches-btn"));
-
-    await waitFor(() => {
-      expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(13);
-    });
+    await waitFor(() => expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(13));
     expect(invoke).toHaveBeenCalledWith("get_player_match_history_page", { begIndex: 10, count: 10 });
     expect(screen.getAllByTestId("match-item-507")).toHaveLength(1);
+    const zhonyaImg = screen.getByTestId("match-item-600").querySelector("img[alt='Ampulheta de Zhonya']")!;
+    fireEvent.mouseEnter(zhonyaImg.closest(".ui-tooltip-trigger")!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Ampulheta de Zhonya");
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("win-count")).toHaveTextContent("9");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("4");
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("69%");
     expect(screen.getByTestId("highlighted-champion")).toHaveTextContent("Ahri");
     expect(screen.getByTestId("recent-streak").querySelectorAll(".streak-pill")).toHaveLength(10);
-
-    const zhonyaImg = screen.getByTestId("match-item-600").querySelector("img[alt='Ampulheta de Zhonya']")!;
-    fireEvent.mouseEnter(zhonyaImg.closest(".ui-tooltip-trigger")!);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Ampulheta de Zhonya");
   });
 
   it("preserves active mode filter on load more and hides button when has_more is false", async () => {
@@ -123,7 +123,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
 
     render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={makeProfile(initial, 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={mockSummoner} profile={makeProfile(initial, 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -168,7 +168,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
     const profile1 = makeProfile([makeMatch(800)], 10, true);
     const { rerender } = render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={profile1} loading={false} errorMsg={null} onRefresh={onRefresh} />
+        <ProfileTab summoner={mockSummoner} profile={profile1} loading={false} errorMsg={null} onRefresh={onRefresh} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -191,7 +191,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
     const profile2 = { ...makeProfile([makeMatch(900)], 10, true), summoner: otherSummoner };
     rerender(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={otherSummoner} profile={profile2} loading={false} errorMsg={null} onRefresh={onRefresh} />
+        <ProfileTab summoner={otherSummoner} profile={profile2} loading={false} errorMsg={null} onRefresh={onRefresh} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -226,7 +226,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
 
     const { rerender } = render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={makeProfile([makeMatch(950)], 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={mockSummoner} profile={makeProfile([makeMatch(950)], 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -241,7 +241,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
 
     rerender(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={null} profile={makeProfile([makeMatch(950)], 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={null} profile={makeProfile([makeMatch(950)], 10, true)} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
     expect(screen.getByTestId("load-more-matches-btn")).toBeDisabled();

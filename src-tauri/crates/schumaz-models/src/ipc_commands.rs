@@ -4,7 +4,8 @@ use crate::ipc_export::CmdResult;
 use crate::{
     ActiveChampSelectSnapshot, AppLocale, AramAugmentEntry, AramChampionRank, AramMode,
     ArenaTierListResponse, CachedProfileResult, ChampionBuild, MatchHistoryPage,
-    MatchScoreboardDetail, PlayerProfile, RankedTierListResponse, SummonerInfo, UserPreferences,
+    MatchScoreboardDetail, PlayerProfile, ProfileChampionMeta, RankedTierListResponse,
+    SummonerInfo, UserPreferences,
 };
 
 /// Tauri command to fetch the recommended build (with visual metadata) for a champion.
@@ -51,6 +52,12 @@ pub async fn get_active_champ_select_snapshot() -> ActiveChampSelectSnapshot {
 /// Tauri command to return the cached profile for the last known summoner in 0ms (even before LCU connects).
 #[specta::specta]
 pub async fn get_cached_player_profile(summoner_id: Option<u64>) -> Option<CachedProfileResult> {
+    unreachable!()
+}
+
+/// Tauri command returning a pure-RAM meta tier summary across prewarmed Ranked, Arena, and ARAM caches (zero network I/O).
+#[specta::specta]
+pub async fn get_cached_profile_meta_summary() -> Vec<ProfileChampionMeta> {
     unreachable!()
 }
 

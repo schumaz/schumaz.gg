@@ -15,6 +15,7 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
 - **100% Automation:** FORBIDDEN to reintroduce manual injection buttons or commands (e.g., "Apply runes").
 - **No Hardcoded Champion Data:** Resolve lanes/roles, runes, summoner spells, and item builds dynamically via OP.GG + DataDragon/CommunityDragon.
 - **Client & UI Branding:** Never mention external data sources (e.g., OP.GG) inside the LoL client or in the app UI. Rune pages and item sets must always use `"%Champname% | schumaz.gg"`.
+- **Profile Summoner Name Invariant (LOCKED):** NEVER shrink, restyle, or stack badges, challenge titles, or crystal pills underneath `.profile-summoner-name` in `ProfileHeroCard`. The summoner name MUST always remain vertically centered beside the avatar at its original large display scale (`clamp(32.2px, min(4.6vw, calc(61.6px + var(--ui-grow) * 0.9)), 72px)`).
 
 ## 3. Code Conventions, File Limits & Layer Boundaries
 - **Language & Commits:** Write code comments, docstrings, Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `perf(scope): ...`), and this file in **English**; keep internal docs (`ARCHITECTURE.md`, `docs/`, `todo.md`) in **Portuguese (BR)**; keep public docs (`README*`, `CHANGELOG.md`) bilingual (EN + PT-BR).

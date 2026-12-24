@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import { MatchRowSummary } from "./MatchRowSummary";
 import { MatchScoreboardDrawer } from "./MatchScoreboardDrawer";
+import { ProfileMatchesFilterSummary } from "./ProfileMatchesFilterSummary";
 import { AvailableModeItem, type ProfileChampionTarget } from "./profileHelpers";
 import { useMatchScoreboard } from "./useMatchScoreboard";
 
@@ -87,39 +88,31 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
   }, [expandedGameId, isLcuConnected, locale, scoreboard.loadScoreboard]);
 
   return (
-    <div className="profile-col profile-col-right">
-      <section className="card profile-matches-card">
-        <div className="profile-matches-header">
-          <div className="profile-matches-header-top">
-            <div>
-              <h3>{t("profile.recentMatchesTitle")}</h3>
-              <span className="profile-card-subtitle">
-                {t("profile.showingMatches", {
-                  shown: filteredMatches.length,
-                  total: validMatches.length,
-                })}
-              </span>
-            </div>
-
-            {onChampionSearchChange && (
-              <SearchInput
-                value={championSearch}
-                onChange={onChampionSearchChange}
-                placeholder={t("common.searchChampionPlaceholder")}
-                ariaLabel={t("profile.searchMatchesAria")}
-                clearAriaLabel={t("profile.clearSearchMatchesAria")}
-                className="profile-matches-search"
-                testId="profile-matches-search"
-              />
-            )}
+    <section className="card profile-matches-card" data-testid="profile-matches-fullwidth">
+      <div className="profile-matches-header">
+        <div className="profile-matches-header-top">
+          <div>
+            <h3>{t("profile.recentMatchesTitle")}</h3>
+            <span className="profile-card-subtitle">
+              {t("profile.showingMatches", { shown: filteredMatches.length, total: validMatches.length })}
+            </span>
           </div>
 
-          <div
-            className="mode-filter-chips"
-            role="group"
-            aria-label={t("profile.filterMatchesAria")}
-            data-testid="match-mode-filters"
-          >
+          {onChampionSearchChange && (
+            <SearchInput
+              value={championSearch}
+              onChange={onChampionSearchChange}
+              placeholder={t("common.searchChampionPlaceholder")}
+              ariaLabel={t("profile.searchMatchesAria")}
+              clearAriaLabel={t("profile.clearSearchMatchesAria")}
+              className="profile-matches-search"
+              testId="profile-matches-search"
+            />
+          )}
+        </div>
+
+        <div className="profile-matches-controls-row">
+          <div className="mode-filter-chips" role="group" aria-label={t("profile.filterMatchesAria")} data-testid="match-mode-filters">
             <button
               type="button"
               className={`mode-chip ${activeMode === "all" ? "active" : ""}`}
@@ -142,7 +135,15 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
               </button>
             ))}
           </div>
+
+          <ProfileMatchesFilterSummary
+            filteredMatches={filteredMatches}
+            activeMode={activeMode}
+            championSearch={championSearch}
+            onClearChampionSearch={onChampionSearchChange ? () => onChampionSearchChange("") : undefined}
+          />
         </div>
+      </div>
 
         <div className="matches-scroll-list" data-testid="recent-matches-list">
           {filteredMatches.length > 0 ? (
@@ -235,6 +236,5 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
           )}
         </div>
       </section>
-    </div>
   );
 });

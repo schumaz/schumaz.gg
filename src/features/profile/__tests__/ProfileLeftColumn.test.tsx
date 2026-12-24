@@ -5,7 +5,7 @@ import type { PlayerProfile } from "../../../types";
 import { ProfileTab } from "../ProfileTab";
 import { computeHighlightedChampion } from "../profileHelpers";
 import profileTabCss from "../ProfileTab.css?raw";
-import profileLeftColumnCss from "../ProfileLeftColumn.css?raw";
+import profileOverviewCss from "../ProfileOverview.css?raw";
 import { mockProfile, mockSummoner } from "./profileFixtures";
 
 let injectedStyleEl: HTMLStyleElement | null = null;
@@ -43,7 +43,7 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
   it("renders all 10 non-remake W/L (V/D) streak pills inside [data-testid='recent-streak']", () => {
     const profile = buildStreakProfile();
 
-    const { container, rerender } = render(
+    const { rerender } = render(
       <I18nProvider locale="en_US">
         <ProfileTab
           summoner={mockSummoner}
@@ -55,11 +55,11 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
       </I18nProvider>
     );
 
-    const leftCol = container.querySelector(".profile-col-left")!;
+    const bentoEl = screen.getByTestId("profile-overview-bento");
     const winLossCard = screen.getByTestId("winloss-chart-card");
     const masteriesCard = screen.getByTestId("top-masteries-card");
-    expect(leftCol).toContainElement(winLossCard);
-    expect(leftCol).toContainElement(masteriesCard);
+    expect(bentoEl).toContainElement(winLossCard);
+    expect(bentoEl).toContainElement(masteriesCard);
 
     const streakBlock = screen.getByTestId("recent-streak");
     expect(winLossCard).toContainElement(streakBlock);
@@ -117,12 +117,12 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
     ]);
   });
 
-  it("prevents vertical shrinking on winloss-chart-card and keeps column-only scroll under viewport lock", () => {
+  it("locks desktop Bento overview to zero scroll with minmax(0, >=1fr) tracks and uniform streak pills", () => {
     injectedStyleEl = document.createElement("style");
-    injectedStyleEl.textContent = [profileTabCss, profileLeftColumnCss].join("\n");
+    injectedStyleEl.textContent = [profileTabCss, profileOverviewCss].join("\n");
     document.head.appendChild(injectedStyleEl);
 
-    const { container } = render(
+    render(
       <I18nProvider locale="en_US">
         <ProfileTab
           summoner={mockSummoner}
@@ -134,8 +134,10 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
       </I18nProvider>
     );
 
+    const bentoStyle = window.getComputedStyle(screen.getByTestId("profile-overview-bento"));
+    expect(bentoStyle.overflow).toBe("hidden");
+
     const winLossStyle = window.getComputedStyle(screen.getByTestId("winloss-chart-card"));
-    expect(winLossStyle.flexShrink).toBe("0");
     expect(winLossStyle.display).toBe("flex");
     expect(winLossStyle.flexDirection).toBe("column");
 
@@ -146,20 +148,9 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
     const firstPillStyle = window.getComputedStyle(firstPill);
     expect(firstPillStyle.flexShrink).toBe("0");
     expect(firstPillStyle.width).toBe(firstPillStyle.height);
-    expect(profileLeftColumnCss).toMatch(/\.streak-pill\s*\{[^}]*width:\s*clamp\(22px,/);
-
-    const leftColStyle = window.getComputedStyle(container.querySelector(".profile-col-left")!);
-    expect(leftColStyle.overflowY).toBe("auto");
-    expect(leftColStyle.overflowX).toBe("hidden");
-
-    const masteriesStyle = window.getComputedStyle(screen.getByTestId("top-masteries-card"));
-    expect(masteriesStyle.flexShrink).toBe("0");
-
-    expect(profileTabCss).toMatch(
-      /\.profile-split-grid\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\);/
-    );
-    expect(profileTabCss).toMatch(
-      /@media\s*\(max-width:\s*860px\)\s*\{[\s\S]*?\.profile-split-grid\s*\{[^}]*grid-template-rows:\s*auto;/
+    expect(profileOverviewCss).toMatch(/\.streak-pill\s*\{[^}]*width:\s*clamp\(22px,/);
+    expect(profileOverviewCss).toMatch(
+      /\.profile-overview-bento\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);[^}]*grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/
     );
   });
 });

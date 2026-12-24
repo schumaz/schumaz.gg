@@ -8,6 +8,7 @@ fn sample_summoner(id: u64, level: u32, icon: u32) -> SummonerInfo {
         display_name: format!("Player{id}"),
         summoner_level: level,
         profile_icon_id: icon,
+        percent_complete_for_next_level: 0,
     }
 }
 

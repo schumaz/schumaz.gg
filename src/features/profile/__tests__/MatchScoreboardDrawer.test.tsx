@@ -27,7 +27,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
     const onRefresh = vi.fn();
     const { rerender } = render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={onRefresh} />
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={onRefresh} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -87,6 +87,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
           loading={false}
           errorMsg={null}
           onRefresh={onRefresh}
+          activeSubTab="matches"
         />
       </I18nProvider>
     );
@@ -170,7 +171,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
 
     render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={arenaProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={mockSummoner} profile={arenaProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -187,7 +188,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
   it("keeps saved summary visible with offline notice and supports error retry without leaking client paths", async () => {
     const { rerender } = render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={null} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={null} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -204,7 +205,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
 
     rerender(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
 
@@ -220,7 +221,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
     vi.mocked(invoke).mockResolvedValue(make5v5ScoreboardDetail(1000));
     const { rerender } = render(
       <I18nProvider locale="pt_BR">
-        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
     fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
@@ -228,7 +229,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
 
     rerender(
       <I18nProvider locale="en_US">
-        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));

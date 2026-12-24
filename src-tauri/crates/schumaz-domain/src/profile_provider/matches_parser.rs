@@ -6,6 +6,7 @@ use super::match_metadata::{
     is_remake_match,
 };
 use super::queue_mapper::map_queue_mode_for_locale;
+pub use super::queue_mapper::extract_match_lane;
 
 /// Returns true when an LCU match history entry is Practice Tool and must be strictly excluded.
 pub fn is_practice_tool_match(game_json: &serde_json::Value) -> bool {
@@ -84,6 +85,14 @@ pub struct ParsedMatchHistoryPage {
     pub has_more: bool,
 }
 
+fn stat_i64(stats: &serde_json::Value, key: &str) -> i64 {
+    stats.get(key).and_then(|v| v.as_i64()).unwrap_or(0)
+}
+
+fn stat_i32(stats: &serde_json::Value, key: &str) -> i32 {
+    stat_i64(stats, key) as i32
+}
+
 fn extract_games_array(history_json: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
     history_json
         .pointer("/games/games")
@@ -160,22 +169,13 @@ fn parse_single_match(
         }
     }
 
-    let kills = stats.get("kills").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let deaths = stats.get("deaths").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let assists = stats.get("assists").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let minions = stats
-        .get("totalMinionsKilled")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0)
-        + stats
-            .get("neutralMinionsKilled")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0);
-    let game_duration_secs = game
-        .get("gameDuration")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0);
+    let kills = stat_i32(stats, "kills");
+    let deaths = stat_i32(stats, "deaths");
+    let assists = stat_i32(stats, "assists");
+    let minions = stat_i64(stats, "totalMinionsKilled") + stat_i64(stats, "neutralMinionsKilled");
+    let game_duration_secs = game.get("gameDuration").and_then(|v| v.as_i64()).unwrap_or(0);
     let remake = is_remake_match(stats, game_duration_secs, kills, deaths, assists);
+    let lane = extract_match_lane(participant, &game_mode_key);
     let arena_placement = extract_arena_placement(stats, &game_mode_key);
     let runes = extract_match_runes(stats, cache);
     let augment_ids =
@@ -187,6 +187,7 @@ fn parse_single_match(
         queue_id,
         game_mode_key,
         game_mode_label,
+        lane,
         champion_id,
         champion_name,
         champion_icon_url,
@@ -198,10 +199,7 @@ fn parse_single_match(
         assists,
         cs: minions as i32,
         game_duration_secs,
-        game_creation_ms: game
-            .get("gameCreation")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0),
+        game_creation_ms: game.get("gameCreation").and_then(|v| v.as_i64()).unwrap_or(0),
         spell1_id,
         spell1_icon_url,
         spell2_id,
@@ -217,42 +215,15 @@ fn parse_single_match(
         item_icon_urls,
         trinket_id,
         trinket_icon_url,
-        gold_earned: stats
-            .get("goldEarned")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0),
-        total_damage_dealt_to_champions: stats
-            .get("totalDamageDealtToChampions")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0),
-        vision_score: stats
-            .get("visionScore")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0),
-        wards_placed: stats
-            .get("wardsPlaced")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32,
-        champ_level: stats
-            .get("champLevel")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(1) as i32,
-        double_kills: stats
-            .get("doubleKills")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32,
-        triple_kills: stats
-            .get("tripleKills")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32,
-        quadra_kills: stats
-            .get("quadraKills")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32,
-        penta_kills: stats
-            .get("pentaKills")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as i32,
+        gold_earned: stat_i64(stats, "goldEarned"),
+        total_damage_dealt_to_champions: stat_i64(stats, "totalDamageDealtToChampions"),
+        vision_score: stat_i64(stats, "visionScore"),
+        wards_placed: stat_i32(stats, "wardsPlaced"),
+        champ_level: stats.get("champLevel").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
+        double_kills: stat_i32(stats, "doubleKills"),
+        triple_kills: stat_i32(stats, "tripleKills"),
+        quadra_kills: stat_i32(stats, "quadraKills"),
+        penta_kills: stat_i32(stats, "pentaKills"),
     })
 }
 

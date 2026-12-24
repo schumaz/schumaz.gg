@@ -16,6 +16,8 @@ pub struct SummonerInfo {
     pub summoner_level: u32,
     #[serde(rename = "profileIconId")]
     pub profile_icon_id: u32,
+    #[serde(rename = "percentCompleteForNextLevel", default)]
+    pub percent_complete_for_next_level: u32,
 }
 
 /// Connection state of the LCU.

@@ -104,6 +104,8 @@ describe("MED-07b — Contextual Scoreboard Champion Routing", () => {
     });
 
     render(<App />);
+    await waitFor(() => expect(screen.getByTestId("profile-subtab-matches")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     await waitFor(() => expect(screen.getByTestId("match-item-3001")).toBeInTheDocument());
 
     const clickScoreboardChamp = async (gameId: number) => {

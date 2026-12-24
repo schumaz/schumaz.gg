@@ -6,6 +6,7 @@ pub const CURRENT_SUMMONER_PROFILE_ENDPOINT: &str =
 pub const CHAMPION_MASTERIES_ENDPOINT: &str =
     "/lol-champion-mastery/v1/local-player/champion-masteries";
 pub const RANKED_STATS_ENDPOINT: &str = "/lol-ranked/v1/current-ranked-stats";
+pub const CHALLENGES_SUMMARY_ENDPOINT: &str = "/lol-challenges/v1/summary-player-data/local-player";
 pub const DEFAULT_MATCH_HISTORY_PAGE_SIZE: u32 = 10;
 pub const MAX_MATCH_HISTORY_PAGE_SIZE: u32 = 50;
 pub const MATCH_HISTORY_ENDPOINT: &str =
@@ -38,6 +39,7 @@ pub fn parse_summoner_info(raw_json: &str) -> Result<SummonerInfo, String> {
     if info.game_name.is_empty() && !info.display_name.is_empty() {
         info.game_name = info.display_name.clone();
     }
+    info.percent_complete_for_next_level = info.percent_complete_for_next_level.min(100);
 
     Ok(info)
 }
@@ -51,6 +53,7 @@ pub fn parse_summoner_value(value: &serde_json::Value) -> Result<SummonerInfo, S
     if info.game_name.is_empty() && !info.display_name.is_empty() {
         info.game_name = info.display_name.clone();
     }
+    info.percent_complete_for_next_level = info.percent_complete_for_next_level.min(100);
 
     Ok(info)
 }

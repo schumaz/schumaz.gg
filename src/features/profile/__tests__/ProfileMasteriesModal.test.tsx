@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { I18nProvider } from "../../../i18n";
 import { ChampionMasteryInfo, MatchScoreboardDetail, PlayerProfile } from "../../../types";
+import { mergeProfileChampionMeta } from "../profileHelpers";
 import { ProfileTab } from "../ProfileTab";
 import { mockProfile, mockSummoner } from "./profileFixtures";
 import { make5v5ScoreboardDetail, makeScoreboardParticipant } from "./scoreboardFixtures";
@@ -14,52 +15,32 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 const catalogMasteries: ChampionMasteryInfo[] = [
   {
-    champion_id: 103,
-    champion_name: "Ahri",
+    champion_id: 103, champion_name: "Ahri",
     champion_icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png",
-    champion_level: 25,
-    champion_points: 452310,
-    last_play_time_ms: Date.now() - 120 * 60_000,
-    champion_points_since_last_level: 15000,
-    champion_points_until_next_level: 5000,
-    tokens_earned: 2,
-    mark_required_for_next_level: 3,
+    champion_level: 25, champion_points: 452310, last_play_time_ms: Date.now() - 120 * 60_000,
+    champion_points_since_last_level: 15000, champion_points_until_next_level: 5000,
+    tokens_earned: 2, mark_required_for_next_level: 3,
   },
   {
-    champion_id: 238,
-    champion_name: "Zed",
+    champion_id: 238, champion_name: "Zed",
     champion_icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Zed.png",
-    champion_level: 18,
-    champion_points: 310400,
-    last_play_time_ms: Date.now() - 48 * 3600_000,
-    champion_points_since_last_level: 0,
-    champion_points_until_next_level: 0,
-    tokens_earned: 0,
-    mark_required_for_next_level: 0,
+    champion_level: 18, champion_points: 310400, last_play_time_ms: Date.now() - 48 * 3600_000,
+    champion_points_since_last_level: 0, champion_points_until_next_level: 0,
+    tokens_earned: 0, mark_required_for_next_level: 0,
   },
   {
-    champion_id: 157,
-    champion_name: "Yasuo",
+    champion_id: 157, champion_name: "Yasuo",
     champion_icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Yasuo.png",
-    champion_level: 12,
-    champion_points: 185000,
-    last_play_time_ms: Date.now() - 72 * 3600_000,
-    champion_points_since_last_level: 4000,
-    champion_points_until_next_level: 4000,
-    tokens_earned: 1,
-    mark_required_for_next_level: 2,
+    champion_level: 12, champion_points: 185000, last_play_time_ms: Date.now() - 72 * 3600_000,
+    champion_points_since_last_level: 4000, champion_points_until_next_level: 4000,
+    tokens_earned: 1, mark_required_for_next_level: 2,
   },
   {
-    champion_id: 64,
-    champion_name: "Lee Sin",
+    champion_id: 64, champion_name: "Lee Sin",
     champion_icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/LeeSin.png",
-    champion_level: 30,
-    champion_points: 95000,
-    last_play_time_ms: Date.now() - 15 * 60_000,
-    champion_points_since_last_level: 1000,
-    champion_points_until_next_level: 9000,
-    tokens_earned: 0,
-    mark_required_for_next_level: 0,
+    champion_level: 30, champion_points: 95000, last_play_time_ms: Date.now() - 15 * 60_000,
+    champion_points_since_last_level: 1000, champion_points_until_next_level: 9000,
+    tokens_earned: 0, mark_required_for_next_level: 0,
   },
 ];
 
@@ -69,13 +50,22 @@ const profileWithCatalog: PlayerProfile = {
   all_masteries: catalogMasteries,
 };
 
-describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts", () => {
+describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortcuts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("opens full mastery catalog via document.body portal, filters, sorts, dismisses, and navigates to Ranked", () => {
+  it("opens full mastery catalog inline in Maestria & Pool (no modal), filters, sorts, favorites, and navigates to Ranked", () => {
     const onOpenChampionBuild = vi.fn();
+    const onToggleFavoriteChampion = vi.fn();
+    const championMetaMap = mergeProfileChampionMeta({
+      ramMetaSummary: [
+        { champion_id: 103, ranked_tier: 0, ranked_rank: 1, ranked_lane: "mid", arena_tier: null, arena_rank: null, aram_tier: null, aram_mayhem_tier: null },
+        { champion_id: 238, ranked_tier: 1, ranked_rank: 4, ranked_lane: "mid", arena_tier: null, arena_rank: null, aram_tier: null, aram_mayhem_tier: null },
+      ],
+      favoriteChampionIds: new Set([103, 64]),
+    });
+
     render(
       <I18nProvider locale="pt_BR">
         <ProfileTab
@@ -85,6 +75,9 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
           errorMsg={null}
           onRefresh={vi.fn()}
           onOpenChampionBuild={onOpenChampionBuild}
+          favoriteChampionIds={new Set([103, 64])}
+          onToggleFavoriteChampion={onToggleFavoriteChampion}
+          championMetaMap={championMetaMap}
         />
       </I18nProvider>
     );
@@ -93,18 +86,20 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
     expect(viewAllBtn).toHaveTextContent("Ver todas (4)");
     fireEvent.click(viewAllBtn);
 
-    const modal = screen.getByTestId("profile-masteries-modal");
-    expect(modal).toHaveAttribute("role", "dialog");
-    expect(modal).toHaveAttribute("aria-modal", "true");
-    expect(screen.getByTestId("view-profile")).not.toContainElement(modal);
-    expect(document.body).toContainElement(modal);
+    const masteriesView = screen.getByTestId("profile-masteries-view");
+    expect(screen.getByTestId("view-profile")).toContainElement(masteriesView);
+    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     expect(screen.getByTestId("masteries-total-level")).toHaveTextContent("85");
     expect(screen.getByTestId("masteries-total-points")).toHaveTextContent(/1[.,]042[.,]710/);
     expect(screen.getByTestId("masteries-total-champions")).toHaveTextContent("4");
-    expect(modal).toHaveTextContent("2/3 marcas");
+    expect(masteriesView).toHaveTextContent("2/3 marcas");
     expect(screen.getByTestId("mastery-progress-103")).toBeInTheDocument();
-    expect(modal.textContent).not.toMatch(/LeagueClientUx|OP\.GG/i);
+    expect(screen.getByTestId("mastery-catalog-meta-103")).toHaveTextContent("OP");
+    expect(screen.getByTestId("mastery-catalog-meta-238")).toHaveTextContent("T1");
+    expect(screen.getByTestId("mastery-catalog-wr-103")).toBeInTheDocument();
+    expect(masteriesView.textContent).not.toMatch(/LeagueClientUx|OP\.GG/i);
 
     const getOrder = () =>
       Array.from(screen.getByTestId("masteries-catalog-list").querySelectorAll("[data-testid^='mastery-catalog-item-']"))
@@ -117,6 +112,20 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
     expect(getOrder()).toEqual([64, 103, 238, 157]);
     fireEvent.click(screen.getByTestId("masteries-sort-name"));
     expect(getOrder()).toEqual([103, 64, 157, 238]);
+    fireEvent.click(screen.getByTestId("masteries-sort-meta"));
+    expect(getOrder()).toEqual([103, 238, 157, 64]);
+
+    fireEvent.click(screen.getByTestId("masteries-filter-favorites"));
+    expect(getOrder()).toEqual([103, 64]);
+    fireEvent.click(screen.getByTestId("masteries-filter-meta"));
+    expect(getOrder()).toEqual([103, 238]);
+    fireEvent.click(screen.getByTestId("masteries-filter-recent"));
+    expect(getOrder()).toEqual([103, 238]);
+    fireEvent.click(screen.getByTestId("masteries-filter-all"));
+    expect(getOrder()).toEqual([103, 238, 157, 64]);
+
+    fireEvent.click(screen.getByTestId("mastery-catalog-fav-238"));
+    expect(onToggleFavoriteChampion).toHaveBeenCalledWith(238);
 
     const searchInput = screen.getByTestId("masteries-search-input").querySelector("input")!;
     fireEvent.change(searchInput, { target: { value: "áhrí" } });
@@ -133,20 +142,8 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
       championName: "Lee Sin",
       championIconUrl: catalogMasteries[3].champion_icon_url,
     });
-    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
 
-    fireEvent.click(viewAllBtn);
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
-
-    fireEvent.click(viewAllBtn);
-    fireEvent.click(screen.getByTestId("profile-masteries-backdrop"));
-    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
-
-    fireEvent.click(viewAllBtn);
-    fireEvent.click(screen.getByTestId("profile-masteries-close-btn"));
-    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
-
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     fireEvent.click(screen.getByTestId("mastery-item-1"));
     expect(onOpenChampionBuild).toHaveBeenCalledWith({
       championId: 103,
@@ -218,6 +215,7 @@ describe("P14.1 Task 4 — Mastery Catalog Modal & Ranked Navigation Shortcuts",
           errorMsg={null}
           onRefresh={vi.fn()}
           onOpenChampionBuild={onOpenChampionBuild}
+          activeSubTab="matches"
         />
       </I18nProvider>
     );

@@ -33,10 +33,10 @@
 @import "./features/settings/OnboardingModal.css";
 @import "./features/profile/ProfileTab.css";
 @import "./features/profile/ProfileHeroCard.css";
-@import "./features/profile/ProfileLeftColumn.css";
+@import "./features/profile/ProfileOverview.css";
 @import "./features/profile/MatchLoadoutSlots.css";
 @import "./features/profile/ProfileMatches.css";
-@import "./features/profile/ProfileMasteriesModal.css";
+@import "./features/profile/ProfileMasteriesView.css";
 @import "./features/profile/MatchScoreboardCells.css";
 @import "./features/profile/MatchScoreboard.css";
 @import "./features/ranked/RankedTab.css";

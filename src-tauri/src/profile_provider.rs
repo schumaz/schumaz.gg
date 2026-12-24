@@ -43,6 +43,10 @@ impl ProfileLcuClient for LcuConnection {
     async fn get_match_details(&self, game_id: u64) -> Result<serde_json::Value, String> {
         LcuConnection::get_match_details(self, game_id).await
     }
+
+    async fn get_challenges_summary(&self) -> Result<serde_json::Value, String> {
+        LcuConnection::get_challenges_summary(self).await
+    }
 }
 
 /// Connects to the local LCU and loads the current player profile if connected.

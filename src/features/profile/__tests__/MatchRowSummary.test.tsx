@@ -48,6 +48,7 @@ describe("FEAT-02.3 — MatchRowSummary champion portrait build shortcut", () =>
           errorMsg={null}
           onRefresh={vi.fn()}
           onOpenChampionBuild={onOpenChampionBuild}
+          activeSubTab="matches"
         />
       </I18nProvider>
     );

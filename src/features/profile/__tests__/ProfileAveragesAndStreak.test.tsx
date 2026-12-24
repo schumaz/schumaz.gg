@@ -83,19 +83,24 @@ describe("FEAT-02.2 — Match Averages & Clickable Streak Pills", () => {
     );
 
     // Filter to Arena only: Perfect KDA and CS/min hidden
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     fireEvent.click(screen.getByTestId("mode-filter-arena"));
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("avg-kda-stat")).toHaveTextContent("Perfeito");
     expect(screen.queryByTestId("avg-cs-stat")).not.toBeInTheDocument();
 
     // Switch back to All and search Ahri
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     fireEvent.click(screen.getByTestId("mode-filter-all"));
     fireEvent.change(screen.getByLabelText("Filtrar partidas por campeão"), { target: { value: "ahri" } });
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("avg-kda-stat")).toHaveTextContent("9.00 KDA");
     expect(screen.getByTestId("avg-cs-stat")).toHaveTextContent("8.0");
   });
 
-  it("turns streak pills into accessible buttons that scroll to and expand the corresponding match card, including repeated clicks", () => {
+  it("turns streak pills into accessible buttons that jump to Matches sub-tab and expand the corresponding match card, including repeated clicks", () => {
     const scrollSpy = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollSpy;
 
     render(
       <I18nProvider locale="en_US">
@@ -103,24 +108,19 @@ describe("FEAT-02.2 — Match Averages & Clickable Streak Pills", () => {
       </I18nProvider>
     );
 
-    const targetCard = screen.getByTestId("match-item-1005");
-    targetCard.scrollIntoView = scrollSpy;
-
     const pillBtn = screen.getByTestId("streak-pill-1005");
     expect(pillBtn.tagName).toBe("BUTTON");
     expect(pillBtn).toHaveAttribute("aria-label", "View Zed match (9/3/7) — Victory");
-    expect(screen.queryByTestId("match-details-1005")).not.toBeInTheDocument();
 
     fireEvent.click(pillBtn);
+    expect(screen.getByTestId("profile-subpanel-matches")).toBeInTheDocument();
     expect(screen.getByTestId("match-details-1005")).toBeInTheDocument();
     expect(scrollSpy).toHaveBeenCalledTimes(1);
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
 
-    // Collapse manually, then click the exact same streak pill again to verify re-expand & re-scroll
-    fireEvent.click(targetCard.querySelector("button.match-row-btn")!);
-    expect(screen.queryByTestId("match-details-1005")).not.toBeInTheDocument();
-
-    fireEvent.click(pillBtn);
+    // Return to Overview and click the exact same streak pill again to verify re-expand & re-scroll
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
+    fireEvent.click(screen.getByTestId("streak-pill-1005"));
     expect(screen.getByTestId("match-details-1005")).toBeInTheDocument();
     expect(scrollSpy).toHaveBeenCalledTimes(2);
   });

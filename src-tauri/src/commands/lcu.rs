@@ -42,6 +42,13 @@ pub async fn get_cached_player_profile(
     .flatten()
 }
 
+/// Tauri command returning a pure-RAM meta tier summary across prewarmed Ranked, Arena, and ARAM caches (zero network I/O).
+#[tauri::command]
+#[specta::specta]
+pub async fn get_cached_profile_meta_summary() -> Vec<models::ProfileChampionMeta> {
+    profile_provider::get_cached_profile_meta_summary_ram()
+}
+
 /// Tauri command to fetch aggregated player profile (wallpaper, ranked stats, top 3 masteries, 10 matches).
 /// When `force_refresh` is `Some(true)`, bypasses the `.lz4` disk cache.
 #[tauri::command]

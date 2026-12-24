@@ -119,6 +119,76 @@ pub fn relocalize_queue_mode_label(
     }
 }
 
+fn normalize_direct_position(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_uppercase().as_str() {
+        "TOP" => Some("top"),
+        "JUNGLE" => Some("jungle"),
+        "MIDDLE" | "MID" => Some("mid"),
+        "BOTTOM" | "BOT" | "ADC" | "CARRY" => Some("adc"),
+        "UTILITY" | "SUPPORT" | "SUP" => Some("support"),
+        _ => None,
+    }
+}
+
+/// Extracts a normalized Summoner's Rift lane (`"top"`, `"jungle"`, `"mid"`, `"adc"`, `"support"`, or `""`)
+/// from LCU participant position/timeline metadata. Returns `""` for non-lane modes (`aram`, `aram_mayhem`, `arena`).
+pub fn extract_match_lane(participant: &serde_json::Value, game_mode_key: &str) -> String {
+    if matches!(game_mode_key, "aram" | "aram_mayhem" | "arena") {
+        return String::new();
+    }
+
+    let stats = participant.get("stats").unwrap_or(&serde_json::Value::Null);
+    for candidate in [
+        participant.get("teamPosition").and_then(|v| v.as_str()),
+        participant.get("individualPosition").and_then(|v| v.as_str()),
+        stats.get("teamPosition").and_then(|v| v.as_str()),
+        stats.get("individualPosition").and_then(|v| v.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(norm) = normalize_direct_position(candidate) {
+            return norm.to_string();
+        }
+    }
+
+    let timeline = participant.get("timeline");
+    let raw_lane = timeline
+        .and_then(|t| t.get("lane"))
+        .and_then(|v| v.as_str())
+        .or_else(|| participant.get("lane").and_then(|v| v.as_str()))
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    let raw_role = timeline
+        .and_then(|t| t.get("role"))
+        .and_then(|v| v.as_str())
+        .or_else(|| participant.get("role").and_then(|v| v.as_str()))
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+
+    match raw_lane.as_str() {
+        "TOP" => "top",
+        "JUNGLE" => "jungle",
+        "MIDDLE" | "MID" => "mid",
+        "UTILITY" | "SUPPORT" => "support",
+        "BOTTOM" | "BOT" => {
+            if matches!(raw_role.as_str(), "DUO_SUPPORT" | "SUPPORT") {
+                "support"
+            } else {
+                "adc"
+            }
+        }
+        _ => match raw_role.as_str() {
+            "DUO_SUPPORT" | "SUPPORT" => "support",
+            "DUO_CARRY" | "CARRY" => "adc",
+            _ => "",
+        },
+    }
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

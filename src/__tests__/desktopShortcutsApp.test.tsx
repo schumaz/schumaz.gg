@@ -187,7 +187,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     expect(screen.getByRole("button", { name: /^configurações$/i })).toHaveAttribute("aria-current", "page");
   });
 
-  it("focuses Profile match search via / and Ctrl+K when profile is loaded and respects blocking modals", async () => {
+  it("focuses Profile search via / and Ctrl+K in Matches/Masteries sub-tabs, returns to Overview via Alt+Left/Mouse Back, and respects blocking modals", async () => {
     mockProfileOnline = true;
     render(<App />);
 
@@ -196,18 +196,20 @@ describe("App desktop keyboard and mouse shortcuts", () => {
       expect(screen.getByTestId("profile-loaded")).toBeInTheDocument();
     });
 
-    const profileSearch = screen.getByLabelText("Filtrar partidas por campeão") as HTMLInputElement;
+    // Overview sub-tab has no search input
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).not.toHaveAttribute("data-search-input");
 
-    // `/` focuses Profile match search
+    // Switch to Matches sub-tab: `/` and Ctrl+K focus match search
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
+    const profileSearch = screen.getByLabelText("Filtrar partidas por campeão") as HTMLInputElement;
     fireEvent.keyDown(window, { key: "/" });
     expect(document.activeElement).toBe(profileSearch);
 
-    // Typing filters matches and recalculates Win/Loss
     fireEvent.change(profileSearch, { target: { value: "Zed" } });
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(5);
-    expect(screen.getByTestId("highlighted-champion")).toHaveTextContent("Zed");
 
-    // Escape clears then blurs, and Ctrl+K re-focuses and selects
+    // Escape clears then blurs, Ctrl+K re-focuses, and Alt+ArrowLeft returns to Overview
     fireEvent.keyDown(profileSearch, { key: "Escape" });
     expect(profileSearch.value).toBe("");
     fireEvent.keyDown(profileSearch, { key: "Escape" });
@@ -215,19 +217,19 @@ describe("App desktop keyboard and mouse shortcuts", () => {
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(document.activeElement).toBe(profileSearch);
+    fireEvent.keyDown(profileSearch, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    expect(screen.getByTestId("profile-subpanel-overview")).toBeInTheDocument();
 
-    // Ctrl+3 blurs Profile search and switches to Ranqueada
-    fireEvent.keyDown(profileSearch, { key: "3", ctrlKey: true });
-    expect(screen.getByRole("button", { name: /^ranqueada$/i })).toHaveAttribute("aria-current", "page");
-    expect(document.activeElement).not.toBe(profileSearch);
-    await screen.findByTestId("ranked-champ-mid-ahri");
-
-    // Return to Perfil and verify opening Masteries modal blocks global `/`
-    fireEvent.keyDown(window, { key: "1", ctrlKey: true });
+    // Switch to Masteries sub-tab via "Ver todas" button: `/` focuses mastery search, Mouse Back returns to Overview
     fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
-    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
-
+    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
+    const masterySearch = screen.getByLabelText("Buscar campeão por nome") as HTMLInputElement;
     fireEvent.keyDown(window, { key: "/" });
-    expect(document.activeElement).not.toBe(profileSearch);
+    expect(document.activeElement).toBe(masterySearch);
+    fireEvent.keyDown(masterySearch, { key: "Escape" });
+    fireEvent.mouseUp(window, { button: 3 });
+    expect(screen.getByTestId("profile-subpanel-overview")).toBeInTheDocument();
   });
 });

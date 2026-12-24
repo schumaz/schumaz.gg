@@ -136,7 +136,21 @@
 }
 
 /* Top-Level Tab Directional Transitions */
-.tabs-viewport[data-transition-dir="forward"][data-entering-tab="profile"] > [data-tab="profile"].active-tab,
+/* Profile uses an opacity-only crossfade so glass backdrop-filter layers stay locked to their
+   final wallpaper coordinates from frame 0 (0ms blur pop-in, zero per-frame re-sampling). */
+.tabs-viewport[data-transition-dir][data-entering-tab="profile"] > [data-tab="profile"].active-tab {
+  will-change: opacity;
+  animation: tabFadeEnter var(--motion-tab-enter-duration) var(--motion-ease-enter) both;
+}
+
+.tabs-viewport[data-transition-dir][data-exiting-tab="profile"] > [data-tab="profile"].inactive-tab {
+  visibility: visible;
+  pointer-events: none;
+  z-index: 1;
+  will-change: opacity;
+  animation: tabFadeExit var(--motion-tab-exit-duration) var(--motion-ease-exit) both;
+}
+
 .tabs-viewport[data-transition-dir="forward"][data-entering-tab="runes"] > [data-tab="runes"].active-tab,
 .tabs-viewport[data-transition-dir="forward"][data-entering-tab="ranked"] > [data-tab="ranked"].active-tab,
 .tabs-viewport[data-transition-dir="forward"][data-entering-tab="arena"] > [data-tab="arena"].active-tab,
@@ -146,7 +160,6 @@
   animation: tabEnterForward var(--motion-tab-enter-duration) var(--motion-ease-enter) both;
 }
 
-.tabs-viewport[data-transition-dir="backward"][data-entering-tab="profile"] > [data-tab="profile"].active-tab,
 .tabs-viewport[data-transition-dir="backward"][data-entering-tab="runes"] > [data-tab="runes"].active-tab,
 .tabs-viewport[data-transition-dir="backward"][data-entering-tab="ranked"] > [data-tab="ranked"].active-tab,
 .tabs-viewport[data-transition-dir="backward"][data-entering-tab="arena"] > [data-tab="arena"].active-tab,
@@ -156,7 +169,6 @@
   animation: tabEnterBackward var(--motion-tab-enter-duration) var(--motion-ease-enter) both;
 }
 
-.tabs-viewport[data-transition-dir="forward"][data-exiting-tab="profile"] > [data-tab="profile"].inactive-tab,
 .tabs-viewport[data-transition-dir="forward"][data-exiting-tab="runes"] > [data-tab="runes"].inactive-tab,
 .tabs-viewport[data-transition-dir="forward"][data-exiting-tab="ranked"] > [data-tab="ranked"].inactive-tab,
 .tabs-viewport[data-transition-dir="forward"][data-exiting-tab="arena"] > [data-tab="arena"].inactive-tab,
@@ -169,7 +181,6 @@
   animation: tabExitForward var(--motion-tab-exit-duration) var(--motion-ease-exit) both;
 }
 
-.tabs-viewport[data-transition-dir="backward"][data-exiting-tab="profile"] > [data-tab="profile"].inactive-tab,
 .tabs-viewport[data-transition-dir="backward"][data-exiting-tab="runes"] > [data-tab="runes"].inactive-tab,
 .tabs-viewport[data-transition-dir="backward"][data-exiting-tab="ranked"] > [data-tab="ranked"].inactive-tab,
 .tabs-viewport[data-transition-dir="backward"][data-exiting-tab="arena"] > [data-tab="arena"].inactive-tab,
@@ -212,10 +223,6 @@
   overflow: hidden;
 }
 
-.profile-layout {
-  animation: subviewDrillIn var(--motion-subview-enter-duration) var(--motion-ease-enter) both;
-}
-
 .match-scoreboard-drawer {
   animation: drawerRevealIn var(--motion-drawer-reveal-duration) var(--motion-ease-enter) both;
 }
@@ -235,7 +242,6 @@
 .gpu-effects-disabled .subview-enter-back,
 .gpu-effects-disabled .subview-enter-swap-forward,
 .gpu-effects-disabled .subview-enter-swap-back,
-.gpu-effects-disabled .profile-layout,
 .gpu-effects-disabled .match-scoreboard-drawer {
   will-change: auto;
   animation: tabFadeEnter var(--motion-soft-fade-duration) ease-out both;
@@ -252,7 +258,6 @@
   .subview-enter-back,
   .subview-enter-swap-forward,
   .subview-enter-swap-back,
-  .profile-layout,
   .match-scoreboard-drawer,
   .profile-wallpaper-backdrop,
   .profile-wallpaper-backdrop.is-hidden {

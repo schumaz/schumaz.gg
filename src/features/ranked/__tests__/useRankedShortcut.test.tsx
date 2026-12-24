@@ -89,7 +89,7 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
     });
   });
 
-  it("switches from Profile mastery modal straight into Ranked champion detail without prior tierData", async () => {
+  it("switches from Profile Maestria & Pool sub-tab straight into Ranked champion detail without prior tierData", async () => {
     const leeBuild = {
       ...mockAhriBuild,
       champion_id: 64,
@@ -170,14 +170,13 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
-    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("mastery-catalog-item-64"));
     });
 
     await waitFor(() => {
-      expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
       expect(screen.getByTestId("view-ranked")).toHaveClass("active-tab");
       expect(screen.getByTestId("ranked-champion-detail")).toBeInTheDocument();
     });

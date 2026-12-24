@@ -13,6 +13,7 @@ use super::cache::{
     get_cached_profile_for_last_summoner, get_cached_profile_for_summoner_id,
     lookup_cached_profile_ram, save_profile_to_dir, store_profile_in_ram,
 };
+use super::challenges_parser::parse_challenges_summary_for_locale;
 use super::masteries_parser::parse_all_masteries_for_locale;
 use super::match_metadata::{
     collect_matches_augment_metadata, collect_matches_item_metadata, collect_matches_rune_metadata,
@@ -70,6 +71,9 @@ pub trait ProfileLcuClient: Send + Sync {
     fn get_match_details(
         &self,
         game_id: u64,
+    ) -> impl std::future::Future<Output = Result<serde_json::Value, String>> + Send;
+    fn get_challenges_summary(
+        &self,
     ) -> impl std::future::Future<Output = Result<serde_json::Value, String>> + Send;
 }
 
@@ -129,17 +133,23 @@ where
     SFn: FnOnce(String, String, i32, i32) -> SFut,
     SFut: std::future::Future<Output = Option<String>>,
 {
-    let ((cache, bg_skin), masteries_res, ranked_res, history_res) = tokio::join!(
+    let ((cache, bg_skin), masteries_res, ranked_res, history_res, challenges_res) = tokio::join!(
         resolve_ddragon_and_background_skin(conn, locale, ddragon_fut, fetch_skin),
         conn.get_champion_masteries(summoner.summoner_id, puuid.as_deref()),
         conn.get_ranked_stats(),
         conn.get_match_history(),
+        conn.get_challenges_summary(),
     );
 
     let ranked_stats = ranked_res
         .as_ref()
         .map(|val| parse_ranked_stats_for_locale(val, locale))
         .unwrap_or_else(|_| parse_ranked_stats_for_locale(&serde_json::Value::Null, locale));
+
+    let challenges = challenges_res
+        .as_ref()
+        .ok()
+        .and_then(|val| parse_challenges_summary_for_locale(val, locale));
 
     let all_masteries = masteries_res
         .as_ref()
@@ -193,6 +203,7 @@ where
         rune_metadata,
         spell_metadata,
         augment_metadata,
+        challenges,
     };
 
     (profile, cache.version.clone())

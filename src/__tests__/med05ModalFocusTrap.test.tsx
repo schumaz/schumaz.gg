@@ -4,9 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
 import { SettingsTab } from "../features/settings/SettingsTab";
 import { ProfileTab } from "../features/profile/ProfileTab";
-import { ProfileMasteriesModal } from "../features/profile/ProfileMasteriesModal";
 import { mockProfile, mockSummoner } from "../features/profile/__tests__/profileFixtures";
-import { DEFAULT_PREFERENCES, type ChampionMasteryInfo } from "../types";
+import { DEFAULT_PREFERENCES } from "../types";
 import {
   defaultAppInvokeMock,
   makeDefaultMockAppSettings,
@@ -109,8 +108,8 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     expect(clearBtn).not.toHaveFocus();
   });
 
-  it("traps focus inside PatchProtectionModal and ProfileMasteriesModal", () => {
-    const { unmount } = render(
+  it("traps focus inside PatchProtectionModal", () => {
+    render(
       <SettingsTab preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} />
     );
 
@@ -128,23 +127,6 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
 
     fireEvent.click(revertBtn);
     expect(toggle).toHaveFocus();
-    unmount();
-
-    const masteries: ChampionMasteryInfo[] = [
-      {
-        champion_id: 103,
-        champion_name: "Ahri",
-        champion_icon_url: "https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png",
-        champion_level: 10,
-        champion_points: 120000,
-      },
-    ];
-    render(<ProfileMasteriesModal masteries={masteries} onClose={vi.fn()} onSelectChampion={vi.fn()} />);
-    const closeBtn = screen.getByTestId("profile-masteries-close-btn");
-    const champCard = screen.getByTestId("mastery-catalog-item-103");
-    expect(closeBtn).toHaveFocus();
-    fireEvent.keyDown(champCard, { key: "Tab" });
-    expect(closeBtn).toHaveFocus();
   });
 
   it("closes ClearCacheModal when LCU switches to Champ Select and traps focus during onboarding", async () => {
@@ -216,25 +198,19 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     expect(screen.getByTestId("view-runes")).toHaveClass("active-tab");
   });
 
-  it("keeps ProfileMasteriesModal open when live summoner hydrates same account, and closes on tab switch or account change", () => {
+  it("renders Maestria & Pool inline inside ProfileTab without a portal modal when switching tabs", () => {
     const props = { profile: mockProfile, loading: false, errorMsg: null, onRefresh: vi.fn(), isActive: true };
     const { rerender } = render(<ProfileTab summoner={null} {...props} />);
 
     fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
-    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     rerender(<ProfileTab summoner={mockSummoner} {...props} />);
-    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
 
     rerender(<ProfileTab summoner={mockSummoner} {...props} isActive={false} />);
-    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
-
-    rerender(<ProfileTab summoner={mockSummoner} {...props} isActive={true} />);
-    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
-    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
-
-    const otherSummoner = { ...mockSummoner, summonerId: 123456789 };
-    rerender(<ProfileTab summoner={otherSummoner} {...props} profile={{ ...mockProfile, summoner: otherSummoner }} />);
-    expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
+    expect(screen.getByTestId("view-profile")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

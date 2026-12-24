@@ -1,7 +1,8 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import type { ActiveTab } from "./types";
 import { DOCK_TAB_ORDER, focusActiveSearchInput } from "./components/ui";
 import { useDesktopShortcuts } from "./hooks/useDesktopShortcuts";
+import type { ProfileSubTab } from "./features/profile";
 import type { useAram } from "./features/aram";
 import type { useArena } from "./features/arena";
 import type { useRanked } from "./features/ranked";
@@ -26,6 +27,14 @@ export function useAppNavigation({
   arena,
   aram,
 }: UseAppNavigationParams) {
+  const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>("overview");
+
+  const handleProfileDockClick = useCallback(() => {
+    const wasAlreadyOnProfile = activeTab === "profile";
+    setActiveTab("profile");
+    if (wasAlreadyOnProfile && profileSubTab !== "overview") setProfileSubTab("overview");
+  }, [activeTab, setActiveTab, profileSubTab]);
+
   const handleAramDockClick = useCallback(() => {
     const wasAlreadyOnAram = activeTab === "aram";
     setActiveTab("aram");
@@ -48,15 +57,20 @@ export function useAppNavigation({
     (index: number) => {
       const targetTab = DOCK_TAB_ORDER[index];
       if (!targetTab) return;
-      if (targetTab === "ranked") handleRankedDockClick();
+      if (targetTab === "profile") handleProfileDockClick();
+      else if (targetTab === "ranked") handleRankedDockClick();
       else if (targetTab === "arena") handleArenaDockClick();
       else if (targetTab === "aram") handleAramDockClick();
       else setActiveTab(targetTab);
     },
-    [setActiveTab, handleRankedDockClick, handleArenaDockClick, handleAramDockClick]
+    [setActiveTab, handleProfileDockClick, handleRankedDockClick, handleArenaDockClick, handleAramDockClick]
   );
 
   const handleBackToTierList = useCallback(() => {
+    if (activeTab === "profile" && profileSubTab !== "overview") {
+      setProfileSubTab("overview");
+      return true;
+    }
     if (activeTab === "ranked" && ranked.selectedChampion) {
       ranked.clearSelectedChampion();
       return true;
@@ -82,6 +96,7 @@ export function useAppNavigation({
     return false;
   }, [
     activeTab,
+    profileSubTab,
     ranked.selectedChampion, ranked.clearSelectedChampion,
     arena.selectedChampion, arena.clearSelectedChampion,
     aram.showChooser, aram.savedMode, aram.selectedClassicChampion, aram.clearSelectedClassicChampion,
@@ -95,5 +110,5 @@ export function useAppNavigation({
     onBackToTierList: handleBackToTierList,
   });
 
-  return { handleRankedDockClick, handleArenaDockClick, handleAramDockClick };
+  return { profileSubTab, setProfileSubTab, handleProfileDockClick, handleRankedDockClick, handleArenaDockClick, handleAramDockClick };
 }

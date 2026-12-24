@@ -101,6 +101,7 @@ fn collect_ipc_surface() -> (Types, Vec<Function>, Vec<IpcEventSpec>) {
         crate::ipc_commands::get_gameflow_phase,
         crate::ipc_commands::get_active_champ_select_snapshot,
         crate::ipc_commands::get_cached_player_profile,
+        crate::ipc_commands::get_cached_profile_meta_summary,
         crate::ipc_commands::get_player_profile,
         crate::ipc_commands::get_player_match_history_page,
         crate::ipc_commands::get_match_scoreboard_detail,

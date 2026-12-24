@@ -18,7 +18,9 @@ use super::match_metadata::{
     collect_matches_spell_metadata, heal_match_icons_from_ddragon,
 };
 use super::queue_mapper::relocalize_queue_mode_label;
-use super::ranked_parser::translate_ranked_tier_for_locale;
+use super::ranked_parser::{
+    translate_optional_ranked_tier_for_locale, translate_ranked_tier_for_locale,
+};
 use super::skins::{
     ensure_skins_hydrated_from_dir, lookup_cached_skin_name,
     resolve_background_splash_urls_for_locale,
@@ -74,6 +76,12 @@ pub fn relocalize_player_profile(
 ) {
     for stat in &mut profile.ranked_stats {
         stat.tier_label = translate_ranked_tier_for_locale(&stat.tier, locale);
+        stat.highest_tier_label = translate_optional_ranked_tier_for_locale(&stat.highest_tier, locale);
+        stat.previous_season_tier_label =
+            translate_optional_ranked_tier_for_locale(&stat.previous_season_tier, locale);
+    }
+    if let Some(ch) = &mut profile.challenges {
+        ch.overall_level_label = translate_optional_ranked_tier_for_locale(&ch.overall_level, locale);
     }
 
     for m in &mut profile.recent_matches {
@@ -228,39 +236,17 @@ where
         let dd_cache = dd_ram.or_else(|| load_ddragon_disk(locale));
         let mut profile = entry.profile;
         relocalize_player_profile(&mut profile, locale, dd_cache.as_deref());
-        let dd_ver = dd_cache
-            .as_deref()
-            .map(|d| d.version.as_str())
-            .unwrap_or("");
-        ram_cache.insert(
-            profile.clone(),
-            entry.created_at_unix,
-            locale,
-            dd_ver,
-            now_unix,
-        );
-        return Some(to_cached_profile_result(
-            profile,
-            entry.created_at_unix,
-            now_unix,
-        ));
+        let dd_ver = dd_cache.as_deref().map(|d| d.version.as_str()).unwrap_or("");
+        ram_cache.insert(profile.clone(), entry.created_at_unix, locale, dd_ver, now_unix);
+        return Some(to_cached_profile_result(profile, entry.created_at_unix, now_unix));
     }
 
     ensure_skins_hydrated_from_dir(ddragon_dir, locale);
     let mut cached = load_profile_from_dir(profile_dir, summoner_id, now_unix)?;
     let dd_cache = lookup_ddragon_ram(locale).or_else(|| load_ddragon_disk(locale));
     relocalize_player_profile(&mut cached.profile, locale, dd_cache.as_deref());
-    let dd_ver = dd_cache
-        .as_deref()
-        .map(|d| d.version.as_str())
-        .unwrap_or("");
-    ram_cache.insert(
-        cached.profile.clone(),
-        cached.created_at_unix,
-        locale,
-        dd_ver,
-        now_unix,
-    );
+    let dd_ver = dd_cache.as_deref().map(|d| d.version.as_str()).unwrap_or("");
+    ram_cache.insert(cached.profile.clone(), cached.created_at_unix, locale, dd_ver, now_unix);
     Some(cached)
 }
 
