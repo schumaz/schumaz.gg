@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import {
@@ -6,6 +6,7 @@ import {
   ItemMetadataMap,
   LoadingDots,
   RuneMetadataMap,
+  SearchInput,
   SpellMetadataMap,
 } from "../../components/ui";
 import { MatchRowSummary } from "./MatchRowSummary";
@@ -19,6 +20,9 @@ interface ProfileMatchesCardProps {
   availableModes: AvailableModeItem[];
   activeMode: string;
   onSelectMode: (mode: string) => void;
+  championSearch?: string;
+  onChampionSearchChange?: (value: string) => void;
+  focusMatchRequest?: { gameId: number; seq: number } | null;
   itemMetadata?: ItemMetadataMap;
   runeMetadata?: RuneMetadataMap;
   spellMetadata?: SpellMetadataMap;
@@ -39,6 +43,9 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
   availableModes,
   activeMode,
   onSelectMode,
+  championSearch = "",
+  onChampionSearchChange,
+  focusMatchRequest = null,
   itemMetadata,
   runeMetadata,
   spellMetadata,
@@ -55,29 +62,56 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
   const { t, locale } = useTranslation();
   const [expandedGameId, setExpandedGameId] = useState<number | null>(null);
   const scoreboard = useMatchScoreboard(isLcuConnected, resetKey, locale);
+  const matchCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const lastFocusSeqRef = useRef(0);
+  const trimmedSearch = championSearch.trim();
 
   useEffect(() => {
     setExpandedGameId(null);
   }, [resetKey]);
 
   useEffect(() => {
-    if (expandedGameId !== null) {
-      scoreboard.loadScoreboard(expandedGameId);
+    if (!focusMatchRequest || focusMatchRequest.seq === lastFocusSeqRef.current) return;
+    lastFocusSeqRef.current = focusMatchRequest.seq;
+    if (!filteredMatches.some((m) => m.game_id === focusMatchRequest.gameId)) return;
+    setExpandedGameId(focusMatchRequest.gameId);
+    const cardEl = matchCardRefs.current.get(focusMatchRequest.gameId);
+    if (cardEl && typeof cardEl.scrollIntoView === "function") {
+      const reduced = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
+      cardEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     }
+  }, [focusMatchRequest, filteredMatches]);
+
+  useEffect(() => {
+    if (expandedGameId !== null) scoreboard.loadScoreboard(expandedGameId);
   }, [expandedGameId, isLcuConnected, locale, scoreboard.loadScoreboard]);
 
   return (
     <div className="profile-col profile-col-right">
       <section className="card profile-matches-card">
         <div className="profile-matches-header">
-          <div>
-            <h3>{t("profile.recentMatchesTitle")}</h3>
-            <span className="profile-card-subtitle">
-              {t("profile.showingMatches", {
-                shown: filteredMatches.length,
-                total: validMatches.length,
-              })}
-            </span>
+          <div className="profile-matches-header-top">
+            <div>
+              <h3>{t("profile.recentMatchesTitle")}</h3>
+              <span className="profile-card-subtitle">
+                {t("profile.showingMatches", {
+                  shown: filteredMatches.length,
+                  total: validMatches.length,
+                })}
+              </span>
+            </div>
+
+            {onChampionSearchChange && (
+              <SearchInput
+                value={championSearch}
+                onChange={onChampionSearchChange}
+                placeholder={t("common.searchChampionPlaceholder")}
+                ariaLabel={t("profile.searchMatchesAria")}
+                clearAriaLabel={t("profile.clearSearchMatchesAria")}
+                className="profile-matches-search"
+                testId="profile-matches-search"
+              />
+            )}
           </div>
 
           <div
@@ -119,6 +153,10 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
               return (
                 <div
                   key={match.game_id}
+                  ref={(el) => {
+                    if (el) matchCardRefs.current.set(match.game_id, el);
+                    else matchCardRefs.current.delete(match.game_id);
+                  }}
                   className={`match-card ${resultClass} ${isExpanded ? "expanded" : ""}`}
                   data-testid={`match-item-${match.game_id}`}
                 >
@@ -159,19 +197,19 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
               );
             })
           ) : (
-            <div className="matches-empty">
-              <p className="text-muted">{t("profile.noMatchesMode")}</p>
+            <div className="matches-empty" data-testid="matches-empty-state">
+              <p className="text-muted">
+                {trimmedSearch
+                  ? t("profile.noMatchesSearch", { query: trimmedSearch })
+                  : t("profile.noMatchesMode")}
+              </p>
             </div>
           )}
 
           {(hasMore || loadMoreError) && (
             <div className="matches-pagination-footer">
               {loadMoreError && (
-                <p
-                  className="matches-load-more-error"
-                  role="alert"
-                  data-testid="load-more-matches-error"
-                >
+                <p className="matches-load-more-error" role="alert" data-testid="load-more-matches-error">
                   {loadMoreError}
                 </p>
               )}
@@ -186,11 +224,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
                   {isLoadingMore ? (
                     <>
                       <span>{t("profile.loadingMoreMatches")}</span>
-                      <LoadingDots
-                        variant="inline"
-                        size="sm"
-                        testId="load-more-matches-dots"
-                      />
+                      <LoadingDots variant="inline" size="sm" testId="load-more-matches-dots" />
                     </>
                   ) : (
                     t("profile.loadMoreMatches")

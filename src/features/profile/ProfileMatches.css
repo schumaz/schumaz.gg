@@ -16,6 +16,23 @@
   flex-shrink: 0;
 }
 
+.profile-matches-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.profile-matches-search {
+  width: clamp(180px, 13.5rem, 240px);
+}
+
+.profile-matches-search .search-input-field {
+  height: 2.05rem;
+  background-color: rgba(19, 20, 26, 0.34);
+}
+
 .mode-filter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -412,6 +429,9 @@
 }
 
 @media (max-width: 860px) {
+  .profile-matches-search {
+    width: 100%;
+  }
   .match-row {
     grid-template-columns: auto 1fr auto;
   }

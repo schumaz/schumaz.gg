@@ -3,6 +3,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
 import { defaultAppInvokeMock, mockAhriBuild, resetMockAppSettings } from "./appTestFixtures";
+import { mockProfile, mockSummoner } from "../features/profile/__tests__/profileFixtures";
+
+let mockProfileOnline = false;
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn().mockImplementation((cmd: string, args?: Record<string, unknown>) => {
@@ -63,6 +66,12 @@ vi.mock("@tauri-apps/api/core", () => ({
         },
       ]);
     }
+    if (cmd === "get_summoner_status" && mockProfileOnline) {
+      return Promise.resolve(mockSummoner);
+    }
+    if (cmd === "get_player_profile" && mockProfileOnline) {
+      return Promise.resolve(mockProfile);
+    }
     return defaultAppInvokeMock(cmd, args);
   }),
 }));
@@ -73,6 +82,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 describe("App desktop keyboard and mouse shortcuts", () => {
   beforeEach(() => {
+    mockProfileOnline = false;
     resetMockAppSettings();
   });
 
@@ -175,5 +185,49 @@ describe("App desktop keyboard and mouse shortcuts", () => {
 
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^configurações$/i })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("focuses Profile match search via / and Ctrl+K when profile is loaded and respects blocking modals", async () => {
+    mockProfileOnline = true;
+    render(<App />);
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status");
+      expect(screen.getByTestId("profile-loaded")).toBeInTheDocument();
+    });
+
+    const profileSearch = screen.getByLabelText("Filtrar partidas por campeão") as HTMLInputElement;
+
+    // `/` focuses Profile match search
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(profileSearch);
+
+    // Typing filters matches and recalculates Win/Loss
+    fireEvent.change(profileSearch, { target: { value: "Zed" } });
+    expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(5);
+    expect(screen.getByTestId("highlighted-champion")).toHaveTextContent("Zed");
+
+    // Escape clears then blurs, and Ctrl+K re-focuses and selects
+    fireEvent.keyDown(profileSearch, { key: "Escape" });
+    expect(profileSearch.value).toBe("");
+    fireEvent.keyDown(profileSearch, { key: "Escape" });
+    expect(document.activeElement).not.toBe(profileSearch);
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(document.activeElement).toBe(profileSearch);
+
+    // Ctrl+3 blurs Profile search and switches to Ranqueada
+    fireEvent.keyDown(profileSearch, { key: "3", ctrlKey: true });
+    expect(screen.getByRole("button", { name: /^ranqueada$/i })).toHaveAttribute("aria-current", "page");
+    expect(document.activeElement).not.toBe(profileSearch);
+    await screen.findByTestId("ranked-champ-mid-ahri");
+
+    // Return to Perfil and verify opening Masteries modal blocks global `/`
+    fireEvent.keyDown(window, { key: "1", ctrlKey: true });
+    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
+    expect(screen.getByTestId("profile-masteries-modal")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).not.toBe(profileSearch);
   });
 });

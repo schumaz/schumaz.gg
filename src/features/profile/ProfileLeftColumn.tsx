@@ -1,13 +1,15 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { PlayerProfile, RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import {
+  computeMatchAverages,
   getOpenBuildAriaKey,
   HighlightedChampion,
   type ProfileChampionTarget,
   WinLossStats,
 } from "./profileHelpers";
+import { ProfileTopMasteriesCard } from "./ProfileTopMasteriesCard";
 
 interface ProfileLeftColumnProps {
   profile: PlayerProfile | null;
@@ -18,6 +20,7 @@ interface ProfileLeftColumnProps {
   allMasteriesCount?: number;
   onOpenAllMasteries?: () => void;
   onOpenChampionBuild?: (target: ProfileChampionTarget) => void;
+  onSelectStreakMatch?: (gameId: number) => void;
 }
 
 export const ProfileLeftColumn = memo(function ProfileLeftColumn({
@@ -29,8 +32,14 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
   allMasteriesCount,
   onOpenAllMasteries,
   onOpenChampionBuild,
+  onSelectStreakMatch,
 }: ProfileLeftColumnProps) {
-  const { t, formatNumber } = useTranslation();
+  const { t } = useTranslation();
+  const matchAverages = useMemo(() => computeMatchAverages(filteredMatches), [filteredMatches]);
+  const recentStreakMatches = useMemo(
+    () => filteredMatches.filter((m) => !m.remake).slice(0, 10),
+    [filteredMatches]
+  );
 
   const donutRadius = 38;
   const donutCircumference = 2 * Math.PI * donutRadius;
@@ -81,22 +90,10 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
                     losses: winLossStats.losses,
                   })}
                 >
-                  <circle
-                    cx="50" cy="50" r={donutRadius} fill="transparent"
-                    stroke="var(--accent-danger)" strokeOpacity="0.35" strokeWidth="10"
-                  />
-                  <circle
-                    cx="50" cy="50" r={donutRadius} fill="transparent"
-                    stroke="var(--accent-success)" strokeWidth="10"
-                    strokeDasharray={`${winArcLength} ${donutCircumference}`}
-                    strokeLinecap="round" transform="rotate(-90 50 50)"
-                  />
-                  <text x="50" y="48" textAnchor="middle" className="donut-center-value">
-                    {winLossStats.winRate}%
-                  </text>
-                  <text x="50" y="62" textAnchor="middle" className="donut-center-label">
-                    {t("profile.winRateLabel")}
-                  </text>
+                  <circle cx="50" cy="50" r={donutRadius} fill="transparent" stroke="var(--accent-danger)" strokeOpacity="0.35" strokeWidth="10" />
+                  <circle cx="50" cy="50" r={donutRadius} fill="transparent" stroke="var(--accent-success)" strokeWidth="10" strokeDasharray={`${winArcLength} ${donutCircumference}`} strokeLinecap="round" transform="rotate(-90 50 50)" />
+                  <text x="50" y="48" textAnchor="middle" className="donut-center-value">{winLossStats.winRate}%</text>
+                  <text x="50" y="62" textAnchor="middle" className="donut-center-label">{t("profile.winRateLabel")}</text>
                 </svg>
               </div>
 
@@ -148,23 +145,56 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
               </div>
             </div>
 
+            {matchAverages && (
+              <div className="winloss-averages-strip" data-testid="winloss-averages">
+                <div className="winloss-avg-item" data-testid="avg-kda-stat">
+                  <span className="winloss-avg-label">{t("profile.avgKdaLabel")}</span>
+                  <div className="winloss-avg-values">
+                    <strong className="winloss-avg-value">
+                      {matchAverages.kdaRatio === null
+                        ? t("profile.perfectKda")
+                        : t("profile.kdaRatio", { ratio: matchAverages.kdaRatio.toFixed(2) })}
+                    </strong>
+                    <span className="winloss-avg-sub">
+                      {matchAverages.avgKills.toFixed(1)}/{matchAverages.avgDeaths.toFixed(1)}/{matchAverages.avgAssists.toFixed(1)}
+                    </span>
+                  </div>
+                </div>
+                {matchAverages.avgCsPerMin !== null && (
+                  <div className="winloss-avg-item" data-testid="avg-cs-stat">
+                    <span className="winloss-avg-label">{t("profile.avgCsPerMinLabel")}</span>
+                    <strong className="winloss-avg-value">{matchAverages.avgCsPerMin.toFixed(1)}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="recent-streak-block" data-testid="recent-streak">
               <span className="recent-streak-label">{t("profile.recentStreak")}</span>
               <div className="recent-streak-pills">
-                {filteredMatches
-                  .filter((m) => !m.remake)
-                  .slice(0, 10)
-                  .map((m) => (
-                    <span
+                {recentStreakMatches.map((m) => {
+                  const resultLabel = m.win ? t("profile.victory") : t("profile.defeat");
+                  return (
+                    <button
                       key={m.game_id}
+                      type="button"
                       className={`streak-pill ${m.win ? "win" : "loss"}`}
-                      title={`${m.champion_name} (${m.kills}/${m.deaths}/${m.assists}) — ${
-                        m.win ? t("profile.victory") : t("profile.defeat")
-                      }`}
+                      data-testid={`streak-pill-${m.game_id}`}
+                      title={`${m.champion_name} (${m.kills}/${m.deaths}/${m.assists}) — ${resultLabel}`}
+                      aria-label={t("profile.streakPillAria", {
+                        champion: m.champion_name,
+                        kills: m.kills,
+                        deaths: m.deaths,
+                        assists: m.assists,
+                        result: resultLabel,
+                      })}
+                      disabled={!onSelectStreakMatch}
+                      onClick={() => onSelectStreakMatch?.(m.game_id)}
                     >
                       {m.win ? t("profile.winShort") : t("profile.lossShort")}
-                    </span>
-                  ))}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </>
@@ -173,73 +203,12 @@ export const ProfileLeftColumn = memo(function ProfileLeftColumn({
         )}
       </section>
 
-      <section
-        className="card profile-section-card profile-masteries-card"
-        data-testid="top-masteries-card"
-      >
-        <div className="profile-card-header">
-          <h3>{t("profile.topMasteriesTitle")}</h3>
-          {onOpenAllMasteries && (allMasteriesCount ?? profile?.top_masteries.length ?? 0) > 0 ? (
-            <button
-              type="button"
-              className="mastery-view-all-btn"
-              data-testid="view-all-masteries-btn"
-              onClick={onOpenAllMasteries}
-            >
-              {t("profile.viewAllMasteries", {
-                count: allMasteriesCount ?? profile?.top_masteries.length ?? 0,
-              })}
-            </button>
-          ) : (
-            <span className="profile-card-subtitle">{t("profile.topMasteriesSubtitle")}</span>
-          )}
-        </div>
-
-        {profile && profile.top_masteries.length > 0 ? (
-          <div className="mastery-list">
-            {profile.top_masteries.map((mastery, idx) => (
-              <button
-                key={mastery.champion_id}
-                {...getBuildButtonProps("mastery-row mastery-row-btn", {
-                  championId: mastery.champion_id,
-                  championName: mastery.champion_name,
-                  championIconUrl: mastery.champion_icon_url,
-                })}
-                data-testid={`mastery-item-${idx + 1}`}
-              >
-                <span className={`mastery-rank rank-${idx + 1}`}>#{idx + 1}</span>
-                {mastery.champion_icon_url ? (
-                  <div className="dd-icon-frame mastery-champ-frame">
-                    <img
-                      src={resolveCachedAssetUrl(mastery.champion_icon_url)}
-                      alt={mastery.champion_name}
-                      className="mastery-champ-icon"
-                      decoding="async"
-                    />
-                  </div>
-                ) : (
-                  <div className="mastery-champ-placeholder">
-                    {mastery.champion_name.charAt(0)}
-                  </div>
-                )}
-                <div className="mastery-info">
-                  <span className="mastery-champ-name">{mastery.champion_name}</span>
-                  <span className="mastery-points">
-                    {t("profile.pointsSuffix", {
-                      points: formatNumber(mastery.champion_points),
-                    })}
-                  </span>
-                </div>
-                <span className="mastery-level-pill">
-                  {t("profile.levelPrefix", { level: mastery.champion_level })}
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="text-muted">{t("profile.noMasteries")}</p>
-        )}
-      </section>
+      <ProfileTopMasteriesCard
+        profile={profile}
+        allMasteriesCount={allMasteriesCount}
+        onOpenAllMasteries={onOpenAllMasteries}
+        onOpenChampionBuild={onOpenChampionBuild}
+      />
     </div>
   );
 });

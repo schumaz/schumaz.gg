@@ -26,7 +26,10 @@ export interface TabTranslations {
     lossesLabel: string;
     highlightLabel: string;
     highlightSub: string;
+    avgKdaLabel: string;
+    avgCsPerMinLabel: string;
     recentStreak: string;
+    streakPillAria: string;
     victory: string;
     defeat: string;
     remake: string;
@@ -62,6 +65,8 @@ export interface TabTranslations {
     loadingMoreMatches: string;
     loadMoreError: string;
     filterMatchesAria: string;
+    searchMatchesAria: string;
+    clearSearchMatchesAria: string;
     allModes: string;
     spell1Alt: string;
     spell2Alt: string;
@@ -81,6 +86,7 @@ export interface TabTranslations {
     wardsPlacedShort: string;
     detailCsPerMin: string;
     noMatchesMode: string;
+    noMatchesSearch: string;
     scoreboardLoading: string;
     scoreboardOfflineNotice: string;
     scoreboardErrorNotice: string;

@@ -1,6 +1,7 @@
-import { CSSProperties, memo, startTransition, useCallback, useEffect, useMemo, useState } from "react";
+import { CSSProperties, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import { profileBlurPercentToPx } from "../settings/preferencesStorage";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { IdleIsland } from "../champ-select/IdleState";
@@ -58,7 +59,10 @@ export const ProfileTab = memo(function ProfileTab({
 }: ProfileTabProps) {
   const { t } = useTranslation();
   const [selectedMode, setSelectedMode] = useState<string>(savedModeFilter || "all");
+  const [championSearch, setChampionSearch] = useState("");
+  const deferredChampionSearch = useDeferredValue(championSearch);
   const [refreshCount, setRefreshCount] = useState(0);
+  const [focusMatchRequest, setFocusMatchRequest] = useState<{ gameId: number; seq: number } | null>(null);
   const [masteriesModalSummonerId, setMasteriesModalSummonerId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -84,6 +88,11 @@ export const ProfileTab = memo(function ProfileTab({
   const masteriesModalOpen = isActive && displaySummonerId !== null && masteriesModalSummonerId === displaySummonerId;
 
   useEffect(() => {
+    setChampionSearch("");
+    setFocusMatchRequest(null);
+  }, [displaySummonerId]);
+
+  useEffect(() => {
     if (masteriesModalSummonerId !== null && (!isActive || masteriesModalSummonerId !== displaySummonerId)) {
       setMasteriesModalSummonerId(null);
     }
@@ -103,9 +112,13 @@ export const ProfileTab = memo(function ProfileTab({
   const resetPagination = pagination.resetPagination;
   const handleRefresh = useCallback(() => {
     resetPagination();
+    setFocusMatchRequest(null);
     setRefreshCount((prev) => prev + 1);
     onRefresh();
   }, [resetPagination, onRefresh]);
+  const handleSelectStreakMatch = useCallback((gameId: number) => {
+    setFocusMatchRequest((prev) => ({ gameId, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
   const handleOpenAllMasteries = useCallback(() => {
     if (displaySummonerId !== null) setMasteriesModalSummonerId(displaySummonerId);
   }, [displaySummonerId]);
@@ -117,32 +130,23 @@ export const ProfileTab = memo(function ProfileTab({
     },
     [handleOpenChampionBuild]
   );
-  const matchesResetKey = useMemo(
-    () => ({ summonerId: displaySummonerId, profile, refreshCount }),
-    [displaySummonerId, profile, refreshCount]
-  );
-
-  const validMatches = useMemo(
-    () => filterValidMatchList(pagination.matches),
-    [pagination.matches]
-  );
+  const matchesResetKey = useMemo(() => ({ summonerId: displaySummonerId, profile, refreshCount }), [displaySummonerId, profile, refreshCount]);
+  const validMatches = useMemo(() => filterValidMatchList(pagination.matches), [pagination.matches]);
   const availableModes = useMemo(() => computeAvailableModes(validMatches), [validMatches]);
+  const activeMode = selectedMode === "all" || availableModes.some((m) => m.key === selectedMode) ? selectedMode : "all";
+  const normalizedChampionQuery = useMemo(() => normalizeChampionSearch(deferredChampionSearch), [deferredChampionSearch]);
 
-  const activeMode =
-    selectedMode === "all" || availableModes.some((m) => m.key === selectedMode)
-      ? selectedMode
-      : "all";
-
-  const filteredMatches = useMemo(() => {
-    if (activeMode === "all") return validMatches;
-    return validMatches.filter((m) => m.game_mode_key === activeMode);
-  }, [validMatches, activeMode]);
+  const filteredMatches = useMemo(
+    () =>
+      validMatches.filter((m) => {
+        if (activeMode !== "all" && m.game_mode_key !== activeMode) return false;
+        return !normalizedChampionQuery || normalizeChampionSearch(m.champion_name).includes(normalizedChampionQuery);
+      }),
+    [validMatches, activeMode, normalizedChampionQuery]
+  );
 
   const winLossStats = useMemo(() => computeWinLossStats(filteredMatches), [filteredMatches]);
-  const highlightedChampion = useMemo(
-    () => computeHighlightedChampion(filteredMatches),
-    [filteredMatches]
-  );
+  const highlightedChampion = useMemo(() => computeHighlightedChampion(filteredMatches), [filteredMatches]);
 
   const effectiveProfileUiBlurPx = wallpaperVisible ? profileBlurPercentToPx(profileBlur) : 0;
   const isBlurOff = effectiveProfileUiBlurPx <= 0;
@@ -204,6 +208,7 @@ export const ProfileTab = memo(function ProfileTab({
               allMasteriesCount={allMasteries.length}
               onOpenAllMasteries={handleOpenAllMasteries}
               onOpenChampionBuild={handleOpenChampionBuild}
+              onSelectStreakMatch={handleSelectStreakMatch}
             />
 
             <ProfileMatchesCard
@@ -212,6 +217,9 @@ export const ProfileTab = memo(function ProfileTab({
               availableModes={availableModes}
               activeMode={activeMode}
               onSelectMode={handleSelectMode}
+              championSearch={championSearch}
+              onChampionSearchChange={setChampionSearch}
+              focusMatchRequest={focusMatchRequest}
               itemMetadata={pagination.itemMetadata}
               runeMetadata={pagination.runeMetadata}
               spellMetadata={pagination.spellMetadata}

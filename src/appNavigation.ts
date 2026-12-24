@@ -16,7 +16,7 @@ interface UseAppNavigationParams {
 }
 
 /**
- * Coordinates dock tab clicks and global desktop shortcuts across Ranked, Arena, and ARAM views.
+ * Coordinates dock tab clicks and global desktop shortcuts across Profile, Ranked, Arena, and ARAM views.
  */
 export function useAppNavigation({
   activeTab,
