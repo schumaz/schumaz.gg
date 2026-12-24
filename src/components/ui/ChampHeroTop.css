@@ -21,3 +21,19 @@
   opacity: 0.65;
   font-weight: 700;
 }
+
+/* Larger favorite toggle inside ChampHeroTop, detail fallback, and ARAM Mayhem header */
+.champ-favorite-btn.is-hero {
+  width: 32px;
+  height: 32px;
+  margin-left: 2px;
+  border-radius: 9px;
+  align-self: center;
+}
+
+.aram-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}

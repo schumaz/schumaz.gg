@@ -57,6 +57,14 @@ export const RankedTierListCard = memo(function RankedTierListCard({
     const laneInfo = laneMeta[champ.lane];
     return (
       <div key={`${champ.lane}-${champ.id}`} className="tierlist-champ-row">
+        {onToggleFavoriteChampion && (
+          <FavoriteStarButton
+            championName={champ.name}
+            isFavorite={favoriteChampionIds.has(champ.id)}
+            onToggle={() => onToggleFavoriteChampion(champ.id)}
+            testId={`ranked-fav-${champ.lane}-${champ.key}`}
+          />
+        )}
         <button
           type="button"
           className="tierlist-champ-row-main"
@@ -107,14 +115,6 @@ export const RankedTierListCard = memo(function RankedTierListCard({
             </span>
           </div>
         </button>
-        {onToggleFavoriteChampion && (
-          <FavoriteStarButton
-            championName={champ.name}
-            isFavorite={favoriteChampionIds.has(champ.id)}
-            onToggle={() => onToggleFavoriteChampion(champ.id)}
-            testId={`ranked-fav-${champ.lane}-${champ.key}`}
-          />
-        )}
       </div>
     );
   };

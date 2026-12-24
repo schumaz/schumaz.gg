@@ -33,6 +33,8 @@ interface FiltersHeaderProps {
   autoInjectPrefs?: AutoInjectPreferences;
   hideSpellsInjectionPill?: boolean;
   championMastery?: ChampionMasteryInfo | null;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 export function FiltersHeader({
@@ -52,6 +54,8 @@ export function FiltersHeader({
   autoInjectPrefs,
   hideSpellsInjectionPill = false,
   championMastery = null,
+  isFavorite = false,
+  onToggleFavorite,
 }: FiltersHeaderProps) {
   const { t } = useTranslation();
   const baseId = useId();
@@ -126,6 +130,8 @@ export function FiltersHeader({
         hideSpellsInjectionPill={hideSpellsInjectionPill}
         showTierPill={!statusTagText?.trim()}
         championMastery={championMastery}
+        isFavorite={isFavorite}
+        onToggleFavorite={onToggleFavorite}
       />
 
       {champSelect?.is_lobby_preselect && (champSelect.lobby_slots?.length ?? 0) > 0 && (

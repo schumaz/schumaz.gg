@@ -187,7 +187,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 12px;
+  padding: 7px 12px 7px 8px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -196,6 +196,10 @@
   font-family: inherit;
   cursor: pointer;
   outline: none;
+}
+
+.tierlist-champ-row-main:first-child {
+  padding-left: 12px;
 }
 
 .tierlist-champ-row::after {

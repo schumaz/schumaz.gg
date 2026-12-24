@@ -6,6 +6,7 @@ import {
   SpellMetadata,
 } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FavoriteStarButton } from "../../components/ui/FavoriteControls";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
@@ -34,6 +35,8 @@ interface RankedChampionDetailProps {
   onSelectRunePage: (pageIndex: number) => void;
   onSelectBuild: (index: number) => void;
   onSelectMatchupChampion?: (championId: number) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   motionClassName?: string;
 }
 
@@ -55,6 +58,8 @@ export function RankedChampionDetail({
   onSelectRunePage,
   onSelectBuild,
   onSelectMatchupChampion,
+  isFavorite = false,
+  onToggleFavorite,
   motionClassName,
 }: RankedChampionDetailProps) {
   const { t } = useTranslation();
@@ -76,6 +81,8 @@ export function RankedChampionDetail({
             queueModeLabel={t("filters.queueRankedSr")}
             readOnly={true}
             onSelectMatchupChampion={onSelectMatchupChampion}
+            isFavorite={isFavorite}
+            onToggleFavorite={onToggleFavorite}
           />
 
           <InlineErrorAlert
@@ -148,6 +155,15 @@ export function RankedChampionDetail({
                 />
               </div>
               <span className="tierlist-detail-champ-name">{selectedChampion.name}</span>
+              {onToggleFavorite && (
+                <FavoriteStarButton
+                  championName={selectedChampion.name}
+                  isFavorite={isFavorite}
+                  onToggle={onToggleFavorite}
+                  size="hero"
+                  testId="champ-detail-favorite-btn"
+                />
+              )}
             </div>
           </div>
 

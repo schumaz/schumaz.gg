@@ -3,6 +3,7 @@ import { BuildInjected, ChampionBuild, ChampionMasteryInfo, ChampSelectedPayload
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getChampionTierClass, getChampionTierLabel } from "./championTier";
 import { FallbackImage } from "./FallbackImage";
+import { FavoriteStarButton } from "./FavoriteControls";
 import {
   AutoInjectPreferences,
   InjectionStatusPills,
@@ -24,6 +25,8 @@ interface ChampHeroTopProps {
   hideSpellsInjectionPill?: boolean;
   showTierPill?: boolean;
   championMastery?: ChampionMasteryInfo | null;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 /**
@@ -46,6 +49,8 @@ export function ChampHeroTop({
   hideSpellsInjectionPill = false,
   showTierPill = true,
   championMastery = null,
+  isFavorite = false,
+  onToggleFavorite,
 }: ChampHeroTopProps) {
   const { t, formatCompactNumber, formatNumber } = useTranslation();
 
@@ -90,6 +95,16 @@ export function ChampHeroTop({
         <h2 className="champ-name" title={build.champion_name}>
           {build.champion_name}
         </h2>
+
+        {onToggleFavorite && build.champion_id > 0 && (
+          <FavoriteStarButton
+            championName={build.champion_name}
+            isFavorite={isFavorite}
+            onToggle={onToggleFavorite}
+            size="hero"
+            testId="champ-hero-favorite-btn"
+          />
+        )}
       </div>
 
       <div className="champ-hero-right">

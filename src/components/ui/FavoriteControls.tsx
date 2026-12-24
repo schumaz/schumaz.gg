@@ -1,16 +1,16 @@
 import { memo } from "react";
 import { useTranslation } from "../../i18n";
 
-function StarIcon({ filled }: { filled: boolean }) {
+function StarIcon({ filled, size = 14 }: { filled: boolean; size?: number }) {
   return (
     <svg
       className="favorite-star-svg"
       viewBox="0 0 20 20"
-      width="14"
-      height="14"
+      width={size}
+      height={size}
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth={filled ? "1.3" : "1.65"}
+      strokeWidth={filled ? "1.35" : "1.75"}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -24,16 +24,18 @@ export interface FavoriteStarButtonProps {
   championName: string;
   isFavorite: boolean;
   onToggle: () => void;
+  size?: "row" | "hero";
   testId?: string;
 }
 
 /**
- * Discrete per-champion favorite toggle button rendered beside tier list rows.
+ * Visible per-champion favorite toggle button for tier list rows and detail headers.
  */
 export const FavoriteStarButton = memo(function FavoriteStarButton({
   championName,
   isFavorite,
   onToggle,
+  size = "row",
   testId,
 }: FavoriteStarButtonProps) {
   const { t } = useTranslation();
@@ -44,14 +46,14 @@ export const FavoriteStarButton = memo(function FavoriteStarButton({
   return (
     <button
       type="button"
-      className={`champ-favorite-btn${isFavorite ? " is-active" : ""}`}
+      className={`champ-favorite-btn${size === "hero" ? " is-hero" : ""}${isFavorite ? " is-active" : ""}`}
       aria-pressed={isFavorite}
       aria-label={label}
       title={label}
       onClick={onToggle}
       data-testid={testId}
     >
-      <StarIcon filled={isFavorite} />
+      <StarIcon filled={isFavorite} size={size === "hero" ? 17 : 14} />
     </button>
   );
 });

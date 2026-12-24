@@ -47,6 +47,8 @@ interface ChampSelectTabProps {
   onSelectBuild: (index: number) => void;
   onSelectLobbySlot?: (slotIndex: number) => void;
   championMastery?: ChampionMasteryInfo | null;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 export const ChampSelectTab = memo(function ChampSelectTab({
@@ -73,6 +75,8 @@ export const ChampSelectTab = memo(function ChampSelectTab({
   onSelectBuild,
   onSelectLobbySlot,
   championMastery = null,
+  isFavorite = false,
+  onToggleFavorite,
 }: ChampSelectTabProps) {
   const isArena = isArenaBuildContext(build, champSelect);
   const isSpellsLocked = isSpellsLockedPhase(gameflowPhase, champSelect?.is_lobby_preselect);
@@ -113,6 +117,8 @@ export const ChampSelectTab = memo(function ChampSelectTab({
             autoInjectPrefs={autoInjectPrefs}
             hideSpellsInjectionPill={hideSpellsInjectionPill}
             championMastery={championMastery}
+            isFavorite={isFavorite}
+            onToggleFavorite={onToggleFavorite}
           />
 
           <InlineErrorAlert message={errorMsg} testId="champ-select-inline-error" />

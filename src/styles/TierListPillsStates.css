@@ -274,13 +274,13 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  margin-right: 6px;
+  margin-left: 8px;
   padding: 0;
   border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  opacity: 0.36;
+  border: 1px solid rgba(251, 191, 36, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(251, 191, 36, 0.58);
+  opacity: 0.9;
   cursor: pointer;
   outline: none;
   flex-shrink: 0;
@@ -294,14 +294,14 @@
 
 .tierlist-champ-row:hover .champ-favorite-btn,
 .aram-mayhem-champ-row:hover .champ-favorite-btn {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .champ-favorite-btn:hover {
   opacity: 1;
   color: #fde68a;
-  background: rgba(251, 191, 36, 0.1);
-  border-color: rgba(251, 191, 36, 0.28);
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.38);
 }
 
 .champ-favorite-btn:active {
@@ -311,11 +311,14 @@
 .champ-favorite-btn.is-active {
   opacity: 1;
   color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.42);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.14);
 }
 
 .champ-favorite-btn.is-active:hover {
-  background: rgba(251, 191, 36, 0.14);
-  border-color: rgba(251, 191, 36, 0.38);
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(251, 191, 36, 0.55);
 }
 
 .champ-favorite-btn:focus-visible {

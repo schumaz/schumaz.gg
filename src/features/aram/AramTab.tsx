@@ -128,25 +128,12 @@ export const AramTab = memo(function AramTab({
 
   const classicDetailStatusTag = selectedClassicChampion
     ? selectedClassicChampion.rank > 0
-      ? t("aram.classicDetailStatus", {
-          tier: getChampionTierLabel(selectedClassicChampion.tier),
-          rank: selectedClassicChampion.rank,
-        })
+      ? t("aram.classicDetailStatus", { tier: getChampionTierLabel(selectedClassicChampion.tier), rank: selectedClassicChampion.rank })
       : t("aram.classicDetailStatusFallback")
     : t("aram.classicDetailStatusFallback");
 
-  const subviewKey = showChooser
-    ? "chooser"
-    : activeMode === "aram"
-      ? selectedClassicChampion
-        ? `classic-detail:${selectedClassicChampion.id}`
-        : "classic-list"
-      : "mayhem";
-  const subviewRank = showChooser
-    ? 0
-    : activeMode === "aram" && selectedClassicChampion
-      ? 2
-      : 1;
+  const subviewKey = showChooser ? "chooser" : activeMode === "aram" ? (selectedClassicChampion ? `classic-detail:${selectedClassicChampion.id}` : "classic-list") : "mayhem";
+  const subviewRank = showChooser ? 0 : activeMode === "aram" && selectedClassicChampion ? 2 : 1;
   const subviewMotionClass = useSubviewTransition(subviewKey, subviewRank, isActive, "depth");
 
   return (
@@ -181,6 +168,8 @@ export const AramTab = memo(function AramTab({
             onSelectSpellPair={classic?.onSelectSpellPair}
             onSelectRunePage={classic?.onSelectRunePage ?? noop}
             onSelectBuild={classic?.onSelectBuild ?? noop}
+            isFavorite={favoriteChampionIds.has(selectedClassicChampion.id)}
+            onToggleFavorite={onToggleFavoriteChampion ? () => onToggleFavoriteChampion(selectedClassicChampion.id) : undefined}
             motionClassName={subviewMotionClass}
           />
         ) : (

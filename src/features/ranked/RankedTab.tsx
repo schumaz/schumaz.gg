@@ -194,6 +194,8 @@ export const RankedTab = memo(function RankedTab({
           onSelectRunePage={onSelectRunePage}
           onSelectBuild={onSelectBuild}
           onSelectMatchupChampion={onSelectMatchupChampion}
+          isFavorite={favoriteChampionIds.has(selectedChampion.id)}
+          onToggleFavorite={onToggleFavoriteChampion ? () => onToggleFavoriteChampion(selectedChampion.id) : undefined}
           motionClassName={subviewMotionClass}
         />
       ) : (

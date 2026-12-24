@@ -175,6 +175,14 @@ export const AramClassicView = memo(function AramClassicView({
           <div className="tierlist-list-scroll aram-classic-list" data-testid="aram-classic-list">
             {filteredAramChampions.map((champ, index) => (
               <div key={champ.id} className="tierlist-champ-row">
+                {onToggleFavoriteChampion && (
+                  <FavoriteStarButton
+                    championName={champ.name}
+                    isFavorite={favoriteChampionIds.has(champ.id)}
+                    onToggle={() => onToggleFavoriteChampion(champ.id)}
+                    testId={`aram-classic-fav-${champ.key}`}
+                  />
+                )}
                 <button
                   type="button"
                   className="tierlist-champ-row-main"
@@ -209,14 +217,6 @@ export const AramClassicView = memo(function AramClassicView({
                     </span>
                   </div>
                 </button>
-                {onToggleFavoriteChampion && (
-                  <FavoriteStarButton
-                    championName={champ.name}
-                    isFavorite={favoriteChampionIds.has(champ.id)}
-                    onToggle={() => onToggleFavoriteChampion(champ.id)}
-                    testId={`aram-classic-fav-${champ.key}`}
-                  />
-                )}
               </div>
             ))}
           </div>

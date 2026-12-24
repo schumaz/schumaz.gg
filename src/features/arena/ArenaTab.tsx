@@ -180,6 +180,8 @@ export const ArenaTab = memo(function ArenaTab({
           onRetryBuild={onRetryBuild}
           onSelectBuild={onSelectBuild}
           onSelectSynergyChampion={onSelectSynergyChampion}
+          isFavorite={favoriteChampionIds.has(selectedChampion.id)}
+          onToggleFavorite={onToggleFavoriteChampion ? () => onToggleFavoriteChampion(selectedChampion.id) : undefined}
           motionClassName={subviewMotionClass}
         />
       ) : (

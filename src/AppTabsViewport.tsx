@@ -47,16 +47,10 @@ export function AppTabsViewport({
   const tabTransition = useTabTransition(activeTab, disableTabTransitions);
   const hasActiveTransition = tabTransition.enteringTab !== null || tabTransition.exitingTab !== null;
   const visitedTabsRef = useRef<Set<ActiveTab> | null>(null);
-  if (visitedTabsRef.current === null) {
-    visitedTabsRef.current = new Set([activeTab]);
-  }
-  useLayoutEffect(() => {
-    visitedTabsRef.current?.add(activeTab);
-  }, [activeTab]);
+  if (visitedTabsRef.current === null) visitedTabsRef.current = new Set([activeTab]);
+  useLayoutEffect(() => { visitedTabsRef.current?.add(activeTab); }, [activeTab]);
   const isTabVisited = (tab: ActiveTab): boolean =>
-    tab === activeTab ||
-    tab === tabTransition.exitingTab ||
-    Boolean(visitedTabsRef.current?.has(tab));
+    tab === activeTab || tab === tabTransition.exitingTab || Boolean(visitedTabsRef.current?.has(tab));
 
   const openRankedShortcut = ranked.openChampionShortcut;
   const openArenaShortcut = arena.openChampionShortcut;
@@ -83,6 +77,10 @@ export function AppTabsViewport({
   const profileResetKeys = useMemo(() => [playerProfile.profile, lcu.summoner], [playerProfile.profile, lcu.summoner]);
   const runesResetKeys = useMemo(() => [lcu.build, lcu.champSelect], [lcu.build, lcu.champSelect]);
   const activeChampBuildId = lcu.build?.champion_id ?? 0;
+  const activeChampIsFavorite = activeChampBuildId > 0 && favoritesModel.favoriteChampionIds.has(activeChampBuildId);
+  const toggleActiveChampFavorite = useCallback(() => {
+    if (activeChampBuildId > 0) favoritesModel.onToggleFavoriteChampion(activeChampBuildId);
+  }, [activeChampBuildId, favoritesModel.onToggleFavoriteChampion]);
   const activeChampionMastery = useMemo(() => {
     const list = playerProfile.profile?.all_masteries?.length ? playerProfile.profile.all_masteries : playerProfile.profile?.top_masteries;
     return activeChampBuildId > 0 ? (list?.find((m) => m.champion_id === activeChampBuildId) ?? null) : null;
@@ -145,6 +143,8 @@ export function AppTabsViewport({
             onSelectBuild={lcu.handleSelectBuild}
             onSelectLobbySlot={lcu.handleSelectLobbySlot}
             championMastery={activeChampionMastery}
+            isFavorite={activeChampIsFavorite}
+            onToggleFavorite={toggleActiveChampFavorite}
           />
         </TabErrorBoundary>
       )}

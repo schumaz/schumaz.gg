@@ -7,6 +7,7 @@ import {
   SpellMetadata,
 } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FavoriteStarButton } from "../../components/ui/FavoriteControls";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
@@ -34,6 +35,8 @@ interface AramClassicChampionDetailProps {
   onSelectSpellPair?: (pairIndex: number) => void;
   onSelectRunePage: (pageIndex: number) => void;
   onSelectBuild: (index: number) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   motionClassName?: string;
 }
 
@@ -58,6 +61,8 @@ export const AramClassicChampionDetail = memo(function AramClassicChampionDetail
   onSelectSpellPair,
   onSelectRunePage,
   onSelectBuild,
+  isFavorite = false,
+  onToggleFavorite,
   motionClassName,
 }: AramClassicChampionDetailProps) {
   const { t } = useTranslation();
@@ -80,6 +85,8 @@ export const AramClassicChampionDetail = memo(function AramClassicChampionDetail
             queueModeLabel={t("filters.queueAram")}
             isAramMode={true}
             readOnly={true}
+            isFavorite={isFavorite}
+            onToggleFavorite={onToggleFavorite}
           />
 
           <InlineErrorAlert
@@ -153,6 +160,15 @@ export const AramClassicChampionDetail = memo(function AramClassicChampionDetail
                 />
               </div>
               <span className="tierlist-detail-champ-name">{selectedChampion.name}</span>
+              {onToggleFavorite && (
+                <FavoriteStarButton
+                  championName={selectedChampion.name}
+                  isFavorite={isFavorite}
+                  onToggle={onToggleFavorite}
+                  size="hero"
+                  testId="champ-detail-favorite-btn"
+                />
+              )}
             </div>
           </div>
 

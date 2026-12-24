@@ -48,6 +48,14 @@ export const ArenaTierListCard = memo(function ArenaTierListCard({
 
   const renderChampionRow = (champ: ArenaChampionEntry, displayRank: number) => (
     <div key={champ.id} className="tierlist-champ-row">
+      {onToggleFavoriteChampion && (
+        <FavoriteStarButton
+          championName={champ.name}
+          isFavorite={favoriteChampionIds.has(champ.id)}
+          onToggle={() => onToggleFavoriteChampion(champ.id)}
+          testId={`arena-fav-${champ.key}`}
+        />
+      )}
       <button
         type="button"
         className="tierlist-champ-row-main"
@@ -94,14 +102,6 @@ export const ArenaTierListCard = memo(function ArenaTierListCard({
           </span>
         </div>
       </button>
-      {onToggleFavoriteChampion && (
-        <FavoriteStarButton
-          championName={champ.name}
-          isFavorite={favoriteChampionIds.has(champ.id)}
-          onToggle={() => onToggleFavoriteChampion(champ.id)}
-          testId={`arena-fav-${champ.key}`}
-        />
-      )}
     </div>
   );
 

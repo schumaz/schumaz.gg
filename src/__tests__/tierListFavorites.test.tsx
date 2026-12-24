@@ -144,6 +144,8 @@ describe("Tier List Favorites (FEAT-04.2)", () => {
 
     const { unmount } = render(<RankedHarness />);
     const ahriStar = screen.getByTestId("ranked-fav-mid-ahri");
+    const ahriRowMain = screen.getByTestId("ranked-champ-mid-ahri");
+    expect(ahriStar.compareDocumentPosition(ahriRowMain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(ahriStar).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(ahriStar);
     expect(ahriStar).toHaveAttribute("aria-pressed", "true");
@@ -187,7 +189,10 @@ describe("Tier List Favorites (FEAT-04.2)", () => {
     }
 
     render(<ArenaHarness />);
-    fireEvent.click(screen.getByTestId("arena-fav-lulu"));
+    const luluStar = screen.getByTestId("arena-fav-lulu");
+    const luluRowMain = screen.getByTestId("arena-champ-lulu");
+    expect(luluStar.compareDocumentPosition(luluRowMain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(luluStar);
     expect(onSelectArena).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("arena-favorites-filter"));
     expect(screen.getByTestId("arena-champ-lulu")).toBeInTheDocument();
@@ -201,6 +206,8 @@ describe("Tier List Favorites (FEAT-04.2)", () => {
     fireEvent.click(screen.getByTestId("aram-classic-favorites-filter"));
 
     const classicStar = screen.getByTestId("aram-classic-fav-swain");
+    const classicRowMain = screen.getByTestId("aram-classic-champ-swain");
+    expect(classicStar.compareDocumentPosition(classicRowMain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(classicStar);
     expect(classicStar).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByTestId("aram-classic-favorites-filter"));
@@ -210,6 +217,8 @@ describe("Tier List Favorites (FEAT-04.2)", () => {
 
     render(<ControlledAramFavorites mode="aram_mayhem" />);
     const mayhemStar = screen.getByTestId("mayhem-fav-ahri");
+    const mayhemRowMain = screen.getByTestId("mayhem-champ-ahri");
+    expect(mayhemStar.compareDocumentPosition(mayhemRowMain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(mayhemStar);
     expect(mayhemStar).toHaveAttribute("aria-pressed", "true");
     const mayhemFilter = screen.getByTestId("aram-mayhem-favorites-filter");

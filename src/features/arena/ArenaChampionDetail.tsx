@@ -3,6 +3,7 @@ import type { ArenaChampionEntry, ChampionBuild } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { ArenaAugmentsCard } from "../../components/ui/ArenaAugmentsCard";
 import { ArenaSynergiesCard } from "../../components/ui/ArenaSynergiesCard";
+import { FavoriteStarButton } from "../../components/ui/FavoriteControls";
 import { FiltersHeader } from "../../components/ui/FiltersHeader";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { ItemBlocks } from "../../components/ui/ItemBlocks";
@@ -23,6 +24,8 @@ interface ArenaChampionDetailProps {
   onRetryBuild: () => void;
   onSelectBuild: (index: number) => void;
   onSelectSynergyChampion: (championId: number) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   motionClassName?: string;
 }
 
@@ -41,6 +44,8 @@ export function ArenaChampionDetail({
   onRetryBuild,
   onSelectBuild,
   onSelectSynergyChampion,
+  isFavorite = false,
+  onToggleFavorite,
   motionClassName,
 }: ArenaChampionDetailProps) {
   const { t } = useTranslation();
@@ -62,6 +67,8 @@ export function ArenaChampionDetail({
             statusTagText={detailStatusTag}
             queueModeLabel={t("filters.queueArena")}
             readOnly={true}
+            isFavorite={isFavorite}
+            onToggleFavorite={onToggleFavorite}
           />
 
           <InlineErrorAlert
@@ -130,6 +137,15 @@ export function ArenaChampionDetail({
                 />
               </div>
               <span className="tierlist-detail-champ-name">{selectedChampion.name}</span>
+              {onToggleFavorite && (
+                <FavoriteStarButton
+                  championName={selectedChampion.name}
+                  isFavorite={isFavorite}
+                  onToggle={onToggleFavorite}
+                  size="hero"
+                  testId="champ-detail-favorite-btn"
+                />
+              )}
             </div>
           </div>
 

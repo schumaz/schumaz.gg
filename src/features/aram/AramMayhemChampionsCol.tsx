@@ -103,6 +103,14 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
             const isSelected = champ.key === selectedChampionKey;
             return (
               <div key={champ.id} className={`aram-mayhem-champ-row ${isSelected ? "selected" : ""}`}>
+                {onToggleFavoriteChampion && (
+                  <FavoriteStarButton
+                    championName={champ.name}
+                    isFavorite={favoriteChampionIds.has(champ.id)}
+                    onToggle={() => onToggleFavoriteChampion(champ.id)}
+                    testId={`mayhem-fav-${champ.key}`}
+                  />
+                )}
                 <button
                   type="button"
                   className={`tierlist-champ-row-main${isSelected ? " selected" : ""}`}
@@ -118,14 +126,6 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
                     {getChampionTierLabel(champ.tier)}
                   </span>
                 </button>
-                {onToggleFavoriteChampion && (
-                  <FavoriteStarButton
-                    championName={champ.name}
-                    isFavorite={favoriteChampionIds.has(champ.id)}
-                    onToggle={() => onToggleFavoriteChampion(champ.id)}
-                    testId={`mayhem-fav-${champ.key}`}
-                  />
-                )}
               </div>
             );
           })

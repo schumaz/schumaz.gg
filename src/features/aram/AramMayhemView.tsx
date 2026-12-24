@@ -3,6 +3,7 @@ import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import { AramAugmentEntry, AramChampionRank, AramMode, ChampionBuild, FlashKeyPreference, SpellMetadata } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { FavoriteStarButton } from "../../components/ui/FavoriteControls";
 import { SkillOrderPopover } from "../../components/ui/SkillOrderPopover";
 import { AramMayhemPanel, AugmentRarityFilter, getChampionTierClass, getChampionTierLabel } from "./aramHelpers";
 import { AramMayhemAugmentsPanel } from "./AramMayhemAugmentsPanel";
@@ -115,7 +116,18 @@ export const AramMayhemView = memo(function AramMayhemView({
                     </div>
                   )}
                   <div className="aram-hero-meta">
-                    <h3 className="aram-panel-title">{selectedChampion?.name ?? selectedChampionKey}</h3>
+                    <div className="aram-hero-title-row">
+                      <h3 className="aram-panel-title">{selectedChampion?.name ?? selectedChampionKey}</h3>
+                      {onToggleFavoriteChampion && selectedChampion && (
+                        <FavoriteStarButton
+                          championName={selectedChampion.name}
+                          isFavorite={favoriteChampionIds?.has(selectedChampion.id) ?? false}
+                          onToggle={() => onToggleFavoriteChampion(selectedChampion.id)}
+                          size="hero"
+                          testId="mayhem-hero-favorite-btn"
+                        />
+                      )}
+                    </div>
                     <span className="aram-hero-sub">
                       {activePanel === "build" ? t("aram.mayhemBuildSubtitle") : t("aram.augmentsSubtitle")}
                     </span>
