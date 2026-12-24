@@ -241,16 +241,16 @@ pub fn build_unified_build_options_with_cls(
     damage_type: &str,
     _position: &str,
 ) -> Vec<UnifiedBuildOption> {
-    let all_for_tear: Vec<ItemStatEntry> = core_entries
-        .iter()
-        .chain(fourth_entries.iter())
-        .chain(fifth_entries.iter())
-        .chain(sixth_entries.iter())
-        .chain(candidate_entries.iter())
-        .chain(extra_entries.iter())
-        .cloned()
-        .collect();
-    let tear_upgrade = resolve_tear_to_completed_item_in(cls, &all_for_tear);
+    let tear_upgrade = resolve_tear_to_completed_item_in(
+        cls,
+        core_entries
+            .iter()
+            .chain(fourth_entries.iter())
+            .chain(fifth_entries.iter())
+            .chain(sixth_entries.iter())
+            .chain(candidate_entries.iter())
+            .chain(extra_entries.iter()),
+    );
 
     let cand_ids: Vec<i32> = candidate_entries
         .iter()

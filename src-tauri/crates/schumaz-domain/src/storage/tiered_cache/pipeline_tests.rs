@@ -154,3 +154,97 @@ async fn test_tiered_cache_resolve_with_disk_pipeline_ram_singleflight_disk_and_
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[derive(Debug, Serialize, Deserialize)]
+struct CountedDiskPayload {
+    id: u32,
+    #[serde(skip)]
+    clones: Option<Arc<AtomicUsize>>,
+}
+
+impl Clone for CountedDiskPayload {
+    fn clone(&self) -> Self {
+        if let Some(ref counter) = self.clones {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }
+        Self {
+            id: self.id,
+            clones: self.clones.clone(),
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_resolve_with_disk_avoids_redundant_clones_without_waiters() {
+    let dir = std::env::temp_dir().join(format!(
+        "schumazgg_tiered_clone_test_{}_{}",
+        std::process::id(),
+        next_test_seq()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    let file_path = dir.join("lux.lz4");
+    let cache: TieredCache<String, CountedDiskPayload> = TieredCache::new();
+
+    // 1. Uncached network fetch with no waiters performs zero payload clones.
+    let uncached_clones = Arc::new(AtomicUsize::new(0));
+    let uncached = cache
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: "lux-uncached".to_string(),
+                ram_ttl: Some(Duration::from_secs(60)),
+                disk_path: None,
+            },
+            |e| Some(e.payload),
+            |_| None,
+            |_| {
+                let c = Arc::clone(&uncached_clones);
+                async move {
+                    Ok(TieredFetchOutcome::network_uncached(CountedDiskPayload {
+                        id: 1,
+                        clones: Some(c),
+                    }))
+                }
+            },
+            |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(uncached.id, 1);
+    assert_eq!(uncached_clones.load(Ordering::SeqCst), 0);
+
+    // 2. Disk + RAM persisted fetch with no waiters clones once (shared across disk encode and RAM).
+    let persisted_clones = Arc::new(AtomicUsize::new(0));
+    let persisted = cache
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: "lux".to_string(),
+                ram_ttl: Some(Duration::from_secs(60)),
+                disk_path: Some(&file_path),
+            },
+            |e| Some(e.payload),
+            |_| None,
+            |_| {
+                let c = Arc::clone(&persisted_clones);
+                async move {
+                    Ok(TieredFetchOutcome::network_persisted(
+                        CountedDiskPayload {
+                            id: 2,
+                            clones: Some(c),
+                        },
+                        "16.22",
+                        1_700_000_000,
+                        None,
+                    ))
+                }
+            },
+            |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(persisted.id, 2);
+    assert_eq!(persisted_clones.load(Ordering::SeqCst), 1);
+    assert_eq!(cache.ram_len(), 1);
+    assert!(file_path.exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}

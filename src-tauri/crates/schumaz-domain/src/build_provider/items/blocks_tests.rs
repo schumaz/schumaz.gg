@@ -246,12 +246,12 @@ fn test_situational_items_filtered_and_sorted_by_play() {
 fn test_sparse_build_does_not_pad_hardcoded_fallback_items() {
     let blocks = build_5_item_blocks_with_cls(
         &ItemClassificationCache::default(),
-        vec![ItemStatEntry { ids: vec![1056], play: 100, win: 55, pick_rate: 1.0 }],
-        vec![ItemStatEntry { ids: vec![3020], play: 100, win: 55, pick_rate: 1.0 }],
-        vec![ItemStatEntry { ids: vec![3118, 4645], play: 100, win: 55, pick_rate: 1.0 }],
-        vec![],
-        vec![],
-        vec![],
+        &[ItemStatEntry { ids: vec![1056], play: 100, win: 55, pick_rate: 1.0 }],
+        &[ItemStatEntry { ids: vec![3020], play: 100, win: 55, pick_rate: 1.0 }],
+        &[ItemStatEntry { ids: vec![3118, 4645], play: 100, win: 55, pick_rate: 1.0 }],
+        &[],
+        &[],
+        &[],
         "AP",
         "mid",
     );
@@ -276,16 +276,16 @@ fn test_build_5_item_blocks_never_includes_two_tear_items_in_final_build() {
     // Case 1: core already includes Archangel's Staff (3003) -> slots 4..6 skip 3004, 3119, and 2526
     let blocks_core_tear = build_5_item_blocks_with_cls(
         &cls,
-        vec![entry(vec![1056, 2003], 1000)],
-        vec![entry(vec![3020], 1000)],
-        vec![
+        &[entry(vec![1056, 2003], 1000)],
+        &[entry(vec![3020], 1000)],
+        &[
             entry(vec![3003, 3089, 4645], 20000),
             entry(vec![2526], 9000),
             entry(vec![3102], 3000),
         ],
-        vec![entry(vec![3004], 8000), entry(vec![3157], 4000)],
-        vec![entry(vec![3119], 7000), entry(vec![3135], 3500)],
-        vec![],
+        &[entry(vec![3004], 8000), entry(vec![3157], 4000)],
+        &[entry(vec![3119], 7000), entry(vec![3135], 3500)],
+        &[],
         "AP",
         "mid",
     );
@@ -303,16 +303,16 @@ fn test_build_5_item_blocks_never_includes_two_tear_items_in_final_build() {
     // Case 2: core has no Tear item, 4th slot adds Manamune (3004) -> 5th/6th/fallback skip other Tear items
     let blocks_depth_tear = build_5_item_blocks_with_cls(
         &cls,
-        vec![entry(vec![1055, 2003], 1000)],
-        vec![entry(vec![3047], 1000)],
-        vec![
+        &[entry(vec![1055, 2003], 1000)],
+        &[entry(vec![3047], 1000)],
+        &[
             entry(vec![3078, 3053, 3742], 20000),
             entry(vec![3003], 9000),
             entry(vec![3065], 3000),
         ],
-        vec![entry(vec![3004], 8000)],
-        vec![entry(vec![3119], 7000), entry(vec![3071], 4000)],
-        vec![],
+        &[entry(vec![3004], 8000)],
+        &[entry(vec![3119], 7000), entry(vec![3071], 4000)],
+        &[],
         "AD",
         "top",
     );

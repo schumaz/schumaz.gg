@@ -154,14 +154,14 @@ pub(super) fn assemble_analysis_items(
         }
     }
 
-    let all_for_tear: Vec<ItemStatEntry> = candidate_entries
-        .iter()
-        .chain(fourth_entries.iter())
-        .chain(fifth_entries.iter())
-        .chain(sixth_entries.iter())
-        .cloned()
-        .collect();
-    let tear_upgrade = resolve_tear_to_completed_item_in(&cls, &all_for_tear);
+    let tear_upgrade = resolve_tear_to_completed_item_in(
+        &cls,
+        candidate_entries
+            .iter()
+            .chain(fourth_entries.iter())
+            .chain(fifth_entries.iter())
+            .chain(sixth_entries.iter()),
+    );
     normalize_tear_entries(&cls, &mut core_entries, tear_upgrade);
     normalize_tear_entries(&cls, &mut candidate_entries, tear_upgrade);
     normalize_tear_entries(&cls, &mut fourth_entries, tear_upgrade);
@@ -170,16 +170,16 @@ pub(super) fn assemble_analysis_items(
 
     let item_blocks = build_5_item_blocks_with_cls(
         &cls,
-        starter_entries,
-        boot_entries,
-        candidate_entries.clone(),
-        fourth_entries.clone(),
-        fifth_entries.clone(),
-        sixth_entries.clone(),
+        &starter_entries,
+        &boot_entries,
+        &candidate_entries,
+        &fourth_entries,
+        &fifth_entries,
+        &sixth_entries,
         damage_type,
         position,
     );
-    let general_situational = item_blocks.get(4).map(|b| b.item_ids.clone()).unwrap_or_default();
+    let general_situational = item_blocks.get(4).map(|b| b.item_ids.as_slice()).unwrap_or(&[]);
     let build_options = build_unified_build_options_with_cls(
         &cls,
         &core_entries,
@@ -188,7 +188,7 @@ pub(super) fn assemble_analysis_items(
         &sixth_entries,
         &candidate_entries,
         &[],
-        &general_situational,
+        general_situational,
         damage_type,
         position,
     );

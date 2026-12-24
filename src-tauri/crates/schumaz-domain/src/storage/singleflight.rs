@@ -58,10 +58,18 @@ impl<K, V> InFlightGuard<'_, K, V>
 where
     K: Eq + Hash + Clone,
 {
-    pub fn complete(mut self, value: V) {
+    pub fn complete(self, value: V) {
+        self.complete_with(|| value);
+    }
+
+    /// Removes the in-flight key before checking subscribers and skips invoking `f`
+    /// when no waiters remain subscribed (`receiver_count() == 0`).
+    pub fn complete_with(mut self, f: impl FnOnce() -> V) {
         self.flight.remove_if_matches(&self.key, self.id);
-        let _ = self.tx.send(Some(value));
         self.completed = true;
+        if self.tx.receiver_count() > 0 {
+            let _ = self.tx.send(Some(f()));
+        }
     }
 }
 
@@ -125,7 +133,7 @@ where
             match self.acquire_or_subscribe(&key) {
                 FlightStep::Lead(guard) => {
                     let result = work().await;
-                    guard.complete(result.clone());
+                    guard.complete_with(|| result.clone());
                     return result;
                 }
                 FlightStep::Wait(mut rx) => loop {
@@ -193,5 +201,141 @@ mod tests {
         assert_eq!(calls_b.load(Ordering::SeqCst), 1);
         assert_eq!(results[..5], vec![Ok(42); 5]);
         assert_eq!(results[5], Ok(99));
+    }
+
+    #[test]
+    fn test_complete_with_skips_closure_without_active_waiters_and_runs_once_with_waiter() {
+        let flight = Singleflight::<String, i32>::new();
+        let key = "k".to_string();
+
+        // 1. No waiters subscribed: key is removed and closure is never invoked.
+        let calls = AtomicUsize::new(0);
+        let FlightStep::Lead(guard) = flight.acquire_or_subscribe(&key) else {
+            panic!("expected leader for empty key");
+        };
+        guard.complete_with(|| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            10
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 2. Waiter subscribed and dropped before completion: closure is skipped.
+        let FlightStep::Lead(guard) = flight.acquire_or_subscribe(&key) else {
+            panic!("expected leader after previous key removal");
+        };
+        let FlightStep::Wait(rx) = flight.acquire_or_subscribe(&key) else {
+            panic!("expected waiter while key is in-flight");
+        };
+        drop(rx);
+        guard.complete_with(|| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            20
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        // 3. Active waiter subscribed: closure runs once and delivers value.
+        let FlightStep::Lead(guard) = flight.acquire_or_subscribe(&key) else {
+            panic!("expected leader after second completion");
+        };
+        let FlightStep::Wait(mut rx) = flight.acquire_or_subscribe(&key) else {
+            panic!("expected waiter");
+        };
+        guard.complete_with(|| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            42
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(*rx.borrow_and_update(), Some(42));
+        assert!(matches!(
+            flight.acquire_or_subscribe(&key),
+            FlightStep::Lead(_)
+        ));
+    }
+
+    #[derive(Debug)]
+    struct CountedValue {
+        value: i32,
+        clones: Arc<AtomicUsize>,
+    }
+
+    impl Clone for CountedValue {
+        fn clone(&self) -> Self {
+            self.clones.fetch_add(1, Ordering::SeqCst);
+            Self {
+                value: self.value,
+                clones: Arc::clone(&self.clones),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_singleflight_run_skips_clone_without_waiters_and_shares_with_waiter() {
+        let flight = Arc::new(Singleflight::<String, CountedValue>::new());
+
+        // Solo leader must not clone the produced value.
+        let solo_clones = Arc::new(AtomicUsize::new(0));
+        let solo = flight
+            .run("solo".to_string(), || {
+                let c = Arc::clone(&solo_clones);
+                async move { CountedValue { value: 7, clones: c } }
+            })
+            .await;
+        assert_eq!(solo.value, 7);
+        assert_eq!(solo_clones.load(Ordering::SeqCst), 0);
+
+        // Concurrent waiter triggers a single broadcast clone from the leader + waiter read.
+        let shared_clones = Arc::new(AtomicUsize::new(0));
+        let leader_started = Arc::new(tokio::sync::Notify::new());
+        let release_leader = Arc::new(tokio::sync::Notify::new());
+
+        let f_lead = Arc::clone(&flight);
+        let c_lead = Arc::clone(&shared_clones);
+        let started = Arc::clone(&leader_started);
+        let release = Arc::clone(&release_leader);
+        let lead_handle = tokio::spawn(async move {
+            f_lead
+                .run("shared".to_string(), || {
+                    let c = Arc::clone(&c_lead);
+                    let started = Arc::clone(&started);
+                    let release = Arc::clone(&release);
+                    async move {
+                        started.notify_one();
+                        release.notified().await;
+                        CountedValue { value: 99, clones: c }
+                    }
+                })
+                .await
+        });
+
+        leader_started.notified().await;
+        let f_wait = Arc::clone(&flight);
+        let c_wait = Arc::clone(&shared_clones);
+        let wait_handle = tokio::spawn(async move {
+            f_wait
+                .run("shared".to_string(), || {
+                    let c = Arc::clone(&c_wait);
+                    async move {
+                        panic!("waiter must not execute work: {:?}", c);
+                    }
+                })
+                .await
+        });
+
+        // Wait until the waiter task has subscribed before releasing the leader.
+        while {
+            let guard = flight.in_flight.lock().unwrap();
+            guard
+                .get("shared")
+                .is_none_or(|entry| entry.tx.receiver_count() == 0)
+        } {
+            tokio::task::yield_now().await;
+        }
+        release_leader.notify_one();
+
+        let lead_res = lead_handle.await.unwrap();
+        let wait_res = wait_handle.await.unwrap();
+        assert_eq!(lead_res.value, 99);
+        assert_eq!(wait_res.value, 99);
+        assert_eq!(shared_clones.load(Ordering::SeqCst), 2);
     }
 }

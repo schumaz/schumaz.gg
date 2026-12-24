@@ -204,28 +204,56 @@ where
                 if let Some(ref env) = disk_env
                     && let Some(hit) = validate_disk(env)
                 {
-                    self.insert_ram_with_ttl(
-                        key.clone(),
-                        hit.patch,
-                        hit.payload.clone(),
-                        hit.ram_max_ttl,
-                    );
+                    if self.max_entries() > 0 {
+                        self.insert_ram_with_ttl(
+                            key.clone(),
+                            hit.patch,
+                            hit.payload.clone(),
+                            hit.ram_max_ttl,
+                        );
+                    }
                     return Ok((hit.payload, TieredResolutionSource::DiskHit));
                 }
 
                 let outcome = fetch(disk_env).await?;
                 if let Some(write) = outcome.cache_write {
+                    let has_ram = self.max_entries() > 0;
                     if let (Some(path), Some(created_at)) = (disk_path, write.disk_created_at) {
-                        let _ = self
-                            .write_disk_at_async(path, &write.patch, &outcome.payload, created_at)
-                            .await;
+                        if has_ram {
+                            let (_res, returned) = self
+                                .write_disk_returning_at_async(
+                                    path,
+                                    write.patch,
+                                    outcome.payload.clone(),
+                                    created_at,
+                                )
+                                .await;
+                            if let Some((patch, payload)) = returned {
+                                self.insert_ram_with_ttl(
+                                    key.clone(),
+                                    patch,
+                                    payload,
+                                    write.ram_max_ttl,
+                                );
+                            }
+                        } else {
+                            let _ = self
+                                .write_disk_at_async(
+                                    path,
+                                    &write.patch,
+                                    &outcome.payload,
+                                    created_at,
+                                )
+                                .await;
+                        }
+                    } else if has_ram {
+                        self.insert_ram_with_ttl(
+                            key.clone(),
+                            write.patch,
+                            outcome.payload.clone(),
+                            write.ram_max_ttl,
+                        );
                     }
-                    self.insert_ram_with_ttl(
-                        key.clone(),
-                        write.patch,
-                        outcome.payload.clone(),
-                        write.ram_max_ttl,
-                    );
                 }
 
                 Ok((outcome.payload, outcome.source))

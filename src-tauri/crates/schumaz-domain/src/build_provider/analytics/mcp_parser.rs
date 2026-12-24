@@ -184,14 +184,14 @@ pub fn parse_opgg_mcp_text_for_mode_with_ddragon(
     );
     let damage_type = damage_type_owned.as_str();
 
-    let all_for_tear: Vec<ItemStatEntry> = candidate_entries
-        .iter()
-        .chain(fourth_entries.iter())
-        .chain(fifth_entries.iter())
-        .chain(sixth_entries.iter())
-        .cloned()
-        .collect();
-    let tear_upgrade = resolve_tear_to_completed_item_in(&cls, &all_for_tear);
+    let tear_upgrade = resolve_tear_to_completed_item_in(
+        &cls,
+        candidate_entries
+            .iter()
+            .chain(fourth_entries.iter())
+            .chain(fifth_entries.iter())
+            .chain(sixth_entries.iter()),
+    );
 
     let normalize_entries = |entries: &mut Vec<ItemStatEntry>| {
         for entry in entries.iter_mut() {
@@ -208,19 +208,19 @@ pub fn parse_opgg_mcp_text_for_mode_with_ddragon(
 
     let item_blocks = build_5_item_blocks_with_cls(
         &cls,
-        starter_entries,
-        boot_entries,
-        candidate_entries.clone(),
-        fourth_entries.clone(),
-        fifth_entries.clone(),
-        sixth_entries.clone(),
+        &starter_entries,
+        &boot_entries,
+        &candidate_entries,
+        &fourth_entries,
+        &fifth_entries,
+        &sixth_entries,
         damage_type,
         position,
     );
     let general_situational = item_blocks
         .get(4)
-        .map(|b| b.item_ids.clone())
-        .unwrap_or_default();
+        .map(|b| b.item_ids.as_slice())
+        .unwrap_or(&[]);
 
     let build_options = build_unified_build_options_with_cls(
         &cls,
@@ -230,7 +230,7 @@ pub fn parse_opgg_mcp_text_for_mode_with_ddragon(
         &sixth_entries,
         &candidate_entries,
         &[],
-        &general_situational,
+        general_situational,
         damage_type,
         position,
     );

@@ -1,5 +1,6 @@
 use std::hash::Hash;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -97,5 +98,34 @@ where
             encode_lz4_envelope_at(&patch_owned, &payload_owned, created_at_unix)
         })
         .await
+    }
+
+    /// Async disk write that borrows `patch` and `payload` on the blocking encoder thread and
+    /// hands ownership back afterward so the caller can move them directly into L1 RAM without
+    /// a second deep clone.
+    pub(super) async fn write_disk_returning_at_async(
+        &self,
+        path: &Path,
+        patch: String,
+        payload: V,
+        created_at_unix: u64,
+    ) -> (Result<(), String>, Option<(String, V)>) {
+        let slot = Arc::new(Mutex::new(Some((patch, payload))));
+        let slot_for_task = Arc::clone(&slot);
+        let res = atomic_write_with_producer_async(path, move || {
+            let guard = slot_for_task
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some((ref patch_ref, ref payload_ref)) = *guard else {
+                return Err("Missing payload for disk cache write".to_string());
+            };
+            encode_lz4_envelope_at(patch_ref, payload_ref, created_at_unix)
+        })
+        .await;
+        let returned = slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        (res, returned)
     }
 }

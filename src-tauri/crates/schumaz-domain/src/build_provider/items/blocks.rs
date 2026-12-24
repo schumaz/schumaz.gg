@@ -50,12 +50,12 @@ pub fn build_5_item_blocks_with_depth_lists(
     let cls = snapshot_dynamic_item_classifications();
     build_5_item_blocks_with_cls(
         &cls,
-        starter_entries,
-        boot_entries,
-        candidate_entries,
-        fourth_entries,
-        fifth_entries,
-        sixth_entries,
+        &starter_entries,
+        &boot_entries,
+        &candidate_entries,
+        &fourth_entries,
+        &fifth_entries,
+        &sixth_entries,
         damage_type,
         position,
     )
@@ -66,26 +66,26 @@ pub fn build_5_item_blocks_with_depth_lists(
 #[allow(clippy::too_many_arguments)]
 pub fn build_5_item_blocks_with_cls(
     cls: &ItemClassificationCache,
-    starter_entries: Vec<ItemStatEntry>,
-    boot_entries: Vec<ItemStatEntry>,
-    candidate_entries: Vec<ItemStatEntry>,
-    fourth_entries: Vec<ItemStatEntry>,
-    fifth_entries: Vec<ItemStatEntry>,
-    sixth_entries: Vec<ItemStatEntry>,
+    starter_entries: &[ItemStatEntry],
+    boot_entries: &[ItemStatEntry],
+    candidate_entries: &[ItemStatEntry],
+    fourth_entries: &[ItemStatEntry],
+    fifth_entries: &[ItemStatEntry],
+    sixth_entries: &[ItemStatEntry],
     damage_type: &str,
     position: &str,
 ) -> Vec<ItemBlock> {
-    let starter_ids = select_starter_items(cls, &starter_entries, damage_type, position);
+    let starter_ids = select_starter_items(cls, starter_entries, damage_type, position);
 
     // Detect confirmed Tear legendary upgrade from payload entries (never inventing one from raw 3070)
-    let all_entries_for_tear: Vec<ItemStatEntry> = candidate_entries
-        .iter()
-        .chain(fourth_entries.iter())
-        .chain(fifth_entries.iter())
-        .chain(sixth_entries.iter())
-        .cloned()
-        .collect();
-    let tear_upgrade = resolve_tear_to_completed_item_in(cls, &all_entries_for_tear);
+    let tear_upgrade = resolve_tear_to_completed_item_in(
+        cls,
+        candidate_entries
+            .iter()
+            .chain(fourth_entries.iter())
+            .chain(fifth_entries.iter())
+            .chain(sixth_entries.iter()),
+    );
 
     // Future-proof contextual sets directly from OP.GG structures:
     let known_boots: HashSet<i32> = boot_entries
@@ -135,8 +135,8 @@ pub fn build_5_item_blocks_with_cls(
 
     // 2. 3 Botas Mais Feitas: Always ranked by absolute games played (play count descending)
     let boots_list = select_top_boots(
-        &boot_entries,
-        &candidate_entries,
+        boot_entries,
+        candidate_entries,
         &is_boot,
         &is_starter,
         &is_comp,
@@ -244,7 +244,7 @@ pub fn build_5_item_blocks_with_cls(
             None
         };
 
-    for depth_list in [&fourth_entries, &fifth_entries, &sixth_entries] {
+    for depth_list in [fourth_entries, fifth_entries, sixth_entries] {
         if final_build.len() < 6
             && let Some(item_id) = pick_top_from_depth_list(depth_list, &final_build, has_tear)
         {

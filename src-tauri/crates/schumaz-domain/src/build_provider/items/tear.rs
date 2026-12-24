@@ -20,9 +20,9 @@ pub fn is_tear_completed_item(id: i32) -> bool {
 /// Detects the champion's most-played completed purchasable Tear legendary item across payload entries.
 /// Returns `None` when no completed/evolved Tear item appears anywhere in `entries`, so raw Tear
 /// components bought solely for early mana never invent a Tear legendary.
-pub fn resolve_tear_to_completed_item_in(
+pub fn resolve_tear_to_completed_item_in<'a>(
     cls: &ItemClassificationCache,
-    entries: &[ItemStatEntry],
+    entries: impl IntoIterator<Item = &'a ItemStatEntry>,
 ) -> Option<i32> {
     let mut play_by_item: HashMap<i32, (i64, usize)> = HashMap::new();
     let mut seen_counter = 0usize;

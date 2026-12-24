@@ -1,5 +1,5 @@
 use super::super::analytics::versions::derive_patch_major_minor;
-use super::super::items::get_dynamic_item_classifications;
+use super::super::items::snapshot_dynamic_item_classifications;
 use super::super::models::{DDRAGON_ITEM_TOOLTIPS_VERSION, DataDragonCache};
 use super::augment_interpolate::has_raw_riot_augment_markup;
 use crate::build_provider::analytics::aram::is_internal_augment_key;
@@ -169,7 +169,10 @@ pub(super) fn needs_ddragon_backfill(cache: &DataDragonCache, is_official_cdn: b
                 .arena_augments
                 .values()
                 .any(|a| a.ability_slot.is_some())
-            || get_dynamic_item_classifications().is_some_and(|cls| cls.map30_items.is_empty()));
+            || {
+                let cls = snapshot_dynamic_item_classifications();
+                !cls.is_empty() && cls.map30_items.is_empty()
+            });
 
     let needs_tooltips = cache.items.is_empty()
         || needs_item_tooltips_backfill(cache)

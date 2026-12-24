@@ -44,6 +44,13 @@ fn test_resolve_tear_to_completed_item_from_payload_entries() {
         resolve_tear_to_completed_item(&weighted_entries),
         Some(2526)
     );
+    assert_eq!(
+        resolve_tear_to_completed_item_in(
+            &ItemClassificationCache::default(),
+            weighted_entries[..1].iter().chain(weighted_entries[1..].iter()),
+        ),
+        Some(2526)
+    );
 }
 
 #[test]
