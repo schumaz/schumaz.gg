@@ -164,12 +164,12 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
 
     await waitFor(() => {
       expect(screen.getByTestId("status-connected")).toBeInTheDocument();
-      expect(screen.getByTestId("view-all-masteries-btn")).toBeInTheDocument();
+      expect(screen.getByTestId("profile-subtab-masteries")).toBeInTheDocument();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
+    fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
     expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
 
     await act(async () => {

@@ -30,7 +30,7 @@ describe("ProfileTab Component", () => {
     expect(screen.queryByTestId("profile-waiting-client-dots")).not.toBeInTheDocument();
   });
 
-  it("renders summoner icon, level, ranked stats with crest icons on the right, top 3 masteries, and 10 matches", () => {
+  it("renders summoner icon, level, ranked stats with crest icons on the right, latest matches, masteries sub-tab, and 10 matches", () => {
     const { container } = render(
       <ProfileTab
         summoner={mockSummoner}
@@ -82,13 +82,15 @@ describe("ProfileTab Component", () => {
       "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-shared-components/global/default/images/unranked.png"
     );
 
-    expect(screen.getByTestId("mastery-item-1")).toHaveTextContent("Ahri");
-    expect(screen.getByTestId("mastery-item-2")).toHaveTextContent("Zed");
-    expect(screen.getByTestId("mastery-item-3")).toHaveTextContent("Yasuo");
-
+    expect(screen.getByTestId("overview-latest-matches")).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^overview-latest-match-/)).toHaveLength(5);
     expect(screen.getByTestId("winloss-donut-svg")).toHaveTextContent("60%");
     expect(screen.getByTestId("win-count")).toHaveTextContent("6");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("4");
+    fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
+    expect(screen.getByTestId("mastery-catalog-item-103")).toHaveTextContent("Ahri");
+    expect(screen.getByTestId("mastery-catalog-item-238")).toHaveTextContent("Zed");
+    expect(screen.getByTestId("mastery-catalog-item-157")).toHaveTextContent("Yasuo");
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(10);
   });

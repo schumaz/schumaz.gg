@@ -202,7 +202,7 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     const props = { profile: mockProfile, loading: false, errorMsg: null, onRefresh: vi.fn(), isActive: true };
     const { rerender } = render(<ProfileTab summoner={null} {...props} />);
 
-    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
+    fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
     expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 

@@ -221,8 +221,8 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
     expect(screen.getByTestId("profile-subpanel-overview")).toBeInTheDocument();
 
-    // Switch to Masteries sub-tab via "Ver todas" button: `/` focuses mastery search, Mouse Back returns to Overview
-    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
+    // Switch to Masteries sub-tab: `/` focuses mastery search, Mouse Back returns to Overview
+    fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
     expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
     const masterySearch = screen.getByLabelText("Buscar campeão por nome") as HTMLInputElement;
