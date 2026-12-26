@@ -136,13 +136,9 @@
 }
 
 /* Top-Level Tab Directional Transitions */
-/* Profile uses an opacity-only crossfade so glass backdrop-filter layers stay locked to their
-   final wallpaper coordinates from frame 0 (0ms blur pop-in, zero per-frame re-sampling). */
-.tabs-viewport[data-transition-dir][data-entering-tab="profile"] > [data-tab="profile"].active-tab {
-  will-change: opacity;
-  animation: tabFadeEnter var(--motion-tab-enter-duration) var(--motion-ease-enter) both;
-}
-
+/* Entering Profile is instant (no data-transition-dir attrs) so glass backdrop-filter layers
+   never sit inside a Backdrop Root (opacity/will-change) and render exact blur from frame 0.
+   Exiting Profile still uses an opacity-only fade without transform re-sampling. */
 .tabs-viewport[data-transition-dir][data-exiting-tab="profile"] > [data-tab="profile"].inactive-tab {
   visibility: visible;
   pointer-events: none;

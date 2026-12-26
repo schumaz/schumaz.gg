@@ -108,6 +108,13 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("32px");
     expect(screen.getByTestId("winloss-chart-card")).not.toHaveAttribute("style");
 
+    fireEvent.click(screen.getByTestId("profile-subtab-matches"));
+    expect(screen.getByTestId("profile-subpanel-matches").className).toBe("profile-subtab-stage");
+    fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
+    expect(screen.getByTestId("profile-subpanel-masteries").className).toBe("profile-subtab-stage");
+    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
+    expect(screen.getByTestId("profile-subpanel-overview").className).toBe("profile-subtab-stage");
+
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     fireEvent.click(screen.getByTestId("profile-blur-value"));
     const zeroInput = screen.getByTestId("profile-blur-input");

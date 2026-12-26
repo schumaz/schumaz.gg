@@ -212,12 +212,11 @@ describe("Page & Subview Transitions", () => {
     expect(viewport).toHaveAttribute("data-exiting-tab", "ranked");
     expect(viewport).toHaveAttribute("data-transition-dir", "backward");
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(TAB_TRANSITION_CLEANUP_MS);
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^perfil$/i }));
     expect(viewport).not.toHaveAttribute("data-entering-tab");
     expect(viewport).not.toHaveAttribute("data-exiting-tab");
     expect(viewport).not.toHaveAttribute("data-transition-dir");
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_TRANSITION_CLEANUP_MS); });
   });
 
   it("enforces compositor-only keyframes, parked content-visibility, software fallback, and reduced motion", () => {
@@ -228,11 +227,12 @@ describe("Page & Subview Transitions", () => {
     }
 
     expect(shellViewportPowerCss).toContain('data-exiting-tab="profile"');
-    expect(shellViewportPowerCss).toContain(':not([data-entering-tab="profile"]) .tab-content .card::before');
+    expect(shellViewportPowerCss).toContain(".tabs-viewport[data-transition-dir] .tab-content .card::before");
     expect(shellViewportPowerCss).not.toContain("data-fading-tab");
     expect(shellViewportPowerCss).toMatch(/content-visibility:\s*hidden/);
     expect(shellViewportPowerCss).toMatch(/contain-intrinsic-block-size:\s*600px/);
-    expect(pageTransitionsCss).toMatch(/\.tabs-viewport\[data-transition-dir\]\[data-entering-tab="profile"\]\s*>\s*\[data-tab="profile"\]\.active-tab\s*\{[^}]*animation:\s*tabFadeEnter/);
+    expect(pageTransitionsCss).not.toContain('[data-entering-tab="profile"]');
+    expect(pageTransitionsCss).toMatch(/\.tabs-viewport\[data-transition-dir\]\[data-exiting-tab="profile"\]\s*>\s*\[data-tab="profile"\]\.inactive-tab\s*\{[^}]*animation:\s*tabFadeExit/);
     expect(pageTransitionsCss).not.toMatch(/\.profile-layout\s*\{[^}]*subviewDrillIn/);
     expect(pageTransitionsCss).toMatch(
       /\.gpu-effects-disabled\s+\.tabs-viewport\[data-transition-dir\]\[data-entering-tab\][^}]*animation:\s*tabFadeEnter/
@@ -243,6 +243,7 @@ describe("Page & Subview Transitions", () => {
     expect(pageTransitionsCss).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*animation:\s*none\s*!important;\s*transition:\s*none\s*!important;/
     );
-    expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\s*\{[\s\S]*transition:\s*opacity\s+var\(--motion-wallpaper-enter-duration/);
+    expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\s*\{[^}]*transition:\s*none;/);
+    expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\.is-hidden\s*\{[\s\S]*transition:\s*opacity\s+var\(--motion-wallpaper-exit-duration/);
   });
 });

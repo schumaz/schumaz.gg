@@ -1,7 +1,6 @@
 import { CSSProperties, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
-import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import { normalizeChampionSearch } from "../../utils/championSearch";
 import { profileBlurPercentToPx } from "../settings/preferencesStorage";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
@@ -41,8 +40,6 @@ interface ProfileTabProps {
   onToggleFavoriteChampion?: (championId: number) => void;
   championMetaMap?: ReadonlyMap<number, MergedProfileChampionMeta>;
 }
-
-const SUBTAB_RANK: Record<ProfileSubTab, number> = { overview: 0, matches: 1, masteries: 2 };
 
 const PROFILE_IDLE_ICON = (
   <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -127,7 +124,6 @@ export const ProfileTab = memo(function ProfileTab({
 
   const winLossStats = useMemo(() => computeWinLossStats(filteredMatches), [filteredMatches]);
   const highlightedChampion = useMemo(() => computeHighlightedChampion(filteredMatches), [filteredMatches]);
-  const subtabMotionClass = useSubviewTransition(activeSubTab, SUBTAB_RANK[activeSubTab], isActive && Boolean(displaySummoner), "horizontal");
   const effectiveProfileUiBlurPx = wallpaperVisible ? profileBlurPercentToPx(profileBlur) : 0;
   const isBlurOff = effectiveProfileUiBlurPx <= 0;
   const viewStyle = useMemo(() => ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties), [effectiveProfileUiBlurPx]);
@@ -165,7 +161,7 @@ export const ProfileTab = memo(function ProfileTab({
             id={`profile-subpanel-${activeSubTab}`}
             role="tabpanel"
             aria-labelledby={`profile-subtab-${activeSubTab}`}
-            className={`profile-subtab-stage${subtabMotionClass ? ` ${subtabMotionClass}` : ""}`}
+            className="profile-subtab-stage"
             data-testid={`profile-subpanel-${activeSubTab}`}
           >
             {activeSubTab === "overview" && (

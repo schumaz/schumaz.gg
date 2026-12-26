@@ -137,7 +137,7 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       /\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/
     );
     expect(shellViewportPowerCss).toMatch(
-      /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]:not\(\[data-entering-tab="profile"\]\)\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
+      /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
     );
     expect(profileCss).toContain(".profile-view .card:not(.idle-card) .card::before");
     expect(shellViewportPowerCss).not.toMatch(/\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*/);

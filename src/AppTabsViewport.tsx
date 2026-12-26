@@ -37,12 +37,13 @@ export function AppTabsViewport({
 }: AppTabsViewportProps) {
   const { locale, committedLocale, preferences, navigationState, updateNavigationState } = prefs;
   const tabTransition = useTabTransition(activeTab, disableTabTransitions);
-  const hasActiveTransition = tabTransition.enteringTab !== null || tabTransition.exitingTab !== null;
+  const isEnteringProfile = tabTransition.enteringTab === "profile";
+  const hasActiveTransition = !isEnteringProfile && (tabTransition.enteringTab !== null || tabTransition.exitingTab !== null);
   const visitedTabsRef = useRef<Set<ActiveTab> | null>(null);
   if (visitedTabsRef.current === null) visitedTabsRef.current = new Set([activeTab]);
   useLayoutEffect(() => { visitedTabsRef.current?.add(activeTab); }, [activeTab]);
   const isTabVisited = (tab: ActiveTab): boolean =>
-    tab === activeTab || tab === tabTransition.exitingTab || Boolean(visitedTabsRef.current?.has(tab));
+    tab === activeTab || (!isEnteringProfile && tab === tabTransition.exitingTab) || Boolean(visitedTabsRef.current?.has(tab));
 
   const openRankedShortcut = ranked.openChampionShortcut;
   const openArenaShortcut = arena.openChampionShortcut;
@@ -88,8 +89,8 @@ export function AppTabsViewport({
   return (
     <div
       className="tabs-viewport"
-      data-entering-tab={tabTransition.enteringTab ?? undefined}
-      data-exiting-tab={tabTransition.exitingTab ?? undefined}
+      data-entering-tab={hasActiveTransition ? (tabTransition.enteringTab ?? undefined) : undefined}
+      data-exiting-tab={hasActiveTransition ? (tabTransition.exitingTab ?? undefined) : undefined}
       data-transition-dir={hasActiveTransition ? tabTransition.direction : undefined}
       aria-hidden={isBooting || isBlockedByOverlay || undefined}
     >

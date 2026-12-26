@@ -23,9 +23,7 @@
   isolation: isolate;
   opacity: 1;
   visibility: visible;
-  transition:
-    opacity var(--motion-wallpaper-enter-duration, 240ms) var(--motion-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)),
-    visibility 0ms linear;
+  transition: none;
 }
 
 .profile-wallpaper-backdrop.is-hidden {
@@ -66,6 +64,10 @@
 .container.profile-active .tabs-viewport,
 .profile-view.active-tab {
   overflow: visible;
+}
+
+.profile-view {
+  backface-visibility: visible;
 }
 
 .profile-hero-card,
