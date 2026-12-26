@@ -296,3 +296,40 @@
   color: var(--text-secondary);
   font-size: 0.88rem;
 }
+
+.mastery-champ-frame,
+.mastery-champ-placeholder {
+  width: clamp(28px, calc(28px + var(--ui-grow) * 1.1), 40px);
+  height: clamp(28px, calc(28px + var(--ui-grow) * 1.1), 40px);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mastery-champ-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.16);
+}
+
+.mastery-champ-placeholder {
+  border: 1px solid var(--border-highlight);
+  background-color: var(--bg-input);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--accent-primary-hover);
+}
+
+.mastery-level-pill {
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background-color: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-primary-hover);
+  font-size: 0.69rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}

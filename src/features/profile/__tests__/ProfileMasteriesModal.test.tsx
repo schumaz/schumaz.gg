@@ -82,9 +82,9 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
       </I18nProvider>
     );
 
-    const viewAllBtn = screen.getByTestId("view-all-masteries-btn");
-    expect(viewAllBtn).toHaveTextContent("Ver todas (4)");
-    fireEvent.click(viewAllBtn);
+    const masteriesSubTab = screen.getByTestId("profile-subtab-masteries");
+    expect(masteriesSubTab).toHaveTextContent("4");
+    fireEvent.click(masteriesSubTab);
 
     const masteriesView = screen.getByTestId("profile-masteries-view");
     expect(screen.getByTestId("view-profile")).toContainElement(masteriesView);
@@ -141,14 +141,6 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
       championId: 64,
       championName: "Lee Sin",
       championIconUrl: catalogMasteries[3].champion_icon_url,
-    });
-
-    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
-    fireEvent.click(screen.getByTestId("mastery-item-1"));
-    expect(onOpenChampionBuild).toHaveBeenCalledWith({
-      championId: 103,
-      championName: "Ahri",
-      championIconUrl: catalogMasteries[0].champion_icon_url,
     });
   });
 

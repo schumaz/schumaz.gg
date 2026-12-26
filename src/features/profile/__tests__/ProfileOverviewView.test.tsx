@@ -19,7 +19,7 @@ function makeMatch(id: number, overrides: Partial<RecentMatchInfo>): RecentMatch
 }
 
 describe("FEAT-05.6 — ProfileOverviewView Executive Bento Dashboard", () => {
-  it("renders combat KPIs, multikills, active streak, Recent Pool with Meta/Favorites, Lane bar, Mains in Meta, and sub-tab shortcuts", () => {
+  it("renders combat KPIs, multikills, active streak, Recent Pool with Meta/Favorites, full-height Latest Matches, and sub-tab shortcuts without Top 3 Masteries", () => {
     const onToggleFavorite = vi.fn();
     const onOpenBuild = vi.fn();
 
@@ -85,24 +85,46 @@ describe("FEAT-05.6 — ProfileOverviewView Executive Bento Dashboard", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("lane-distribution-bar")).not.toBeInTheDocument();
 
-    // Card (b-bottom): Top 3 Masteries ONLY (no Mains in Meta or Latest Matches inside it)
-    const masteriesCard = screen.getByTestId("top-masteries-card");
-    expect(screen.getByTestId("overview-mastery-progress-103")).toBeInTheDocument();
-    expect(screen.getByTestId("mastery-meta-badge-103")).toHaveTextContent("OP");
-    expect(screen.queryByTestId("mains-in-meta-strip")).not.toBeInTheDocument();
-    expect(masteriesCard).not.toContainElement(screen.getByTestId("overview-latest-matches"));
+    // Top 3 Masteries card is removed from Overview
+    expect(screen.queryByTestId("top-masteries-card")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("view-all-masteries-btn")).not.toBeInTheDocument();
 
-    // Card (d): Dedicated Latest Matches card
+    // Right column: Full-height Latest Matches card with enriched rows (items, KDA ratio/CS)
     expect(screen.getByTestId("overview-latest-match-5001")).toBeInTheDocument();
+    const firstLatestRow = screen.getByTestId("overview-latest-match-5001").parentElement!;
+    expect(firstLatestRow.querySelector(".match-items-grid")).toBeInTheDocument();
+    expect(firstLatestRow.querySelector(".overview-latest-kda-sub")).toBeInTheDocument();
 
-    // Clicking "Ver todas" shortcut navigates directly to Maestrias sub-tab
-    fireEvent.click(screen.getByTestId("view-all-masteries-btn"));
-    expect(screen.getByTestId("profile-subpanel-masteries")).toBeInTheDocument();
-
-    // Return to Overview and click "Ver todas" in Latest Matches to navigate to Matches sub-tab
-    fireEvent.click(screen.getByTestId("profile-subtab-overview"));
+    // Click "Ver todas" in Latest Matches to navigate to Matches sub-tab
     fireEvent.click(screen.getByTestId("overview-go-matches-btn"));
     expect(screen.getByTestId("profile-subpanel-matches")).toBeInTheDocument();
+  });
+
+  it("shows more than 3 recent matches in Overview Latest Matches while capping at 5", () => {
+    const manyMatchesProfile: PlayerProfile = {
+      ...mockProfile,
+      recent_matches: Array.from({ length: 12 }, (_, idx) =>
+        makeMatch(7000 + idx, { champion_id: 103, champion_name: "Ahri", win: idx % 2 === 0 })
+      ),
+    };
+
+    render(
+      <I18nProvider locale="pt_BR">
+        <ProfileTab
+          summoner={mockSummoner}
+          profile={manyMatchesProfile}
+          loading={false}
+          errorMsg={null}
+          onRefresh={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const renderedRows = screen
+      .getByTestId("overview-latest-list")
+      .querySelectorAll("[data-testid^='overview-latest-match-']");
+    expect(renderedRows.length).toBe(5);
+    expect(renderedRows.length).toBeLessThanOrEqual(5);
   });
 
   it("adapts Recent Form card to dedicated Arena metrics (Avg Placement, Top 4%, 1st Place) and omits Vision/CS", () => {

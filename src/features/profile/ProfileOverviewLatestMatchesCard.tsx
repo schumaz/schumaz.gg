@@ -1,22 +1,77 @@
-import { memo, useMemo } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
-import { formatArenaPlacement } from "./profileHelpers";
+import type {
+  AugmentMetadataMap,
+  ItemMetadataMap,
+  RuneMetadataMap,
+  SpellMetadataMap,
+} from "../../components/ui";
+import { MatchItemsGrid } from "./MatchItemsGrid";
+import { MatchLoadoutSlots } from "./ScoreboardLoadoutCell";
+import {
+  formatArenaPlacement,
+  formatDuration,
+  getArenaPlacementTone,
+} from "./profileHelpers";
+
+export const MAX_OVERVIEW_LATEST_MATCHES = 5;
+const MIN_ROW_HEIGHT_PX = 56;
+const DEFAULT_ROW_GAP_PX = 6;
 
 interface ProfileOverviewLatestMatchesCardProps {
   recentMatches: RecentMatchInfo[];
+  itemMetadata?: ItemMetadataMap;
+  runeMetadata?: RuneMetadataMap;
+  spellMetadata?: SpellMetadataMap;
+  augmentMetadata?: AugmentMetadataMap;
   onGoToMatches?: () => void;
   onSelectMatch?: (gameId: number) => void;
 }
 
 export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLatestMatchesCard({
   recentMatches,
+  itemMetadata,
+  runeMetadata,
+  spellMetadata,
+  augmentMetadata,
   onGoToMatches,
   onSelectMatch,
 }: ProfileOverviewLatestMatchesCardProps) {
-  const { t, locale } = useTranslation();
-  const latestMatches = useMemo(() => recentMatches.slice(0, 3), [recentMatches]);
+  const { t, locale, formatRelativeTime } = useTranslation();
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [maxVisible, setMaxVisible] = useState(MAX_OVERVIEW_LATEST_MATCHES);
+  const hasMatches = recentMatches.length > 0;
+
+  const measureCapacity = useCallback(() => {
+    const listEl = listRef.current;
+    if (!listEl) return;
+
+    const availableHeight = listEl.clientHeight;
+    if (availableHeight <= 0) return;
+
+    const computedGap = Number.parseFloat(window.getComputedStyle(listEl).rowGap);
+    const rowGap = Number.isFinite(computedGap) ? computedGap : DEFAULT_ROW_GAP_PX;
+    const fitCount = Math.floor((availableHeight + rowGap) / (MIN_ROW_HEIGHT_PX + rowGap));
+    const nextMax = Math.max(1, Math.min(MAX_OVERVIEW_LATEST_MATCHES, fitCount));
+    setMaxVisible((prev) => (prev === nextMax ? prev : nextMax));
+  }, []);
+
+  useLayoutEffect(() => {
+    measureCapacity();
+    const listEl = listRef.current;
+    if (!listEl || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(measureCapacity);
+    observer.observe(listEl);
+    return () => observer.disconnect();
+  }, [measureCapacity, hasMatches]);
+
+  const latestMatches = useMemo(
+    () => recentMatches.slice(0, maxVisible),
+    [recentMatches, maxVisible]
+  );
 
   return (
     <section
@@ -38,49 +93,109 @@ export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLat
       </div>
 
       {latestMatches.length > 0 ? (
-        <div className="overview-latest-list">
+        <div className="overview-latest-list" ref={listRef} data-testid="overview-latest-list">
           {latestMatches.map((m) => {
-            const tag = m.remake
+            const isRemake = m.remake === true;
+            const isArena = m.game_mode_key === "arena";
+            const rawPlacement = m.arena_placement;
+            const arenaPlacement =
+              typeof rawPlacement === "number" && rawPlacement >= 1 && rawPlacement <= 8
+                ? rawPlacement
+                : null;
+            const tag = isRemake
               ? t("profile.remake")
-              : m.game_mode_key === "arena" && m.arena_placement
-                ? formatArenaPlacement(m.arena_placement, locale)
+              : isArena && arenaPlacement !== null
+                ? formatArenaPlacement(arenaPlacement, locale)
                 : m.win
                   ? t("profile.winShort")
                   : t("profile.lossShort");
-            const tone = m.remake ? "remake" : m.win ? "win" : "loss";
-            const mins = m.game_duration_secs > 0 ? Math.max(1, Math.round(m.game_duration_secs / 60)) : 0;
+            const tone = isRemake ? "remake" : m.win ? "win" : "loss";
+            const kdaRatioText =
+              m.deaths === 0
+                ? t("profile.perfectKda")
+                : t("profile.kdaRatio", {
+                    ratio: ((m.kills + m.assists) / m.deaths).toFixed(2),
+                  });
 
             return (
-              <button
-                key={m.game_id}
-                type="button"
-                className={`overview-latest-row ${tone}`}
-                data-testid={`overview-latest-match-${m.game_id}`}
-                disabled={!onSelectMatch}
-                onClick={() => onSelectMatch?.(m.game_id)}
-              >
-                {m.champion_icon_url ? (
-                  <img
-                    src={resolveCachedAssetUrl(m.champion_icon_url)}
-                    alt={m.champion_name}
-                    className="overview-latest-icon"
-                    decoding="async"
+              <div key={m.game_id} className={`overview-latest-row ${tone}`}>
+                <button
+                  type="button"
+                  className="overview-latest-row-btn"
+                  data-testid={`overview-latest-match-${m.game_id}`}
+                  aria-label={`${m.champion_name} — ${tag} (${m.kills}/${m.deaths}/${m.assists})`}
+                  disabled={!onSelectMatch}
+                  onClick={() => onSelectMatch?.(m.game_id)}
+                />
+
+                <div className="overview-latest-champ-col">
+                  {m.champion_icon_url ? (
+                    <div className="dd-icon-frame overview-latest-frame">
+                      <img
+                        src={resolveCachedAssetUrl(m.champion_icon_url)}
+                        alt={m.champion_name}
+                        className="overview-latest-icon"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </div>
+                  ) : (
+                    <div className="overview-latest-placeholder">{m.champion_name.charAt(0)}</div>
+                  )}
+
+                  <MatchLoadoutSlots
+                    loadout={m}
+                    runeMetadata={runeMetadata}
+                    spellMetadata={spellMetadata}
+                    augmentMetadata={augmentMetadata}
+                    focusableTooltips={false}
                   />
-                ) : (
-                  <div className="overview-latest-placeholder">{m.champion_name.charAt(0)}</div>
-                )}
+                </div>
+
                 <div className="overview-latest-meta">
-                  <span className="overview-latest-champ">{m.champion_name}</span>
-                  <span className="overview-latest-mode">
-                    {m.game_mode_label}
-                    {mins > 0 ? ` · ${mins}m` : ""}
+                  <div className="overview-latest-top-line">
+                    <span
+                      className={`overview-latest-tag ${tone}${
+                        !isRemake && isArena && arenaPlacement !== null
+                          ? ` tone-${getArenaPlacementTone(arenaPlacement)}`
+                          : ""
+                      }`}
+                    >
+                      {tag}
+                    </span>
+                    <span className="overview-latest-champ">{m.champion_name}</span>
+                  </div>
+                  <div className="overview-latest-sub-line">
+                    <span className="overview-latest-mode">{m.game_mode_label}</span>
+                    {m.game_duration_secs > 0 && (
+                      <span>· {formatDuration(m.game_duration_secs)}</span>
+                    )}
+                    {m.game_creation_ms > 0 && (
+                      <span className="overview-latest-rel">
+                        · {formatRelativeTime(m.game_creation_ms)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="overview-latest-kda-col">
+                  <span className="overview-latest-kda">
+                    {m.kills}/<span className="deaths">{m.deaths}</span>/{m.assists}
+                  </span>
+                  <span className="overview-latest-kda-sub">
+                    {isArena ? kdaRatioText : `${kdaRatioText} · ${m.cs} CS`}
                   </span>
                 </div>
-                <span className="overview-latest-kda">
-                  {m.kills}/{m.deaths}/{m.assists}
-                </span>
-                <span className={`overview-latest-tag ${tone}`}>{tag}</span>
-              </button>
+
+                <MatchItemsGrid
+                  itemIds={m.item_ids}
+                  itemIconUrls={m.item_icon_urls}
+                  trinketId={m.trinket_id ?? 0}
+                  trinketIconUrl={m.trinket_icon_url ?? ""}
+                  itemMetadata={itemMetadata}
+                  layout="grid"
+                />
+              </div>
             );
           })}
         </div>

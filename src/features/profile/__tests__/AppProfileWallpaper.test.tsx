@@ -82,7 +82,7 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(wpImg).not.toHaveAttribute("style");
     expect(screen.getByTestId("view-profile")).not.toHaveClass("profile-blur-off");
     expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("3.2px");
-    expect(screen.getByTestId("top-masteries-card")).not.toHaveAttribute("style");
+    expect(screen.getByTestId("winloss-chart-card")).not.toHaveAttribute("style");
     expect(document.querySelector("main.has-profile-wallpaper")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
@@ -106,7 +106,7 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(wpImgAfter).not.toHaveAttribute("style");
     expect(screen.getByTestId("view-profile")).not.toHaveClass("profile-blur-off");
     expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("32px");
-    expect(screen.getByTestId("top-masteries-card")).not.toHaveAttribute("style");
+    expect(screen.getByTestId("winloss-chart-card")).not.toHaveAttribute("style");
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     fireEvent.click(screen.getByTestId("profile-blur-value"));

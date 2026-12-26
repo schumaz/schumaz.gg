@@ -57,9 +57,10 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
 
     const bentoEl = screen.getByTestId("profile-overview-bento");
     const winLossCard = screen.getByTestId("winloss-chart-card");
-    const masteriesCard = screen.getByTestId("top-masteries-card");
+    const latestMatchesCard = screen.getByTestId("overview-latest-matches");
     expect(bentoEl).toContainElement(winLossCard);
-    expect(bentoEl).toContainElement(masteriesCard);
+    expect(bentoEl).toContainElement(latestMatchesCard);
+    expect(screen.queryByTestId("top-masteries-card")).not.toBeInTheDocument();
 
     const streakBlock = screen.getByTestId("recent-streak");
     expect(winLossCard).toContainElement(streakBlock);
@@ -151,6 +152,12 @@ describe("P15.0 — ProfileLeftColumn Win/Loss & Recent Form Layout Regression",
     expect(profileOverviewCss).toMatch(/\.streak-pill\s*\{[^}]*width:\s*clamp\(22px,/);
     expect(profileOverviewCss).toMatch(
       /\.profile-overview-bento\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);[^}]*grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/
+    );
+    expect(profileOverviewCss).toMatch(
+      /\.profile-latest-matches-card\s*\{[^}]*grid-column:\s*2;[^}]*grid-row:\s*1\s*\/\s*-1;/
+    );
+    expect(profileOverviewCss).toMatch(
+      /\.overview-latest-list\s*\{[^}]*justify-content:\s*flex-start;[^}]*overflow:\s*hidden;/
     );
   });
 });

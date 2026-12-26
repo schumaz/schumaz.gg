@@ -109,7 +109,6 @@ export const ProfileTab = memo(function ProfileTab({
     setFocusMatchRequest((prev) => ({ gameId, seq: (prev?.seq ?? 0) + 1 }));
     selectSubTab("matches");
   }, [selectSubTab]);
-  const handleGoToMasteries = useCallback(() => selectSubTab("masteries"), [selectSubTab]);
   const handleGoToMatches = useCallback(() => selectSubTab("matches"), [selectSubTab]);
 
   const matchesResetKey = useMemo(() => ({ summonerId: displaySummonerId, profile, refreshCount }), [displaySummonerId, profile, refreshCount]);
@@ -171,16 +170,17 @@ export const ProfileTab = memo(function ProfileTab({
           >
             {activeSubTab === "overview" && (
               <ProfileOverviewView
-                profile={profile}
-                allMasteries={allMasteries}
                 filteredMatches={filteredMatches}
                 winLossStats={winLossStats}
                 highlightedChampion={highlightedChampion}
                 activeMode={activeMode}
+                itemMetadata={pagination.itemMetadata}
+                runeMetadata={pagination.runeMetadata}
+                spellMetadata={pagination.spellMetadata}
+                augmentMetadata={pagination.augmentMetadata}
                 favoriteChampionIds={favoriteChampionIds}
                 onToggleFavoriteChampion={onToggleFavoriteChampion}
                 championMetaMap={championMetaMap}
-                onGoToMasteries={handleGoToMasteries}
                 onGoToMatches={handleGoToMatches}
                 onOpenChampionBuild={onOpenChampionBuild}
                 onSelectStreakMatch={handleSelectStreakMatch}

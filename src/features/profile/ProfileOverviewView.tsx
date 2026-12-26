@@ -1,5 +1,11 @@
 import { memo, useMemo } from "react";
-import type { ChampionMasteryInfo, PlayerProfile, RecentMatchInfo } from "../../types";
+import type { RecentMatchInfo } from "../../types";
+import type {
+  AugmentMetadataMap,
+  ItemMetadataMap,
+  RuneMetadataMap,
+  SpellMetadataMap,
+} from "../../components/ui";
 import {
   computeArenaAnalytics,
   computeCombatAnalytics,
@@ -12,37 +18,38 @@ import {
   type WinLossStats,
 } from "./profileHelpers";
 import { ProfileOverviewLatestMatchesCard } from "./ProfileOverviewLatestMatchesCard";
-import { ProfileOverviewMasteriesCard } from "./ProfileOverviewMasteriesCard";
 import { ProfileRecentFormCard } from "./ProfileRecentFormCard";
 import { ProfileRecentPoolCard } from "./ProfileRecentPoolCard";
 
 interface ProfileOverviewViewProps {
-  profile: PlayerProfile | null;
-  allMasteries: ChampionMasteryInfo[];
   filteredMatches: RecentMatchInfo[];
   winLossStats: WinLossStats;
   highlightedChampion: HighlightedChampion | null;
   activeMode?: string;
+  itemMetadata?: ItemMetadataMap;
+  runeMetadata?: RuneMetadataMap;
+  spellMetadata?: SpellMetadataMap;
+  augmentMetadata?: AugmentMetadataMap;
   favoriteChampionIds?: ReadonlySet<number>;
   onToggleFavoriteChampion?: (championId: number) => void;
   championMetaMap?: ReadonlyMap<number, MergedProfileChampionMeta>;
-  onGoToMasteries?: () => void;
   onGoToMatches?: () => void;
   onOpenChampionBuild?: (target: ProfileChampionTarget) => void;
   onSelectStreakMatch?: (gameId: number) => void;
 }
 
 export const ProfileOverviewView = memo(function ProfileOverviewView({
-  profile,
-  allMasteries,
   filteredMatches,
   winLossStats,
   highlightedChampion,
   activeMode,
+  itemMetadata,
+  runeMetadata,
+  spellMetadata,
+  augmentMetadata,
   favoriteChampionIds,
   onToggleFavoriteChampion,
   championMetaMap,
-  onGoToMasteries,
   onGoToMatches,
   onOpenChampionBuild,
   onSelectStreakMatch,
@@ -77,18 +84,12 @@ export const ProfileOverviewView = memo(function ProfileOverviewView({
         onOpenChampionBuild={onOpenChampionBuild}
       />
 
-      <ProfileOverviewMasteriesCard
-        profile={profile}
-        allMasteries={allMasteries}
-        favoriteChampionIds={favoriteChampionIds}
-        onToggleFavoriteChampion={onToggleFavoriteChampion}
-        championMetaMap={championMetaMap}
-        onGoToMasteries={onGoToMasteries}
-        onOpenChampionBuild={onOpenChampionBuild}
-      />
-
       <ProfileOverviewLatestMatchesCard
         recentMatches={filteredMatches}
+        itemMetadata={itemMetadata}
+        runeMetadata={runeMetadata}
+        spellMetadata={spellMetadata}
+        augmentMetadata={augmentMetadata}
         onGoToMatches={onGoToMatches}
         onSelectMatch={onSelectStreakMatch}
       />
