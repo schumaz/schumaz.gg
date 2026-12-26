@@ -22,15 +22,15 @@ Windows 10/11 desktop companion app for League of Legends built with **Tauri v2*
 - **Rust Resilience:** Never use `.unwrap()` or `.expect()` in network, LCU, or WebSocket flows. Return `Result` and use retries across client screen transitions.
 - **Strict File Line Limits (enforced by `npm run check:lines`):**
   - **Rust (`src-tauri/src/**/*.rs`, `src-tauri/crates/**/*.rs`):** max **350 lines** per file (extract `*_tests.rs` or cohesive submodules whenever exceeded).
-  - **Frontend (`src/**/*.ts`, `src/**/*.tsx`, `src/**/*.css`):** max **250 lines** per `.ts`/`.tsx` file (sole exception: `src/types/bindings.ts`) and max **450 lines** per `.css` file (zero CSS entries in `LEGACY_BASELINE`).
-  - **Scripts (`scripts/**/*.mjs`):** max **350 lines** per file (grandfathered legacy files capped in `LEGACY_BASELINE`).
+  - **Frontend (`src/**/*.ts`, `src/**/*.tsx`, `src/**/*.css`):** max **250 lines** per `.ts`/`.tsx` file (sole exception: `src/types/bindings.ts`) and max **450 lines** per `.css` file.
+  - **Scripts (`scripts/**/*.mjs`):** max **350 lines** per file (`LEGACY_BASELINE` is empty across all file types).
 - **Rust 2018+ Module Layout (`src-tauri/` workspace):** Use `module.rs` + `module/` directory across all workspace crates (`src-tauri/src/` and `src-tauri/crates/*/src/`). Never create `mod.rs` files.
 - **Dev Build & SSD Protection (`src-tauri/`):**
   - Keep `src-tauri/.cargo/config.toml` configured with `linker = "rust-lld.exe"` under `[target.x86_64-pc-windows-msvc]` for fast Windows linking.
   - Keep `[lib] crate-type = ["rlib"]` and `doctest = false`, plus `test = false` on `[[bin]]` targets (`schumazgg`, `export_bindings`), avoiding wasted test-harness compiles/links (Windows desktop only; never reintroduce `staticlib` or `cdylib`).
   - Preserve lean `[profile.dev]` (`incremental = true`, `debug = "line-tables-only"`, `debug = false` on `package."*"` and `build-override`) strictly in workspace root `src-tauri/Cargo.toml` without altering `[profile.release]` or duplicating `[profile.*]` in member crates.
   - Use `CARGO_BUILD_WARNINGS="deny"` instead of `-- -D warnings` or toggling `RUSTFLAGS`, keeping `tauri dev`, `cargo check`, `cargo clippy`, and `cargo test` on a unified incremental cache.
-  - Maintain surgical incremental-orphan pruning via `scripts/sweep-cargo-target.mjs` (keeps the 3 newest session directories per crate in `incremental/` and NEVER deletes active `deps/`; never reintroduce `cargo-sweep --maxsize`).
+  - Maintain surgical incremental-orphan pruning via `scripts/incremental-prune.mjs` and `scripts/sweep-cargo-target.mjs` (keeps the 3 newest session directories per crate in `incremental/` and NEVER deletes active `deps/`; never reintroduce `cargo-sweep --maxsize`).
   - Keep IDE checks isolated in `.vscode/settings.json` (`"rust-analyzer.cargo.targetDir": true`) to avoid file-lock contention and cache invalidation.
 - **Layer Boundaries (see [ARCHITECTURE.md](ARCHITECTURE.md) for exact folder, crate, and feature layout):**
   - **`schumaz-models` (`src-tauri/crates/schumaz-models`):** pure `serde` + `specta::Type` contracts and `export_bindings` binary — zero Tauri/WebView2 dependencies.

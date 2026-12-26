@@ -3820,7 +3820,7 @@ dependencies = [
 
 [[package]]
 name = "schumaz-domain"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "http",
@@ -3836,7 +3836,7 @@ dependencies = [
 
 [[package]]
 name = "schumaz-models"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "heck 0.5.0",
  "serde",
@@ -3849,7 +3849,7 @@ dependencies = [
 
 [[package]]
 name = "schumazgg"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "embed-resource",

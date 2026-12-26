@@ -46,8 +46,8 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 ## 2. Regras de Modularização e Limites
 - **Teto de linhas por arquivo (`npm run check:lines`):**
   - **Rust (`src-tauri/src/` e `src-tauri/crates/`):** máximo de **350 linhas** por arquivo (extraindo `*_tests.rs` ou submódulos coesos).
-  - **Frontend (`src/`):** máximo de **250 linhas** por arquivo `.ts`/`.tsx` (exceto `src/types/bindings.ts`, gerado automaticamente) e **450 linhas** por arquivo `.css` (`LEGACY_BASELINE` de CSS zerado).
-  - **Scripts (`scripts/`):** máximo de **350 linhas** por arquivo `.mjs` (legados listados em `LEGACY_BASELINE`).
+  - **Frontend (`src/`):** máximo de **250 linhas** por arquivo `.ts`/`.tsx` (exceto `src/types/bindings.ts`, gerado automaticamente) e **450 linhas** por arquivo `.css` (`LEGACY_BASELINE` zerado).
+  - **Scripts (`scripts/`):** máximo de **350 linhas** por arquivo `.mjs` (`LEGACY_BASELINE` zerado).
 - **Padrão de módulos Rust 2018+:** usar `modulo.rs` + diretório `modulo/` em vez de `mod.rs` genéricos.
 - **Isolamento IPC no Frontend:** toda chamada a `invoke`, `listen`, `convertFileSrc` e consumo de `src/types/bindings.ts`, `@tauri-apps/api` ou `@tauri-apps/plugin-*` fica encapsulada em `src/services/ipc/`. Componentes `.tsx` nunca importam pacotes `@tauri-apps/*` diretamente.
 - **Separação UI vs. Domínio:** `src/features/<dominio>/` concentra componentes, hooks, tipos e estilos do domínio; `src/components/ui/` contém apenas componentes visuais puros.
@@ -62,11 +62,11 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 ### Organização do Frontend (`src/`)
 - **`src/features/<domínio>/`:** cada domínio co-loca componentes, hooks, helpers, armazenamento/persistência, CSS modulares e testes em `__tests__/`:
   - **`champ-select/`:** sessão LCU, pré-seleção de lobby (Swiftplay), `IdleState`, hidratação de snapshot e auto-injeção (`useLcuEvents`, `lcuBuildActions`, `lcuEventListeners`, `lcuSnapshotHydration`).
-  - **`profile/`:** Perfil 2.0 em 3 sub-abas (`ProfileHeroCard`, `ProfileRankedPill`, `ProfileOverviewView`, `ProfileRecentFormCard`, `ProfileRecentPoolCard`, `ProfileOverviewMasteriesCard`, `ProfileOverviewLatestMatchesCard`, `ProfileMatchesCard`, `ProfileMatchesFilterSummary`, `ProfileMasteriesView`, `ProfileMasteryCatalogCard`, `ProfileWallpaperBackdrop`, `ProfileRefreshButton`, `MatchRowSummary`, `MatchItemsGrid`, `MatchScoreboardDrawer`, `ScoreboardArenaGrid`, `ScoreboardTeamTable`, `ScoreboardLoadoutCell`, `ScoreboardSharedCells`) + helpers/hooks (`profileAnalytics`, `profileHelpers`, `profileMasteryHelpers`, `useCopyRiotId`, `usePlayerProfile`, `useProfileMetaSummary`, `useMatchHistoryPagination`, `useMatchScoreboard`) e CSS fatiados.
+  - **`profile/`:** Perfil 2.0 em 3 sub-abas (`ProfileHeroCard`, `ProfileRankedPill`, `ProfileOverviewView`, `ProfileRecentFormCard`, `ProfileRecentPoolCard`, `ProfileOverviewLatestMatchesCard`, `ProfileMatchesCard`, `ProfileMatchesFilterSummary`, `ProfileMasteriesView`, `ProfileMasteryCatalogCard`, `ProfileWallpaperBackdrop`, `ProfileRefreshButton`, `MatchRowSummary`, `MatchItemsGrid`, `MatchScoreboardDrawer`, `ScoreboardArenaGrid`, `ScoreboardTeamTable`, `ScoreboardLoadoutCell`, `ScoreboardSharedCells`) + helpers/hooks (`profileAnalytics`, `profileHelpers`, `profileMasteryHelpers`, `useCopyRiotId`, `usePlayerProfile`, `useProfileMetaSummary`, `useMatchHistoryPagination`, `useMatchScoreboard`) e CSS fatiados.
   - **`ranked/`:** Tier list Solo/Duo e explorador de builds (`RankedTab`, `RankedToolbarCard`, `RankedTierListCard`, `RankedChampionDetail`, `useRanked`, `rankedHelpers`, `rankedStorage`).
   - **`arena/`:** Arena (`ArenaTab`, `ArenaToolbarCard`, `ArenaTierListCard`, `ArenaChampionDetail`, `useArena`, `arenaHelpers`, `arenaStorage`).
-  - **`aram/`:** seletor de modo (`AramModeChooser`), ARAM Clássico (`AramClassicView`, `AramClassicChampionDetail`, `useAramBuilds`) e ARAM Mayhem (`AramMayhemView`, `AramMayhemAugmentsPanel`, `AramMayhemBuildPanel`, `useAram`, `useAramTierLists`).
-  - **`settings/`:** seções (`SettingsGeneralSection`, `SettingsAutomationSection`, `SettingsAppearanceSection`, `SettingsSystemSection` + subseções de Cache, Diagnóstico, Gráficos e Updates), modais (`ClearCacheModal`, `FlashOnboardingModal`, `LanguageOnboardingModal`, `PatchProtectionModal`) e hooks (`usePreferences`, `useProfileAppearance`, `useAutostart`, `useLocalCache`, `useDiagnostics`).
+  - **`aram/`:** seletor de modo (`AramModeChooser`), ARAM Clássico (`AramClassicView`, `AramClassicChampionDetail`, `useAramBuilds`) e ARAM Mayhem (`AramMayhemView`, `AramMayhemChampionsCol`, `AramMayhemAugmentsPanel`, `AramMayhemBuildPanel`, `useAram`, `useAramTierLists`).
+  - **`settings/`:** seções (`SettingsGeneralSection`, `SettingsAutomationSection`, `SettingsAppearanceSection`, `SettingsSystemSection` + subseções de Cache, Diagnóstico, Gráficos e Updates), modais (`ClearCacheModal`, `ResetFavoritesModal`, `FlashOnboardingModal`, `LanguageOnboardingModal`, `PatchProtectionModal`) e hooks/helpers (`usePreferences`, `preferencesHydration`, `preferencesStorage`, `useFavoriteChampions`, `useProfileAppearance`, `useAutostart`, `useLocalCache`, `useDiagnostics`).
 
 ### Árvore de Diretórios
 ```text
@@ -76,7 +76,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── assets/                          # Ícones locais e bandeiras SVG (`flags/`, `spells/`, `app-icon.png`)
 │   ├── components/
 │   │   ├── index.ts
-│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FilterDropdown*, FiltersHeader, InjectionStatusPills, InlineErrorAlert, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, TooltipProvider, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
+│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FallbackImage, FavoriteControls, FilterDropdown*, FiltersHeader, InjectionStatusPills, InlineErrorAlert, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, TooltipProvider, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
 │   ├── features/                        # Domínios isolados (componentes, hooks, helpers, CSS e `__tests__/`)
 │   │   ├── aram/
 │   │   ├── arena/
@@ -121,7 +121,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
     │           ├── draft_session.rs + draft_session/     # `coordinator.rs`, `extract.rs`, `gameflow_rules.rs`, `lobby.rs`, `reconcile_state.rs`, `ws_protocol.rs`
     │           ├── lcu_injector.rs + lcu_injector/       # `injection*.rs`, `item_sets.rs`, `lobby_*.rs`, `payloads.rs`, `preferences.rs`, `selections.rs`, `spell_rules.rs`
     │           ├── lcu_parsers.rs + lcu_parsers/         # `discovery_*.rs`, `endpoints.rs`, `missions_*.rs`, `summoner.rs`
-    │           ├── logging.rs + logging/                 # `diagnostics.rs`, `metrics.rs`, `sanitizer.rs`, `writer.rs`
+    │           ├── logging.rs + logging/                 # `diagnostics.rs`, `metrics.rs`, `sanitizer.rs`, `writer.rs` + `writer/actor.rs`
     │           ├── profile_provider.rs + profile_provider/ # `cache.rs`, `challenges_parser.rs`, `masteries_parser.rs`, `matches_parser.rs`, `match_metadata.rs`, `meta_summary.rs`, `queue_mapper.rs`, `ranked_parser.rs`, `scoreboard_parser/`, `service.rs`, `skins.rs`
     │           ├── storage.rs + storage/                 # `assets/`, `gc/`, `settings/`, `graphics.rs`, `lz4_cache.rs`, `paths.rs`, `singleflight.rs`, `tiered_cache.rs`, `window_bounds.rs`
     │           └── updater.rs + updater/                 # `policy.rs`, `portable.rs`, `release_probe.rs`
@@ -138,7 +138,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
     │   └── ws_listener.rs + ws_listener/       # `actor.rs`, `filter_reinject.rs` + `filter_reinject/`, `gameflow.rs`, `lobby_actions.rs`, `lobby_handler.rs`, `polling.rs`, `reconcile.rs`, `session_handler.rs`, `subscription.rs`, `ws_client.rs`
     └── tests/
         ├── fixtures/{arena,ranked}/            # Payloads reais sanitizados para regressão
-        └── integration/                        # Testes de integração com `wiremock` (`main`, `analytics`, `arena_real_payloads`, `ddragon`, `ranked_matchups_real_payloads`, `updater_probe`)
+        └── integration/                        # Testes de integração com `wiremock` (`main`, `analytics`, `arena_real_payloads`, `ddragon`, `ddragon_items`, `ranked_matchups_real_payloads`, `updater_probe`)
 ```
 
 ## 4. Onde Cada Integração Reside
@@ -165,7 +165,7 @@ Para manter `npm run tauri dev`, `cargo clippy` e `cargo test` incrementais, evi
 - **Cargo Workspace desacoplado (`src-tauri/Cargo.toml` + `crates/`):** `schumaz-models` gera `src/types/bindings.ts` e compila sem Tauri/WebView2, e `schumaz-domain` executa os testes unitários puros (~1–2s) sem linkar WebView2/Windows GUI. A casca `schumazgg` concentra `commands/`, `app_bootstrap/`, `ws_listener/` e `lcu_connector/`.
 - **Alvo Desktop puro e sem harnesses vazios:** `[lib]` usa apenas `crate-type = ["rlib"]` e `doctest = false`, enquanto os binários `[[bin]]` (`schumazgg` na raiz e `export_bindings` em `crates/schumaz-models`) usam `test = false` para não compilar/linkar executáveis de teste sem testes.
 - **Perfil `[profile.dev]` enxuto e flags unificadas:** mantém `incremental = true` com `debug = "line-tables-only"` no workspace raiz (`src-tauri/Cargo.toml`) e `debug = false` em `package."*"` e `build-override` (sem alterar `[profile.release]` nem duplicar perfis nos subcrates). A severidade de warnings usa `CARGO_BUILD_WARNINGS="deny"` (em vez de `-- -D warnings` ou alternância de `RUSTFLAGS`), permitindo que `tauri dev`, `cargo check`, `cargo clippy` e `cargo test` compartilhem o mesmo cache.
-- **Poda cirúrgica de sessões órfãs em `incremental/` (`scripts/sweep-cargo-target.mjs` e `scripts/run-tauri.mjs`):**
+- **Poda cirúrgica de sessões órfãs em `incremental/` (`scripts/incremental-prune.mjs`, `scripts/sweep-cargo-target.mjs` e `scripts/run-tauri.mjs`):**
   - Ao rodar `npm run tauri dev` ou `npm run tauri:sweep:auto`, a manutenção inspeciona apenas os diretórios `target/*/incremental/`, mantendo as **3 sessões mais recentes** por crate (`dev`, `test`, `clippy`) e removendo apenas hashes órfãos antigos — **sem jamais apagar `deps/` ativos** (substituindo o antigo `cargo-sweep --maxsize`, que causava *cache thrashing*). Pode ser ignorado via `SCHUMAZ_SKIP_CARGO_SWEEP=1`.
   - Scripts disponíveis: `npm run tauri:prune` (poda apenas `incremental/` órfãos), `npm run tauri:sweep` (poda + `cargo sweep --toolchains --time 30`) e `npm run tauri:sweep:auto` (poda silenciosa no gatekeeper final).
 - **Isolamento do `rust-analyzer` (`.vscode/settings.json`):** define `"rust-analyzer.cargo.targetDir": true` para isolar o check do IDE em `target/rust-analyzer` e evitar disputa de *file lock* e invalidação cruzada no Windows.
