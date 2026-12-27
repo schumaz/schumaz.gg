@@ -13,7 +13,9 @@ use super::reconcile_state::{
     shared_last_gameflow_phase, shared_poll_lock, shared_reconcile_lock, shared_session_state,
     subscribe_in_progress_phase,
 };
-use super::ws_client::{LcuWsEvent, LcuWsHandle, WsEventCallback, endpoint_to_json_api_topic};
+use super::ws_client::{
+    LcuWsEvent, LcuWsHandle, WsSignalCallback, WsSubscriptionCallback, endpoint_to_json_api_topic,
+};
 use crate::{logging, models};
 
 #[derive(Clone)]
@@ -62,41 +64,63 @@ pub(super) async fn clear_active_session(ctx: &WsListenerCtx, emit_ended: bool) 
     }
 }
 
-pub(super) fn spawn_configured_ws(actor_tx: &UnboundedSender<LcuEventActorMsg>) -> LcuWsHandle {
-    let rt_handle = tokio::runtime::Handle::try_current().ok();
-    let mut subscriptions: Vec<(String, WsEventCallback)> = Vec::with_capacity(9);
+fn make_missions_signal_callback<F, G>(is_enabled: F, on_trigger: G) -> WsSignalCallback
+where
+    F: Fn() -> bool + Send + Sync + 'static,
+    G: Fn() + Send + Sync + 'static,
+{
+    Arc::new(move || {
+        if !is_enabled() {
+            return;
+        }
+        on_trigger();
+    })
+}
+
+fn build_ws_subscriptions(
+    actor_tx: &UnboundedSender<LcuEventActorMsg>,
+    missions_signal: WsSignalCallback,
+) -> Vec<(String, WsSubscriptionCallback)> {
+    let mut subscriptions: Vec<(String, WsSubscriptionCallback)> = Vec::with_capacity(9);
 
     let champ_tx = actor_tx.clone();
     subscriptions.push((
         endpoint_to_json_api_topic(crate::lcu_connector::CHAMP_SELECT_SESSION_ENDPOINT),
-        Arc::new(move |event: &LcuWsEvent| {
+        WsSubscriptionCallback::Payload(Arc::new(move |event: LcuWsEvent| {
             let _ = champ_tx.send(LcuEventActorMsg::WsChampSelect {
-                event_type: event.event_type.clone(),
-                data: event.data.clone(),
+                event_type: event.event_type,
+                data: event.data,
             });
-        }),
+        })),
     ));
 
     let phase_tx = actor_tx.clone();
     subscriptions.push((
         endpoint_to_json_api_topic(crate::lcu_connector::GAMEFLOW_PHASE_ENDPOINT),
-        Arc::new(move |event: &LcuWsEvent| {
-            let next_phase = event.data.as_str().unwrap_or("").trim().to_string();
-            if !next_phase.is_empty() {
-                let _ = phase_tx.send(LcuEventActorMsg::WsGameflowPhase { phase: next_phase });
+        WsSubscriptionCallback::Payload(Arc::new(move |event: LcuWsEvent| {
+            if let serde_json::Value::String(raw_phase) = event.data {
+                let trimmed = raw_phase.trim();
+                if !trimmed.is_empty() {
+                    let phase = if trimmed.len() == raw_phase.len() {
+                        raw_phase
+                    } else {
+                        trimmed.to_string()
+                    };
+                    let _ = phase_tx.send(LcuEventActorMsg::WsGameflowPhase { phase });
+                }
             }
-        }),
+        })),
     ));
 
     let lobby_tx = actor_tx.clone();
     subscriptions.push((
         endpoint_to_json_api_topic(crate::lcu_connector::LOBBY_ENDPOINT),
-        Arc::new(move |event: &LcuWsEvent| {
+        WsSubscriptionCallback::Payload(Arc::new(move |event: LcuWsEvent| {
             let _ = lobby_tx.send(LcuEventActorMsg::WsLobby {
-                event_type: event.event_type.clone(),
-                data: event.data.clone(),
+                event_type: event.event_type,
+                data: event.data,
             });
-        }),
+        })),
     ));
 
     for endpoint in [
@@ -107,16 +131,26 @@ pub(super) fn spawn_configured_ws(actor_tx: &UnboundedSender<LcuEventActorMsg>) 
         crate::lcu_connector::LOL_MISSIONS_ENDPOINT,
         crate::lcu_connector::LOL_MISSIONS_SERIES_ENDPOINT,
     ] {
-        let missions_rt = rt_handle.clone();
         subscriptions.push((
             endpoint_to_json_api_topic(endpoint),
-            Arc::new(move |_event: &LcuWsEvent| {
-                let _guard = missions_rt.as_ref().map(tokio::runtime::Handle::enter);
-                crate::lcu_connector::schedule_debounced_auto_mark_missions();
-            }),
+            WsSubscriptionCallback::Signal(Arc::clone(&missions_signal)),
         ));
     }
 
+    subscriptions
+}
+
+pub(super) fn spawn_configured_ws(actor_tx: &UnboundedSender<LcuEventActorMsg>) -> LcuWsHandle {
+    let rt_handle = tokio::runtime::Handle::try_current().ok();
+    let missions_signal = make_missions_signal_callback(
+        || crate::lcu_injector::get_user_preferences().auto_mark_daily_missions_read,
+        move || {
+            let _guard = rt_handle.as_ref().map(tokio::runtime::Handle::enter);
+            crate::lcu_connector::schedule_debounced_auto_mark_missions();
+        },
+    );
+
+    let subscriptions = build_ws_subscriptions(actor_tx, missions_signal);
     let ws = LcuWsHandle::spawn(subscriptions);
     logging::log_info("ws.listener", "event=ws_subscribed");
     ws
@@ -259,6 +293,11 @@ pub async fn start_ws_listener(app_handle: tauri::AppHandle) {
                     }
                     break;
                 }
+                if !*conn_rx.borrow_and_update()
+                    && let Some(ws) = active_ws.take()
+                {
+                    ws.abort();
+                }
             }
             _ = tokio::time::sleep(Duration::from_secs(5)) => {}
         }
@@ -266,84 +305,5 @@ pub async fn start_ws_listener(app_handle: tauri::AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn test_actor_enqueue_from_non_tokio_thread_preserves_fifo_order() {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-
-        std::thread::spawn(move || {
-            tx.send(LcuEventActorMsg::WsChampSelect {
-                event_type: "Update".to_string(),
-                data: serde_json::json!({ "championId": 103 }),
-            })
-            .unwrap();
-            tx.send(LcuEventActorMsg::WsChampSelect {
-                event_type: "Delete".to_string(),
-                data: serde_json::Value::Null,
-            })
-            .unwrap();
-        })
-        .join()
-        .expect("worker thread should enqueue without active Tokio TLS context");
-
-        match rx.recv().await {
-            Some(LcuEventActorMsg::WsChampSelect { event_type, .. }) => {
-                assert_eq!(event_type, "Update");
-            }
-            _ => panic!("expected first FIFO event to be Update"),
-        }
-        match rx.recv().await {
-            Some(LcuEventActorMsg::WsChampSelect { event_type, .. }) => {
-                assert_eq!(event_type, "Delete");
-            }
-            _ => panic!("expected second FIFO event to be Delete"),
-        }
-    }
-
-    #[tokio::test]
-    async fn test_fallback_poll_wait_wakes_immediately_on_in_progress_exit_and_entry() {
-        let (conn_tx, mut conn_rx) = tokio::sync::watch::channel(true);
-        let (in_prog_tx, mut in_prog_rx) = tokio::sync::watch::channel(true);
-
-        // Leaving InProgress wakes the 20s sleep immediately to poll.
-        let wake_exit = tokio::spawn(async move {
-            tokio::task::yield_now().await;
-            let _ = in_prog_tx.send(false);
-            in_prog_tx
-        });
-        let exit_outcome = tokio::time::timeout(
-            Duration::from_millis(250),
-            wait_for_fallback_poll_trigger(
-                Duration::from_secs(20),
-                &mut conn_rx,
-                &mut in_prog_rx,
-            ),
-        )
-        .await
-        .expect("leaving InProgress should cancel 20s sleep immediately");
-        assert_eq!(exit_outcome, FallbackPollWaitOutcome::PollNow);
-        let in_prog_tx = wake_exit.await.unwrap();
-
-        // Entering InProgress recomputes backoff without triggering an early poll.
-        let _ = in_prog_tx.send(true);
-        let enter_outcome = wait_for_fallback_poll_trigger(
-            Duration::from_secs(4),
-            &mut conn_rx,
-            &mut in_prog_rx,
-        )
-        .await;
-        assert_eq!(enter_outcome, FallbackPollWaitOutcome::RecomputeDelay);
-
-        // Reconnect signal triggers an immediate poll on next iteration.
-        let _ = conn_tx.send(true);
-        let reconnect_outcome = wait_for_fallback_poll_trigger(
-            Duration::from_secs(20),
-            &mut conn_rx,
-            &mut in_prog_rx,
-        )
-        .await;
-        assert_eq!(reconnect_outcome, FallbackPollWaitOutcome::ReconnectImmediate);
-    }
-}
+#[path = "subscription_tests.rs"]
+mod tests;
