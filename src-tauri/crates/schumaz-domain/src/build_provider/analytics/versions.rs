@@ -160,14 +160,14 @@ async fn fetch_opgg_versions_internal(
                     crate::storage::now_unix_secs(),
                 );
                 if remaining_secs == 0 || env.payload.is_empty() {
-                    return None;
+                    return Err(env);
                 }
-                let latest = env.payload.first().map(String::as_str).unwrap_or("");
+                let latest = env.payload.first().cloned().unwrap_or_default();
                 let ram_max_ttl =
                     Some(Duration::from_secs(remaining_secs).min(VERSIONS_CACHE_TTL));
-                Some(DiskCacheHit {
-                    payload: env.payload.clone(),
-                    patch: latest.to_string(),
+                Ok(DiskCacheHit {
+                    payload: env.payload,
+                    patch: latest,
                     ram_max_ttl,
                 })
             },

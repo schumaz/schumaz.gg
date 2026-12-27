@@ -142,7 +142,8 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
         .mount(&mock_server)
         .await;
 
-    // MCP depth (which always serves latest 16.22) must be called ONCE total — ONLY after expiry!
+    // MCP depth runs speculatively on latest 16.22, is discarded during the 47h fallback,
+    // and is merged once the 48h protection window expires (2 total calls: 47h discarded + 48h applied).
     Mock::given(method("POST"))
         .and(path("/fb_align/mcp"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
@@ -155,7 +156,7 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
                 }]
             }
         })))
-        .expect(1)
+        .expect(2)
         .mount(&mock_server)
         .await;
 
@@ -173,7 +174,7 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
             .with_now_unix(now_unix)
     };
 
-    // 1. At 47h: fallback to 16.21, fetches 16.21 lane_roster, skips MCP depth (still 0 calls)
+    // 1. At 47h: fallback to 16.21, fetches 16.21 lane_roster, discards speculative 16.22 MCP depth
     let fallback_build = resolve_recommended_build(&client, &query_at(now_47h), &dd, None)
         .await
         .expect("fallback build should succeed");
@@ -181,6 +182,10 @@ async fn test_build_48h_fallback_aligns_lane_roster_skips_stale_mcp_and_expires_
     assert!(fallback_build.patch_fallback_applied);
     assert_eq!(fallback_build.patch_protection_remaining_hours, Some(1));
     assert_eq!(fallback_build.item_blocks[1].item_ids, vec![3118, 4645, 3089]);
+    assert!(
+        !fallback_build.item_blocks[3].item_ids.contains(&3135),
+        "Speculative 16.22 MCP depth item 3135 must be discarded during 48h fallback"
+    );
     let matchups = fallback_build
         .lane_matchups
         .as_ref()

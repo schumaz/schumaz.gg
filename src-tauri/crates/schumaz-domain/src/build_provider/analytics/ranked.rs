@@ -6,6 +6,7 @@ pub use parser::*;
 
 use super::client::{
     OPGG_REST_API_BASE, fetch_opgg_rest_champion_analysis_req, fetch_opgg_versions_from_base,
+    peek_latest_cached_opgg_version_async,
 };
 use crate::build_provider::cache::{build_provider_caches, fallback_aware_cache_timing};
 use crate::build_provider::models::DataDragonCache;
@@ -66,6 +67,11 @@ pub async fn fetch_ranked_tier_list_with_query(
         )
     });
     let cache = &build_provider_caches().ranked_tiers;
+    let known_latest = if disk_path.is_some() && manual_patch.is_none() {
+        peek_latest_cached_opgg_version_async(target_region).await
+    } else {
+        None
+    };
 
     cache
         .resolve_with_disk(
@@ -78,11 +84,12 @@ pub async fn fetch_ranked_tier_list_with_query(
                 cache::rehydrate_ranked_names(&mut entry.payload, ddragon);
                 Some(entry.payload)
             },
+            #[allow(clippy::result_large_err)]
             |env| {
                 cache::try_validate_fresh_ranked_disk_envelope(
                     env,
-                    target_region,
                     manual_patch,
+                    known_latest.as_deref(),
                     query.now_unix,
                     ddragon,
                 )

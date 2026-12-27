@@ -1,6 +1,6 @@
 use super::analytics::{
-    RestAnalysisParseOptions, fetch_opgg_mcp_depth_items, fetch_opgg_versions_from_base,
-    parse_opgg_analysis_with_options, resolve_champion_most_played_lane,
+    RestAnalysisParseOptions, fetch_opgg_versions_from_base, parse_opgg_analysis_with_options,
+    peek_latest_cached_opgg_version_async, resolve_champion_most_played_lane,
 };
 use super::cache::{
     BUILD_CACHE_TTL, build_cache_file_path_for, build_provider_caches, enrich_cached_build,
@@ -15,10 +15,11 @@ use super::cache::try_get_ram_cached_build;
 #[cfg(test)]
 use super::service_entry_points::*;
 pub use super::service_helpers::FastSpellRecommendation;
+#[cfg(test)]
+use super::service_helpers::should_fetch_mcp_depth;
 use super::service_helpers::{
-    FallbackBuild, MCP_DEPTH_TIMEOUT, extract_fast_spells_from_rest,
-    fetch_rest_with_patch_protection, resolve_build_fallback, send_build_fast_spells,
-    should_fetch_mcp_depth, spawn_lane_roster_lookup,
+    BuildNetworkFetchParams, FallbackBuild, fetch_build_network_data, resolve_build_fallback,
+    send_build_fast_spells,
 };
 use super::spells::ddragon_mode_for_queue;
 use crate::models::{is_arena_queue, queue_supports_runes, queue_supports_spells};
@@ -59,6 +60,11 @@ pub async fn resolve_recommended_build(
     let disk_path = query
         .builds_dir
         .map(|dir| build_cache_file_path_for(dir, query));
+    let known_latest = if disk_path.is_some() && query.manual_patch_trimmed().is_empty() {
+        peek_latest_cached_opgg_version_async(query.target_region()).await
+    } else {
+        None
+    };
     let fast_tx_slot = Mutex::new(fast_spells_tx);
     let result = build_provider_caches()
         .builds
@@ -72,7 +78,8 @@ pub async fn resolve_recommended_build(
                 enrich_cached_build(&mut entry.payload, query, ddragon_cache);
                 Some(entry.payload)
             },
-            |env| try_get_fresh_disk_build(env, query, ddragon_cache),
+            #[allow(clippy::result_large_err)]
+            |env| try_get_fresh_disk_build(env, query, known_latest.as_deref(), ddragon_cache),
             |disk_env| {
                 let fast_tx_slot = &fast_tx_slot;
                 async move {
@@ -119,73 +126,26 @@ pub async fn resolve_recommended_build(
                         .as_deref()
                         .is_some_and(|p| p.eq_ignore_ascii_case("jungle"));
 
-                    let fetch_outcome = fetch_rest_with_patch_protection(
+                    let network = fetch_build_network_data(
                         client,
-                        query,
-                        mode,
-                        target_position.as_deref(),
-                        &available_versions,
-                        initial_patch,
+                        BuildNetworkFetchParams {
+                            query,
+                            ddragon_cache,
+                            champ_name,
+                            mode,
+                            queue_id,
+                            supports_spells,
+                            is_jungle,
+                            target_position: target_position.as_deref(),
+                            available_versions: &available_versions,
+                            initial_patch,
+                        },
+                        &mut leader_fast_tx,
                     )
                     .await;
-
-                    if supports_spells
-                        && let Ok(ref json_res) = fetch_outcome.result
-                        && let Some(fast) = extract_fast_spells_from_rest(
-                            json_res,
-                            query.champion_id,
-                            is_jungle,
-                            queue_id,
-                            ddragon_cache,
-                        )
-                        && let Some(tx) = leader_fast_tx.take()
-                    {
-                        let _ = tx.send(fast);
-                    }
-
-                    let (mcp_depth_opt, lane_roster_opt) = if fetch_outcome.result.is_ok() {
-                        let effective_patch_opt = (!fetch_outcome.effective_patch.is_empty())
-                            .then_some(fetch_outcome.effective_patch.as_str());
-                        let lane_roster_handle = spawn_lane_roster_lookup(
-                            client,
-                            query,
-                            target_position.as_ref(),
-                            &fetch_outcome.effective_tier,
-                            effective_patch_opt,
-                        );
-                        let mcp_depth_fut = async {
-                            if !should_fetch_mcp_depth(
-                                &available_versions,
-                                &fetch_outcome.effective_patch,
-                                fetch_outcome.patch_fallback_applied,
-                            ) {
-                                return None;
-                            }
-                            tokio::time::timeout(
-                                MCP_DEPTH_TIMEOUT,
-                                fetch_opgg_mcp_depth_items(
-                                    client,
-                                    query.mcp_endpoint,
-                                    champ_name,
-                                    mode,
-                                    target_position.as_deref(),
-                                    &fetch_outcome.effective_tier,
-                                ),
-                            )
-                            .await
-                            .ok()
-                            .and_then(|res| res.ok())
-                        };
-                        let lane_roster_fut = async {
-                            match lane_roster_handle {
-                                Some(h) => h.await.ok().flatten(),
-                                None => None,
-                            }
-                        };
-                        tokio::join!(mcp_depth_fut, lane_roster_fut)
-                    } else {
-                        (None, None)
-                    };
+                    let fetch_outcome = network.rest;
+                    let mcp_depth_opt = network.mcp_depth;
+                    let lane_roster_opt = network.lane_roster;
                     let mut fetched_ok = false;
                     let parsed_build = match fetch_outcome.result {
                         Ok(ref json_res) => parse_opgg_analysis_with_options(

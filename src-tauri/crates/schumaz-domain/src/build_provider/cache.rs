@@ -2,7 +2,6 @@ use super::analytics::ChampionPositionsMap;
 use super::analytics::aram::meta_catalog::MayhemAugmentMetaMap;
 use super::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use super::models::{ChampionBuild, DataDragonCache};
-use super::peek_latest_cached_opgg_version;
 use super::query::BuildQuery;
 use crate::models::{
     AramAugmentEntry, AramChampionRank, ArenaTierListResponse, RankedTierListResponse,
@@ -189,43 +188,43 @@ pub(crate) fn is_disk_envelope_patch_valid(
     }
 }
 
+#[allow(clippy::result_large_err)]
 pub(crate) fn try_get_fresh_disk_build(
-    env: &CacheEnvelope<ChampionBuild>,
+    mut env: CacheEnvelope<ChampionBuild>,
     query: &BuildQuery<'_>,
+    known_latest: Option<&str>,
     ddragon_cache: &DataDragonCache,
-) -> Option<DiskCacheHit<ChampionBuild>> {
+) -> Result<DiskCacheHit<ChampionBuild>, CacheEnvelope<ChampionBuild>> {
     let now_unix = query.effective_now_unix();
     if !crate::storage::is_envelope_fresh(
         env.created_at_unix,
         crate::storage::OPGG_CACHE_TTL_SECS,
         now_unix,
     ) {
-        return None;
+        return Err(env);
     }
 
     let manual_patch = query.manual_patch_trimmed();
-    let known_latest = peek_latest_cached_opgg_version(query.target_region());
     if !is_disk_envelope_patch_valid(
         &env.patch,
         (!manual_patch.is_empty()).then_some(manual_patch),
-        known_latest.as_deref(),
+        known_latest,
         env.payload.patch_fallback_applied,
         &env.payload.available_patches,
     ) {
-        return None;
+        return Err(env);
     }
 
-    let mut build = env.payload.clone();
     let ram_max_ttl = disk_hit_fallback_ram_ttl(
         env.created_at_unix,
         now_unix,
-        build.patch_fallback_applied,
-        &mut build.patch_protection_remaining_hours,
+        env.payload.patch_fallback_applied,
+        &mut env.payload.patch_protection_remaining_hours,
     );
-    enrich_cached_build(&mut build, query, ddragon_cache);
-    let patch = build.active_patch.clone();
-    Some(DiskCacheHit {
-        payload: build,
+    enrich_cached_build(&mut env.payload, query, ddragon_cache);
+    let patch = env.payload.active_patch.clone();
+    Ok(DiskCacheHit {
+        payload: env.payload,
         patch,
         ram_max_ttl,
     })

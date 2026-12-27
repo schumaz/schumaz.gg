@@ -241,11 +241,15 @@ pub(crate) async fn fetch_mayhem_augment_meta_best_effort(
                         crate::storage::now_unix_secs(),
                     )
                     && is_aram_patch_compatible(&env.patch, known_latest);
-                fresh.then(|| DiskCacheHit {
-                    payload: env.payload.clone(),
-                    patch: env.patch.clone(),
-                    ram_max_ttl: None,
-                })
+                if fresh {
+                    Ok(DiskCacheHit {
+                        payload: env.payload,
+                        patch: env.patch,
+                        ram_max_ttl: None,
+                    })
+                } else {
+                    Err(env)
+                }
             },
             |disk_env| async move {
                 let url = opgg_aram_augments_meta_url(base, locale);

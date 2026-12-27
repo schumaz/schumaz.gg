@@ -181,7 +181,7 @@ where
     ) -> Result<V, String>
     where
         FRam: Fn(RamCacheEntry<V>) -> Option<V>,
-        FDisk: Fn(&CacheEnvelope<V>) -> Option<DiskCacheHit<V>>,
+        FDisk: Fn(CacheEnvelope<V>) -> Result<DiskCacheHit<V>, CacheEnvelope<V>>,
         FFetch: Fn(Option<CacheEnvelope<V>>) -> Fut,
         Fut: Future<Output = Result<TieredFetchOutcome<V>, String>>,
         FOnResolve: Fn(TieredResolutionSource),
@@ -201,21 +201,25 @@ where
                     None => None,
                 };
 
-                if let Some(ref env) = disk_env
-                    && let Some(hit) = validate_disk(env)
-                {
-                    if self.max_entries() > 0 {
-                        self.insert_ram_with_ttl(
-                            key.clone(),
-                            hit.patch,
-                            hit.payload.clone(),
-                            hit.ram_max_ttl,
-                        );
-                    }
-                    return Ok((hit.payload, TieredResolutionSource::DiskHit));
-                }
+                let stale_env = match disk_env {
+                    Some(env) => match validate_disk(env) {
+                        Ok(hit) => {
+                            if self.max_entries() > 0 {
+                                self.insert_ram_with_ttl(
+                                    key.clone(),
+                                    hit.patch,
+                                    hit.payload.clone(),
+                                    hit.ram_max_ttl,
+                                );
+                            }
+                            return Ok((hit.payload, TieredResolutionSource::DiskHit));
+                        }
+                        Err(stale) => Some(stale),
+                    },
+                    None => None,
+                };
 
-                let outcome = fetch(disk_env).await?;
+                let outcome = fetch(stale_env).await?;
                 if let Some(write) = outcome.cache_write {
                     let has_ram = self.max_entries() > 0;
                     if let (Some(path), Some(created_at)) = (disk_path, write.disk_created_at) {

@@ -47,7 +47,7 @@ async fn test_tiered_cache_resolve_with_disk_pipeline_ram_singleflight_disk_and_
                     disk_path: Some(&p),
                 },
                 |e| Some(e.payload),
-                |_| None,
+                Err,
                 |_| {
                     let f = Arc::clone(&f);
                     async move {
@@ -108,9 +108,9 @@ async fn test_tiered_cache_resolve_with_disk_pipeline_ram_singleflight_disk_and_
             },
             |e| Some(e.payload),
             |env| {
-                Some(DiskCacheHit {
-                    payload: env.payload.clone(),
-                    patch: env.patch.clone(),
+                Ok(DiskCacheHit {
+                    payload: env.payload,
+                    patch: env.patch,
                     ram_max_ttl: None,
                 })
             },
@@ -136,7 +136,7 @@ async fn test_tiered_cache_resolve_with_disk_pipeline_ram_singleflight_disk_and_
                 disk_path: Some(&file_path),
             },
             |e| Some(e.payload),
-            |_| None,
+            Err,
             |disk_env| async move {
                 let env = disk_env.expect("stale disk envelope must be forwarded to loader");
                 Ok(TieredFetchOutcome::stale_fallback(env.payload))
@@ -195,7 +195,7 @@ async fn test_resolve_with_disk_avoids_redundant_clones_without_waiters() {
                 disk_path: None,
             },
             |e| Some(e.payload),
-            |_| None,
+            Err,
             |_| {
                 let c = Arc::clone(&uncached_clones);
                 async move {
@@ -222,7 +222,7 @@ async fn test_resolve_with_disk_avoids_redundant_clones_without_waiters() {
                 disk_path: Some(&file_path),
             },
             |e| Some(e.payload),
-            |_| None,
+            Err,
             |_| {
                 let c = Arc::clone(&persisted_clones);
                 async move {
@@ -245,6 +245,60 @@ async fn test_resolve_with_disk_avoids_redundant_clones_without_waiters() {
     assert_eq!(persisted_clones.load(Ordering::SeqCst), 1);
     assert_eq!(cache.ram_len(), 1);
     assert!(file_path.exists());
+
+    // 3. Fresh L2 disk hit moves the envelope payload into DiskCacheHit (0 clones in validate_disk;
+    // only 1 clone total for RAM promotion when max_entries > 0, and 0 when max_entries == 0).
+    cache.clear_ram();
+    let disk_hit_clones = Arc::new(AtomicUsize::new(0));
+    let disk_hit = cache
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: "lux".to_string(),
+                ram_ttl: Some(Duration::from_secs(60)),
+                disk_path: Some(&file_path),
+            },
+            |e| Some(e.payload),
+            |mut env| {
+                env.payload.clones = Some(Arc::clone(&disk_hit_clones));
+                Ok(DiskCacheHit {
+                    payload: env.payload,
+                    patch: env.patch,
+                    ram_max_ttl: None,
+                })
+            },
+            |_| async { unreachable!("Fresh disk hit must short-circuit before fetch") },
+            |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(disk_hit.id, 2);
+    assert_eq!(disk_hit_clones.load(Ordering::SeqCst), 1);
+
+    let no_ram_cache: TieredCache<String, CountedDiskPayload> = TieredCache::with_max_entries(0);
+    let no_ram_clones = Arc::new(AtomicUsize::new(0));
+    let no_ram_hit = no_ram_cache
+        .resolve_with_disk(
+            TieredDiskLookup {
+                key: "lux".to_string(),
+                ram_ttl: Some(Duration::from_secs(60)),
+                disk_path: Some(&file_path),
+            },
+            |e| Some(e.payload),
+            |mut env| {
+                env.payload.clones = Some(Arc::clone(&no_ram_clones));
+                Ok(DiskCacheHit {
+                    payload: env.payload,
+                    patch: env.patch,
+                    ram_max_ttl: None,
+                })
+            },
+            |_| async { unreachable!("Fresh disk hit must short-circuit before fetch") },
+            |_| {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(no_ram_hit.id, 2);
+    assert_eq!(no_ram_clones.load(Ordering::SeqCst), 0);
 
     let _ = fs::remove_dir_all(&dir);
 }

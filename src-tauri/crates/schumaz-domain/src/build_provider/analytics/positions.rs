@@ -212,17 +212,17 @@ async fn fetch_champion_positions_map_in(
                         crate::storage::now_unix_secs(),
                     )
                 {
-                    return None;
+                    return Err(env);
                 }
                 let patch_ok = match version.map(str::trim).filter(|v| !v.is_empty()) {
                     Some(v) => env.patch == v,
                     None => true,
                 };
-                patch_ok.then(|| DiskCacheHit {
-                    payload: env.payload.clone(),
-                    patch: env.patch.clone(),
-                    ram_max_ttl: None,
-                })
+                if patch_ok {
+                    Ok(DiskCacheHit { payload: env.payload, patch: env.patch, ram_max_ttl: None })
+                } else {
+                    Err(env)
+                }
             },
             |disk_env| async move {
                 let mut url = format!(

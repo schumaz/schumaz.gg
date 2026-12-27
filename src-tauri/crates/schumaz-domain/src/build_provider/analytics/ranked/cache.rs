@@ -67,13 +67,17 @@ pub(crate) fn rehydrate_ranked_names(
 
 /// Validates a fresh L2 `.lz4` ranked tier-list envelope against TTL and patch rules, rehydrates
 /// champion names/icons, and computes any 48h patch-protection RAM TTL bound.
+#[allow(clippy::result_large_err)]
 pub(crate) fn try_validate_fresh_ranked_disk_envelope(
-    env: &crate::storage::CacheEnvelope<RankedTierListResponse>,
-    region: &str,
+    mut env: crate::storage::CacheEnvelope<RankedTierListResponse>,
     manual_patch: Option<&str>,
+    known_latest: Option<&str>,
     now_unix: u64,
     ddragon: &DataDragonCache,
-) -> Option<crate::storage::DiskCacheHit<RankedTierListResponse>> {
+) -> Result<
+    crate::storage::DiskCacheHit<RankedTierListResponse>,
+    crate::storage::CacheEnvelope<RankedTierListResponse>,
+> {
     if env.payload.champions.is_empty()
         || !crate::storage::is_envelope_fresh(
             env.created_at_unix,
@@ -81,30 +85,28 @@ pub(crate) fn try_validate_fresh_ranked_disk_envelope(
             now_unix,
         )
     {
-        return None;
+        return Err(env);
     }
-    let known_latest = peek_latest_cached_opgg_version(region);
     if !crate::build_provider::cache::is_disk_envelope_patch_valid(
         &env.patch,
         manual_patch,
-        known_latest.as_deref(),
+        known_latest,
         env.payload.patch_fallback_applied,
         &env.payload.available_patches,
     ) {
-        return None;
+        return Err(env);
     }
 
-    let mut payload = env.payload.clone();
     let ram_max_ttl = crate::build_provider::cache::disk_hit_fallback_ram_ttl(
         env.created_at_unix,
         now_unix,
-        payload.patch_fallback_applied,
-        &mut payload.patch_protection_remaining_hours,
+        env.payload.patch_fallback_applied,
+        &mut env.payload.patch_protection_remaining_hours,
     );
-    rehydrate_ranked_names(&mut payload, ddragon);
-    Some(crate::storage::DiskCacheHit {
-        payload,
-        patch: env.patch.clone(),
+    rehydrate_ranked_names(&mut env.payload, ddragon);
+    Ok(crate::storage::DiskCacheHit {
+        payload: env.payload,
+        patch: env.patch,
         ram_max_ttl,
     })
 }
@@ -131,10 +133,11 @@ pub fn prewarm_ranked_tier_list_from_dir(
     let Some(env) = cache.read_disk(&path) else {
         return false;
     };
-    let Some(hit) = try_validate_fresh_ranked_disk_envelope(
-        &env,
-        region,
+    let known_latest = peek_latest_cached_opgg_version(region);
+    let Ok(hit) = try_validate_fresh_ranked_disk_envelope(
+        env,
         manual_patch,
+        known_latest.as_deref(),
         crate::storage::now_unix_secs(),
         ddragon,
     ) else {

@@ -108,10 +108,12 @@ pub(super) async fn fetch_arena_versions_in(
                 let now = crate::storage::now_unix_secs();
                 let fresh = !env.payload.is_empty()
                     && crate::storage::is_envelope_fresh(env.created_at_unix, crate::storage::VERSIONS_DISK_TTL_SECS, now);
-                fresh.then(|| {
-                    let latest = env.payload.first().map(String::as_str).unwrap_or("");
-                    DiskCacheHit { payload: env.payload.clone(), patch: latest.to_string(), ram_max_ttl: None }
-                })
+                if fresh {
+                    let latest = env.payload.first().cloned().unwrap_or_default();
+                    Ok(DiskCacheHit { payload: env.payload, patch: latest, ram_max_ttl: None })
+                } else {
+                    Err(env)
+                }
             },
             |disk_env| async move {
                 let url = format!("{}/global/champions/arena/versions", rest_base.trim_end_matches('/'));
@@ -153,6 +155,11 @@ pub async fn fetch_arena_tier_list_with_query(
         cache::arena_tier_list_file_path(dir, manual_patch, query.patch_48h_protection, query.locale)
     });
     let cache = &build_provider_caches().arena_tiers;
+    let known_latest = if disk_path.is_some() && manual_patch.is_none() {
+        cache::peek_latest_cached_arena_version_async().await
+    } else {
+        None
+    };
 
     cache
         .resolve_with_disk(
@@ -165,7 +172,16 @@ pub async fn fetch_arena_tier_list_with_query(
                 cache::rehydrate_arena_tier_list_names(&mut entry.payload, ddragon);
                 Some(entry.payload)
             },
-            |env| cache::try_validate_fresh_arena_disk_envelope(env, manual_patch, query.now_unix, ddragon),
+            #[allow(clippy::result_large_err)]
+            |env| {
+                cache::try_validate_fresh_arena_disk_envelope(
+                    env,
+                    manual_patch,
+                    known_latest.as_deref(),
+                    query.now_unix,
+                    ddragon,
+                )
+            },
             |disk_env| async move {
                 let available_versions =
                     fetch_arena_versions_with_cache_dir(client, query.rest_base, query.arena_dir)
