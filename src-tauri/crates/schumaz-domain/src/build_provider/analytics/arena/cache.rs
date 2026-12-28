@@ -178,6 +178,7 @@ pub(crate) fn try_validate_fresh_arena_disk_envelope(
         payload: env.payload,
         patch: env.patch,
         ram_max_ttl,
+        ram_stamp: ddragon.version.trim().to_string(),
     })
 }
 
@@ -209,6 +210,6 @@ pub fn prewarm_arena_tier_list_from_dir(
         patch_48h_protection,
         locale.as_str()
     );
-    cache.insert_ram_with_ttl(cache_key, hit.patch, hit.payload, hit.ram_max_ttl);
+    cache.insert_ram_with_ttl_and_stamp(cache_key, hit.patch, hit.payload, hit.ram_max_ttl, hit.ram_stamp);
     true
 }

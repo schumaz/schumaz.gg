@@ -20,6 +20,7 @@ pub struct RamCacheEntry<V> {
     pub cached_at: Instant,
     pub max_ttl: Option<Duration>,
     pub patch: String,
+    pub stamp: String,
     pub payload: V,
 }
 
@@ -207,12 +208,9 @@ where
         &self,
         guard: &mut HashMap<K, StoredRamEntry<V>>,
         key: K,
-        cached_at: Instant,
-        patch: impl Into<String>,
-        payload: V,
-        max_ttl: Option<Duration>,
+        entry: RamCacheEntry<V>,
     ) {
-        let now = Instant::now().max(cached_at);
+        let now = Instant::now().max(entry.cached_at);
         Self::prune_expired_in_map(guard, None, now);
 
         if !guard.contains_key(&key) {
@@ -229,18 +227,7 @@ where
         }
 
         let seq = self.next_access_seq();
-        guard.insert(
-            key,
-            StoredRamEntry {
-                entry: RamCacheEntry {
-                    cached_at,
-                    max_ttl,
-                    patch: patch.into(),
-                    payload,
-                },
-                last_access_seq: AtomicU64::new(seq),
-            },
-        );
+        guard.insert(key, StoredRamEntry { entry, last_access_seq: AtomicU64::new(seq) });
     }
 
     pub fn insert_ram_at_with_ttl(
@@ -251,13 +238,7 @@ where
         payload: V,
         max_ttl: Option<Duration>,
     ) {
-        if self.max_entries == 0 {
-            return;
-        }
-        let Ok(mut guard) = self.ram.write() else {
-            return;
-        };
-        self.insert_ram_locked(&mut guard, key, cached_at, patch, payload, max_ttl);
+        self.insert_ram_at_with_ttl_and_stamp(key, cached_at, patch, payload, max_ttl, String::new());
     }
 
     /// Promotes an entry into L1 RAM only if `key` is currently absent or expired under `read_ttl`,
@@ -283,7 +264,10 @@ where
                 return false;
             }
         }
-        self.insert_ram_locked(&mut guard, key, now, patch, payload, max_ttl);
+        let entry = RamCacheEntry {
+            cached_at: now, max_ttl, patch: patch.into(), stamp: String::new(), payload,
+        };
+        self.insert_ram_locked(&mut guard, key, entry);
         true
     }
 

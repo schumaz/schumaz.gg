@@ -5,7 +5,7 @@ use super::html_extract::{
 };
 use super::augments::AramAugmentsQuery;
 use super::{OPGG_ARAM_MAYHEM_WEB_URL, OPGG_ARAM_REST_URL};
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{CachedAramAugments, build_provider_caches};
 use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inline_markup};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry, AramChampionRank, AramMode};
@@ -38,37 +38,25 @@ pub(crate) fn aram_tier_cache_key(
 }
 
 pub(crate) fn insert_ram_from_fresh_disk(
-    cache_key: String,
-    patch: String,
-    payload: Vec<AramChampionRank>,
-    created_at_unix: u64,
-    disk_ttl_secs: u64,
-    now_unix: u64,
+    cache_key: String, patch: String, payload: Vec<AramChampionRank>,
+    created_at_unix: u64, disk_ttl_secs: u64, now_unix: u64, ddragon_version: &str,
 ) {
-    let remaining_secs =
-        crate::storage::envelope_remaining_secs(created_at_unix, disk_ttl_secs, now_unix);
+    let remaining_secs = crate::storage::envelope_remaining_secs(created_at_unix, disk_ttl_secs, now_unix);
     let max_ttl = Some(Duration::from_secs(remaining_secs.max(1)));
-    build_provider_caches()
-        .aram_tiers
-        .insert_ram_with_ttl(cache_key, patch, payload, max_ttl);
+    build_provider_caches().aram_tiers.insert_ram_with_ttl_and_stamp(
+        cache_key, patch, payload, max_ttl, ddragon_version.trim(),
+    );
 }
 
 pub(crate) fn promote_fresh_disk_tier_list(
     env: &crate::storage::CacheEnvelope<Vec<AramChampionRank>>,
-    target_key: &str,
-    ttl_secs: u64,
-    now: u64,
-    ddragon: &DataDragonCache,
+    target_key: &str, ttl_secs: u64, now: u64, ddragon: &DataDragonCache,
 ) -> Vec<AramChampionRank> {
     let mut list = env.payload.clone();
     rehydrate_aram_names(&mut list, ddragon);
     insert_ram_from_fresh_disk(
-        target_key.to_string(),
-        env.patch.clone(),
-        list.clone(),
-        env.created_at_unix,
-        ttl_secs,
-        now,
+        target_key.to_string(), env.patch.clone(), list.clone(),
+        env.created_at_unix, ttl_secs, now, &ddragon.version,
     );
     list
 }
@@ -89,16 +77,16 @@ pub(crate) fn aram_augments_cache_key(
 }
 
 pub(crate) async fn persist_aram_augments(
-    augments: &[AramAugmentEntry],
+    cached: &CachedAramAugments,
     query: &AramAugmentsQuery<'_>,
     normalized: &str,
     cache_key: String,
     allow_disk_persist: bool,
 ) {
-    if augments.is_empty() {
+    if cached.entries.is_empty() {
         return;
     }
-    let has_top_tiers = has_top_tier_augments(augments);
+    let has_top_tiers = has_top_tier_augments(&cached.entries);
     let patch = query.known_latest.unwrap_or("");
     let cache = &build_provider_caches().aram_augments;
     if allow_disk_persist
@@ -106,10 +94,10 @@ pub(crate) async fn persist_aram_augments(
         && let Some(dir) = query.aram_dir
     {
         let path = aram_augments_file_path(dir, query.locale, normalized);
-        let _ = cache.write_disk_async(&path, patch, &augments.to_vec()).await;
+        let _ = crate::storage::write_lz4_envelope_async(&path, patch, cached.entries.clone()).await;
     }
     if allow_disk_persist && (!query.html_fallback_enabled || has_top_tiers) {
-        cache.insert_ram(cache_key, patch, augments.to_vec());
+        cache.insert_ram(cache_key, patch, cached.clone());
     }
 }
 
@@ -297,24 +285,14 @@ pub(crate) fn prewarm_aram_tier_lists_from_dir_at(
         if crate::storage::is_envelope_fresh(env.created_at_unix, classic_ttl, now_unix) {
             rehydrate_aram_names(&mut env.payload, ddragon);
             insert_ram_from_fresh_disk(
-                rest_key,
-                env.patch,
-                env.payload,
-                env.created_at_unix,
-                classic_ttl,
-                now_unix,
+                rest_key, env.patch, env.payload, env.created_at_unix, classic_ttl, now_unix, &ddragon.version,
             );
             warmed += 1;
             mayhem_warmed = true;
         } else if crate::storage::is_envelope_fresh(env.created_at_unix, mayhem_ttl, now_unix) {
             rehydrate_aram_names(&mut env.payload, ddragon);
             insert_ram_from_fresh_disk(
-                mayhem_key.clone(),
-                env.patch,
-                env.payload,
-                env.created_at_unix,
-                mayhem_ttl,
-                now_unix,
+                mayhem_key.clone(), env.patch, env.payload, env.created_at_unix, mayhem_ttl, now_unix, &ddragon.version,
             );
             warmed += 1;
             mayhem_warmed = true;
@@ -330,12 +308,7 @@ pub(crate) fn prewarm_aram_tier_lists_from_dir_at(
         {
             rehydrate_aram_names(&mut env.payload, ddragon);
             insert_ram_from_fresh_disk(
-                mayhem_key,
-                env.patch,
-                env.payload,
-                env.created_at_unix,
-                mayhem_ttl,
-                now_unix,
+                mayhem_key, env.patch, env.payload, env.created_at_unix, mayhem_ttl, now_unix, &ddragon.version,
             );
             warmed += 1;
         }

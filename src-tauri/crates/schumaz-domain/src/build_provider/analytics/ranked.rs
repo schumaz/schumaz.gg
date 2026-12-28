@@ -73,15 +73,24 @@ pub async fn fetch_ranked_tier_list_with_query(
         None
     };
 
+    let dd_ver = ddragon.version.trim();
     cache
         .resolve_with_disk(
             TieredDiskLookup {
-                key: cache_key,
+                key: cache_key.clone(),
                 ram_ttl: Some(cache::RANKED_CACHE_TTL),
                 disk_path: disk_path.as_deref(),
             },
             |mut entry| {
-                cache::rehydrate_ranked_names(&mut entry.payload, ddragon);
+                if dd_ver.is_empty() || entry.stamp != dd_ver {
+                    cache::rehydrate_ranked_names(&mut entry.payload, ddragon);
+                    if !dd_ver.is_empty() {
+                        cache.insert_ram_at_with_ttl_and_stamp(
+                            cache_key.clone(), entry.cached_at, entry.patch,
+                            entry.payload.clone(), entry.max_ttl, dd_ver,
+                        );
+                    }
+                }
                 Some(entry.payload)
             },
             #[allow(clippy::result_large_err)]
@@ -260,7 +269,8 @@ pub async fn fetch_ranked_tier_list_with_query(
                         effective_patch,
                         disk_created_at,
                         ram_max_ttl,
-                    ));
+                    )
+                    .with_ram_stamp(dd_ver));
                 }
 
                 Ok(TieredFetchOutcome::network_uncached(response))

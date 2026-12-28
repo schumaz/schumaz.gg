@@ -17,7 +17,7 @@ use super::meta_catalog::{
 };
 use super::parsers::parse_aram_mayhem_augments_html_with_meta;
 use super::{ARAM_MAYHEM_HTML_FALLBACK_ENABLED, BROWSER_USER_AGENT};
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{CachedAramAugments, build_provider_caches};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry};
 use std::path::Path;
@@ -57,32 +57,18 @@ pub(crate) fn resolve_canonical_champion_slug(
 }
 
 async fn fetch_mayhem_augments_html(
-    client: &reqwest::Client,
-    web_base: &str,
-    normalized_champ: &str,
-    locale: AppLocale,
-    ddragon: &DataDragonCache,
-    meta_catalog: Option<&MayhemAugmentMetaMap>,
+    client: &reqwest::Client, web_base: &str, normalized_champ: &str,
+    locale: AppLocale, ddragon: &DataDragonCache, meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
-    let url = format!(
-        "{}/{}/augments",
-        web_base.trim_end_matches('/'),
-        normalized_champ
-    );
+    let url = format!("{}/{}/augments", web_base.trim_end_matches('/'), normalized_champ);
     let res = send_analytics_request(
         &url,
-        client
-            .get(&url)
-            .header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT),
+        client.get(&url).header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT),
         "ARAM Mayhem augments (HTML)",
     )
     .await?;
-    let html = res
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read ARAM Mayhem augments HTML: {e}"))?;
-    let augments =
-        parse_aram_mayhem_augments_html_with_meta(&html, ddragon, locale, meta_catalog)?;
+    let html = res.text().await.map_err(|e| format!("Failed to read ARAM Mayhem augments HTML: {e}"))?;
+    let augments = parse_aram_mayhem_augments_html_with_meta(&html, ddragon, locale, meta_catalog)?;
     if augments.is_empty() {
         return Err("ARAM Mayhem augments HTML had no catalogued entries in DataDragon".to_string());
     }
@@ -90,34 +76,66 @@ async fn fetch_mayhem_augments_html(
 }
 
 async fn fetch_mayhem_augments_mcp(
-    client: &reqwest::Client,
-    query: &AramAugmentsQuery<'_>,
-    normalized: &str,
-    ddragon: &DataDragonCache,
-    meta_catalog: Option<&MayhemAugmentMetaMap>,
+    client: &reqwest::Client, query: &AramAugmentsQuery<'_>, normalized: &str,
+    ddragon: &DataDragonCache, meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let champion_id = resolve_champion_id_for_aram(query.champion_key, ddragon)
         .or_else(|| resolve_champion_id_for_aram(normalized, ddragon))
-        .ok_or_else(|| {
-            format!(
-                "Champion ID not found in DataDragon cache for key: {}",
-                query.champion_key
-            )
-        })?;
-    let json_body =
-        fetch_opgg_mcp_aram_augments(client, query.mcp_endpoint, champion_id, query.locale).await?;
+        .ok_or_else(|| format!("Champion ID not found in DataDragon cache for key: {}", query.champion_key))?;
+    let json_body = fetch_opgg_mcp_aram_augments(client, query.mcp_endpoint, champion_id, query.locale).await?;
     parse_aram_mayhem_augments_mcp_with_meta(&json_body, ddragon, query.locale, meta_catalog)
 }
 
 fn rehydrate_and_heal_cached(
-    list: &mut Vec<AramAugmentEntry>,
-    ddragon: &DataDragonCache,
-    meta_catalog: Option<&MayhemAugmentMetaMap>,
-    locale: AppLocale,
+    list: &mut Vec<AramAugmentEntry>, ddragon: &DataDragonCache,
+    meta_catalog: Option<&MayhemAugmentMetaMap>, locale: AppLocale,
 ) -> bool {
     rehydrate_aram_augments(list, ddragon);
-    meta_catalog
-        .is_some_and(|meta| apply_meta_catalog_to_cached_augments(list, ddragon, meta, locale))
+    meta_catalog.is_some_and(|meta| apply_meta_catalog_to_cached_augments(list, ddragon, meta, locale))
+}
+
+fn stamp_augments(
+    entries: Vec<AramAugmentEntry>, ddragon: &DataDragonCache, query: &AramAugmentsQuery<'_>, meta_healed: bool,
+) -> CachedAramAugments {
+    let valid = is_valid_cached_augments(&entries, query.html_fallback_enabled);
+    let top_tiers = has_top_tier_augments(&entries);
+    CachedAramAugments::from_validated(entries, ddragon, query.locale, meta_healed, valid, top_tiers)
+}
+
+fn try_get_hot_ram_augments(
+    cache_key: &String, query: &AramAugmentsQuery<'_>, ddragon: &DataDragonCache,
+) -> Option<CachedAramAugments> {
+    let needs_meta = query.meta_base.map(str::trim).is_some_and(|s| !s.is_empty());
+    build_provider_caches().aram_augments.get_ram_with(cache_key, Some(ARAM_MAYHEM_CACHE_TTL), |entry| {
+        (is_aram_patch_compatible(&entry.patch, query.known_latest)
+            && entry.payload.is_hot_for(ddragon, query.locale, needs_meta, query.html_fallback_enabled))
+        .then(|| entry.payload.clone())
+    })
+}
+
+async fn try_rehydrate_ram_augments(
+    cache_key: &String, normalized: &str, query: &AramAugmentsQuery<'_>,
+    ddragon: &DataDragonCache, meta_ref: Option<&MayhemAugmentMetaMap>, persist_healed_disk: bool,
+) -> Option<CachedAramAugments> {
+    let cache = &build_provider_caches().aram_augments;
+    let entry = cache.get_ram(cache_key, Some(ARAM_MAYHEM_CACHE_TTL))?;
+    if !is_aram_patch_compatible(&entry.patch, query.known_latest) {
+        return None;
+    }
+    let mut list = entry.payload.entries;
+    let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
+    if !is_valid_cached_augments(&list, query.html_fallback_enabled) {
+        return None;
+    }
+    let stamped = stamp_augments(list, ddragon, query, meta_ref.is_some());
+    cache.insert_ram_at(cache_key.clone(), entry.cached_at, entry.patch.clone(), stamped.clone());
+    if persist_healed_disk && healed && has_top_tier_augments(&stamped.entries)
+        && let Some(dir) = query.aram_dir
+    {
+        let path = aram_augments_file_path(dir, query.locale, normalized);
+        let _ = crate::storage::write_lz4_envelope_async(&path, &entry.patch, stamped.entries.clone()).await;
+    }
+    Some(stamped)
 }
 
 pub(crate) async fn fetch_aram_mayhem_augments_internal(
@@ -126,60 +144,54 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
     ddragon: &DataDragonCache,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let started = Instant::now();
+    let record = |source: &str, detail: &str| {
+        crate::logging::record_data_resolution("aram_augments", source, started.elapsed().as_millis(), detail);
+    };
     let normalized = resolve_canonical_champion_slug(query.champion_key, ddragon);
     if normalized.is_empty() {
         return Err("Champion key cannot be empty".to_string());
     }
 
-    let meta_catalog = fetch_mayhem_augment_meta_best_effort(
-        client,
-        query.meta_base,
-        query.locale,
-        query.aram_dir,
-        query.known_latest,
-    )
-    .await;
-    let meta_ref = meta_catalog.as_ref();
-
     let cache_key = aram_augments_cache_key(query.locale, query.mcp_endpoint, query.web_base, &normalized);
     let cache = &build_provider_caches().aram_augments;
 
-    if let Some(entry) = cache.get_ram(&cache_key, Some(ARAM_MAYHEM_CACHE_TTL))
-        && is_aram_patch_compatible(&entry.patch, query.known_latest)
+    // RAM-first hot path: skip meta_catalog lookup and rehydration when already stamped for (ddragon, locale).
+    if let Some(hot) = try_get_hot_ram_augments(&cache_key, query, ddragon) {
+        record("ram_hit", "");
+        return Ok(hot.entries);
+    }
+
+    let meta_catalog = fetch_mayhem_augment_meta_best_effort(
+        client, query.meta_base, query.locale, query.aram_dir, query.known_latest,
+    )
+    .await;
+    let meta_ref = meta_catalog.as_deref();
+
+    if let Some(rehydrated) =
+        try_rehydrate_ram_augments(&cache_key, &normalized, query, ddragon, meta_ref, true).await
     {
-        let mut list = entry.payload;
-        let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
-        if is_valid_cached_augments(&list, query.html_fallback_enabled) {
-            if healed {
-                cache.insert_ram(cache_key.clone(), entry.patch.clone(), list.clone());
-                if has_top_tier_augments(&list)
-                    && let Some(dir) = query.aram_dir
-                {
-                    let _ = cache.write_disk_async(&aram_augments_file_path(dir, query.locale, &normalized), &entry.patch, &list).await;
-                }
-            }
-            crate::logging::record_data_resolution("aram_augments", "ram_hit", started.elapsed().as_millis(), "");
-            return Ok(list);
-        }
+        record("ram_hit", "");
+        return Ok(rehydrated.entries);
     }
 
     cache
         .coalesce(cache_key.clone(), || async {
-            if let Some(entry) = cache.get_ram(&cache_key, Some(ARAM_MAYHEM_CACHE_TTL))
-                && is_aram_patch_compatible(&entry.patch, query.known_latest)
+            if let Some(hot) = try_get_hot_ram_augments(&cache_key, query, ddragon) {
+                return Ok(hot);
+            }
+            if let Some(rehydrated) =
+                try_rehydrate_ram_augments(&cache_key, &normalized, query, ddragon, meta_ref, false).await
             {
-                let mut list = entry.payload;
-                let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
-                if is_valid_cached_augments(&list, query.html_fallback_enabled) {
-                    if healed {
-                        cache.insert_ram(cache_key.clone(), entry.patch.clone(), list.clone());
-                    }
-                    return Ok(list);
-                }
+                return Ok(rehydrated);
             }
 
             let disk_env = match query.aram_dir {
-                Some(dir) => cache.read_disk_async(&aram_augments_file_path(dir, query.locale, &normalized)).await,
+                Some(dir) => {
+                    crate::storage::read_lz4_envelope_async::<Vec<AramAugmentEntry>>(
+                        &aram_augments_file_path(dir, query.locale, &normalized),
+                    )
+                    .await
+                }
                 None => None,
             };
 
@@ -195,15 +207,17 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 let mut list = env.payload.clone();
                 let healed = rehydrate_and_heal_cached(&mut list, ddragon, meta_ref, query.locale);
                 if is_valid_cached_augments(&list, query.html_fallback_enabled) {
-                    cache.insert_ram(cache_key.clone(), env.patch.clone(), list.clone());
+                    let stamped = stamp_augments(list, ddragon, query, meta_ref.is_some());
+                    cache.insert_ram(cache_key.clone(), env.patch.clone(), stamped.clone());
                     if healed
-                        && has_top_tier_augments(&list)
+                        && has_top_tier_augments(&stamped.entries)
                         && let Some(dir) = query.aram_dir
                     {
-                        let _ = cache.write_disk_async(&aram_augments_file_path(dir, query.locale, &normalized), &env.patch, &list).await;
+                        let path = aram_augments_file_path(dir, query.locale, &normalized);
+                        let _ = crate::storage::write_lz4_envelope_async(&path, &env.patch, stamped.entries.clone()).await;
                     }
-                    crate::logging::record_data_resolution("aram_augments", "disk_hit", started.elapsed().as_millis(), "");
-                    return Ok(list);
+                    record("disk_hit", "");
+                    return Ok(stamped);
                 }
             }
 
@@ -232,8 +246,8 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                     if let Some(ref clean_stale) = stale_candidate
                         && has_valid_augment_descriptions(clean_stale)
                     {
-                        crate::logging::record_data_resolution("aram_augments", "stale_fallback", started.elapsed().as_millis(), "");
-                        return Ok(clean_stale.clone());
+                        record("stale_fallback", "");
+                        return Ok(CachedAramAugments::unhydrated(clean_stale.clone()));
                     }
 
                     if query.html_fallback_enabled
@@ -244,8 +258,8 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                     } else if let Some(mut dirty_stale) = stale_candidate {
                         sanitize_stale_augment_entries(&mut dirty_stale, query.locale);
                         if !dirty_stale.is_empty() {
-                            crate::logging::record_data_resolution("aram_augments", "stale_fallback", started.elapsed().as_millis(), "");
-                            return Ok(dirty_stale);
+                            record("stale_fallback", "");
+                            return Ok(CachedAramAugments::unhydrated(dirty_stale));
                         }
                         return Err(primary_err);
                     } else {
@@ -254,25 +268,21 @@ pub(crate) async fn fetch_aram_mayhem_augments_internal(
                 }
             };
 
-            persist_aram_augments(&augments, query, &normalized, cache_key.clone(), allow_disk_persist).await;
-            crate::logging::record_data_resolution("aram_augments", "network", started.elapsed().as_millis(), source_detail);
-            Ok(augments)
+            let stamped = stamp_augments(augments, ddragon, query, meta_ref.is_some());
+            persist_aram_augments(&stamped, query, &normalized, cache_key.clone(), allow_disk_persist).await;
+            record("network", source_detail);
+            Ok(stamped)
         })
         .await
+        .map(|cached| cached.entries)
 }
 
 pub async fn fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
-    client: &reqwest::Client,
-    champion_key: &str,
-    mcp_endpoint: &str,
-    web_base: &str,
-    locale: AppLocale,
-    ddragon: &DataDragonCache,
-    aram_dir: Option<&Path>,
+    client: &reqwest::Client, champion_key: &str, mcp_endpoint: &str, web_base: &str,
+    locale: AppLocale, ddragon: &DataDragonCache, aram_dir: Option<&Path>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let known_latest = peek_latest_cached_opgg_version_async("global").await;
-    let meta_base = (web_base == aram_mayhem_augments_web_base(locale))
-        .then_some(OPGG_ARAM_AUGMENTS_META_BASE);
+    let meta_base = (web_base == aram_mayhem_augments_web_base(locale)).then_some(OPGG_ARAM_AUGMENTS_META_BASE);
     let query = AramAugmentsQuery {
         champion_key, mcp_endpoint, web_base, meta_base, locale, aram_dir,
         known_latest: known_latest.as_deref(),
@@ -282,12 +292,8 @@ pub async fn fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
 }
 
 pub async fn fetch_aram_mayhem_augments_with_base_locale_and_dir(
-    client: &reqwest::Client,
-    champion_key: &str,
-    web_base: &str,
-    locale: AppLocale,
-    ddragon: &DataDragonCache,
-    aram_dir: Option<&Path>,
+    client: &reqwest::Client, champion_key: &str, web_base: &str,
+    locale: AppLocale, ddragon: &DataDragonCache, aram_dir: Option<&Path>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     fetch_aram_mayhem_augments_with_endpoints_locale_and_dir(
         client, champion_key, OPGG_MCP_ENDPOINT, web_base, locale, ddragon, aram_dir,
@@ -296,11 +302,8 @@ pub async fn fetch_aram_mayhem_augments_with_base_locale_and_dir(
 }
 
 pub async fn fetch_aram_mayhem_augments_with_base_and_locale(
-    client: &reqwest::Client,
-    champion_key: &str,
-    web_base: &str,
-    locale: AppLocale,
-    ddragon: &DataDragonCache,
+    client: &reqwest::Client, champion_key: &str, web_base: &str,
+    locale: AppLocale, ddragon: &DataDragonCache,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let dir = (web_base == aram_mayhem_augments_web_base(locale))
         .then(|| crate::storage::global_paths().map(|p| p.opgg_aram_dir.as_path()))
@@ -309,29 +312,21 @@ pub async fn fetch_aram_mayhem_augments_with_base_and_locale(
 }
 
 pub async fn fetch_aram_mayhem_augments_with_base(
-    client: &reqwest::Client,
-    champion_key: &str,
-    web_base: &str,
-    ddragon: &DataDragonCache,
+    client: &reqwest::Client, champion_key: &str, web_base: &str, ddragon: &DataDragonCache,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let locale = crate::storage::get_active_locale();
     fetch_aram_mayhem_augments_with_base_and_locale(client, champion_key, web_base, locale, ddragon).await
 }
 
 pub async fn fetch_aram_mayhem_augments_for_locale(
-    client: &reqwest::Client,
-    champion_key: &str,
-    locale: AppLocale,
-    ddragon: &DataDragonCache,
+    client: &reqwest::Client, champion_key: &str, locale: AppLocale, ddragon: &DataDragonCache,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let web_base = aram_mayhem_augments_web_base(locale);
     fetch_aram_mayhem_augments_with_base_and_locale(client, champion_key, web_base, locale, ddragon).await
 }
 
 pub async fn fetch_aram_mayhem_augments(
-    client: &reqwest::Client,
-    champion_key: &str,
-    ddragon: &DataDragonCache,
+    client: &reqwest::Client, champion_key: &str, ddragon: &DataDragonCache,
 ) -> Result<Vec<AramAugmentEntry>, String> {
     let locale = crate::storage::get_active_locale();
     fetch_aram_mayhem_augments_for_locale(client, champion_key, locale, ddragon).await

@@ -7,13 +7,16 @@ use super::super::models::{
 };
 use super::augments::fetch_arena_augments_catalog;
 use super::cache::DataDragonDiskBundle;
-use super::catalog_parsers::{parse_all_ddragon_champion_profiles, parse_ddragon_rune_trees};
-use super::parsers::{
-    parse_all_ddragon_champion_abilities, parse_all_ddragon_champions,
-    parse_ddragon_item_classifications, parse_ddragon_runes, parse_ddragon_summoners,
-    parse_latest_ddragon_version,
+use super::catalog_parsers::{
+    RawDDragonChampionsResponse, RawDDragonRuneTree, RawDDragonSummonersResponse,
+    parse_all_ddragon_champion_profiles_from_raw, parse_ddragon_rune_trees_from_raw,
 };
-use super::tooltip_parser::parse_ddragon_items;
+use super::item_parser::{RawDDragonItemsResponse, parse_ddragon_item_classifications_from_raw};
+use super::parsers::{
+    parse_all_ddragon_champion_abilities_from_raw, parse_all_ddragon_champions_from_raw,
+    parse_ddragon_runes_from_raw, parse_ddragon_summoners_from_raw, parse_latest_ddragon_version,
+};
+use super::tooltip_parser::parse_ddragon_items_from_raw;
 use crate::models::AppLocale;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -127,13 +130,10 @@ pub(super) async fn load_ddragon_bundle_for_version(
                 t0_full.elapsed().as_millis(),
             );
             if res.status().is_success()
-                && let Ok(full_json) = res.json::<serde_json::Value>().await
-                && full_json
-                    .get("data")
-                    .and_then(|d| d.as_object())
-                    .is_some_and(|m| !m.is_empty())
+                && let Ok(full_raw) = res.json::<RawDDragonChampionsResponse>().await
+                && full_raw.data.as_ref().is_some_and(|m| !m.is_empty())
             {
-                return Ok(full_json);
+                return Ok(full_raw);
             }
         }
 
@@ -151,7 +151,7 @@ pub(super) async fn load_ddragon_bundle_for_version(
             res.status().as_u16(),
             t0.elapsed().as_millis(),
         );
-        res.json::<serde_json::Value>()
+        res.json::<RawDDragonChampionsResponse>()
             .await
             .map_err(|e| format!("Failed to parse champion.json: {e}"))
     };
@@ -171,7 +171,7 @@ pub(super) async fn load_ddragon_bundle_for_version(
             res.status().as_u16(),
             t0.elapsed().as_millis(),
         );
-        res.json::<serde_json::Value>()
+        res.json::<Vec<RawDDragonRuneTree>>()
             .await
             .map_err(|e| format!("Failed to parse runesReforged.json: {e}"))
     };
@@ -195,11 +195,11 @@ pub(super) async fn load_ddragon_bundle_for_version(
             t0.elapsed().as_millis(),
         );
         if res.status().is_success()
-            && let Ok(items_res) = res.json::<serde_json::Value>().await
+            && let Ok(items_raw) = res.json::<RawDDragonItemsResponse>().await
         {
-            let items = parse_ddragon_items(&items_res);
+            let items = parse_ddragon_items_from_raw(&items_raw);
             if !items.is_empty() {
-                let classification = parse_ddragon_item_classifications(&items_res);
+                let classification = parse_ddragon_item_classifications_from_raw(&items_raw);
                 set_dynamic_item_classifications(classification.clone());
                 return (classification, items);
             }
@@ -226,8 +226,8 @@ pub(super) async fn load_ddragon_bundle_for_version(
             t0.elapsed().as_millis(),
         );
         if res.status().is_success()
-            && let Ok(summoners_res) = res.json::<serde_json::Value>().await
-            && let Ok(parsed_spells) = parse_ddragon_summoners(&summoners_res, version)
+            && let Ok(summoners_raw) = res.json::<RawDDragonSummonersResponse>().await
+            && let Ok(parsed_spells) = parse_ddragon_summoners_from_raw(&summoners_raw, version)
         {
             return parsed_spells;
         }
@@ -244,13 +244,13 @@ pub(super) async fn load_ddragon_bundle_for_version(
         arena_augments_fut
     );
 
-    let champions_json = champions_res?;
-    let champions = parse_all_ddragon_champions(&champions_json, version)?;
-    let champion_abilities = parse_all_ddragon_champion_abilities(&champions_json, version);
-    let champion_profiles = parse_all_ddragon_champion_profiles(&champions_json);
-    let runes_json = runes_res?;
-    let runes = parse_ddragon_runes(&runes_json)?;
-    let rune_trees = parse_ddragon_rune_trees(&runes_json);
+    let champions_raw = champions_res?;
+    let champions = parse_all_ddragon_champions_from_raw(&champions_raw, version)?;
+    let champion_abilities = parse_all_ddragon_champion_abilities_from_raw(&champions_raw, version);
+    let champion_profiles = parse_all_ddragon_champion_profiles_from_raw(&champions_raw);
+    let runes_raw = runes_res?;
+    let runes = parse_ddragon_runes_from_raw(&runes_raw);
+    let rune_trees = parse_ddragon_rune_trees_from_raw(&runes_raw);
 
     let item_tooltips_version = if items.is_empty() {
         0

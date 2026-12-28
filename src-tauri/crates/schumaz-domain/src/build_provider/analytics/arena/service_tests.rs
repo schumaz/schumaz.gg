@@ -289,3 +289,57 @@ async fn test_service_routes_arena_queue_without_fast_spells_or_runes() {
     assert_eq!(cached.item_blocks[0].kind, ItemBlockKind::Prismatic);
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[tokio::test]
+async fn test_tier_list_ram_stamps_skip_rehydrate_until_ddragon_version_changes() {
+    use crate::build_provider::analytics::aram::{AramTierQuery, fetch_aram_tier_list_internal};
+    use crate::build_provider::analytics::ranked::{RankedTierQuery, fetch_ranked_tier_list_with_query};
+    use crate::models::AramMode;
+
+    let server = MockServer::start().await;
+    let base = format!("{}/tl_stamp", server.uri());
+    Mock::given(method("GET")).and(path("/tl_stamp/global/champions/ranked/versions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": ["16.25"] }))).mount(&server).await;
+    Mock::given(method("GET")).and(path("/tl_stamp/global/champions/ranked"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "meta": { "version": "16.25", "match_count": 500000 },
+            "data": [{ "id": 350, "positions": [{ "name": "SUPPORT", "stats": { "win_rate": 0.51, "pick_rate": 0.08, "tier_data": { "tier": 2, "rank": 10 } } }] }]
+        }))).expect(1).mount(&server).await;
+    Mock::given(method("GET")).and(path("/tl_stamp/global/champions/arena/versions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": ["16.25"] }))).mount(&server).await;
+    Mock::given(method("GET")).and(path("/tl_stamp/global/champions/arena"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "meta": { "version": "16.25", "match_count": 500000 },
+            "data": [{ "id": 350, "is_rip": false, "average_stats": { "win": 100, "play": 200, "total_place": 700, "first_place": 30, "pick_rate": 0.1, "ban_rate": 0.05, "tier": 1, "rank": 2, "tier_data": { "tier": 1, "rank": 2 } } }]
+        }))).expect(1).mount(&server).await;
+    Mock::given(method("GET")).and(path("/tl_stamp/global/champions/aram"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": [{ "id": 350, "average_stats": { "win_rate": 0.52, "pick_rate": 0.09, "tier": 1, "rank": 3 } }]
+        }))).expect(1).mount(&server).await;
+
+    let client = reqwest::Client::new();
+    let mut dd = make_test_dd();
+    let rq = RankedTierQuery { rest_base: &base, region: Some("global"), tier: Some("emerald_plus"), patch: Some("16.25"), patch_48h_protection: false, now_unix: 2_000_000_000, locale: AppLocale::EnUs, ranked_dir: None };
+    let aq = ArenaTierQuery { rest_base: &base, patch: Some("16.25"), patch_48h_protection: false, now_unix: 2_000_000_000, locale: AppLocale::EnUs, arena_dir: None };
+    let aram_rest = format!("{base}/global/champions/aram");
+    let arq = AramTierQuery { mode: AramMode::Aram, aram_rest_url: &aram_rest, mayhem_web_url: &base, locale: AppLocale::EnUs, aram_dir: None, known_latest: Some("16.25"), html_fallback_enabled: false };
+
+    let r1 = fetch_ranked_tier_list_with_query(&client, &rq, &dd).await.unwrap();
+    let a1 = fetch_arena_tier_list_with_query(&client, &aq, &dd).await.unwrap();
+    let ar1 = fetch_aram_tier_list_internal(&client, &arq, &dd).await.unwrap();
+    assert_eq!((r1.champions[0].name.as_str(), a1.champions[0].name.as_str(), ar1[0].name.as_str()), ("Yuumi", "Yuumi", "Yuumi"));
+
+    // Mutate dd name under SAME version -> hot RAM hits skip rehydrate_*_names.
+    dd.champions.get_mut(&350).unwrap().display_name = "Yuumi v2".to_string();
+    let r2 = fetch_ranked_tier_list_with_query(&client, &rq, &dd).await.unwrap();
+    let a2 = fetch_arena_tier_list_with_query(&client, &aq, &dd).await.unwrap();
+    let ar2 = fetch_aram_tier_list_internal(&client, &arq, &dd).await.unwrap();
+    assert_eq!((r2.champions[0].name.as_str(), a2.champions[0].name.as_str(), ar2[0].name.as_str()), ("Yuumi", "Yuumi", "Yuumi"));
+
+    // Bump ddragon.version -> rehydrates all three with 0 extra HTTP calls.
+    dd.version = "16.26.1".to_string();
+    let r3 = fetch_ranked_tier_list_with_query(&client, &rq, &dd).await.unwrap();
+    let a3 = fetch_arena_tier_list_with_query(&client, &aq, &dd).await.unwrap();
+    let ar3 = fetch_aram_tier_list_internal(&client, &arq, &dd).await.unwrap();
+    assert_eq!((r3.champions[0].name.as_str(), a3.champions[0].name.as_str(), ar3[0].name.as_str()), ("Yuumi v2", "Yuumi v2", "Yuumi v2"));
+}

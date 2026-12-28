@@ -169,6 +169,7 @@ async fn fetch_opgg_versions_internal(
                     payload: env.payload,
                     patch: latest,
                     ram_max_ttl,
+                    ram_stamp: String::new(),
                 })
             },
             |disk_env| async move {

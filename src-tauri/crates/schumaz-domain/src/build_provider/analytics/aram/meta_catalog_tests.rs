@@ -270,3 +270,60 @@ async fn test_legacy_disk_cache_self_heals_missing_descs_and_prunes_ghost_cards_
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn test_ram_first_skips_meta_and_rehydrate_until_ddragon_version_changes_and_shares_arc_meta() {
+    let dir = std::env::temp_dir().join(format!("schumazgg_aram_ram_first_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut dd = sample_ddragon();
+    let html = format!(
+        r#"<html><script>self.__next_f.push([1,{}])</script></html>"#,
+        serde_json::to_string(
+            r#"6c:["$","$L6d",null,{"data":[{"id":3176,"name":"Empower!","tier":0,"performance":86.7,"popular":1.89,"desc":"","tooltip":"<evolve>Empowered </evolve>"}]}]"#
+        )
+        .unwrap()
+    );
+    let server = MockServer::start().await;
+    Mock::given(method("GET")).and(path("/meta/aram-augments")).and(query_param("hl", "en_US"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_meta_en_json())).expect(2).mount(&server).await;
+    Mock::given(method("GET")).and(path("/en/xerath/augments"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(html)).expect(1).mount(&server).await;
+
+    let (mcp_url, web_base, meta_base) = (
+        format!("{}/mcp_unused", server.uri()),
+        format!("{}/en", server.uri()),
+        format!("{}/meta/aram-augments", server.uri()),
+    );
+    let meta_key = aram_augment_meta_cache_key(AppLocale::EnUs, &meta_base);
+    let query = AramAugmentsQuery {
+        champion_key: "Xerath", mcp_endpoint: &mcp_url, web_base: &web_base, meta_base: Some(&meta_base),
+        locale: AppLocale::EnUs, aram_dir: Some(&dir), known_latest: Some("16.25"), html_fallback_enabled: true,
+    };
+    let client = reqwest::Client::new();
+
+    // 1. Cold call fetches meta (HTTP #1) + HTML (HTTP #1); L1 meta RAM hits share the same Arc.
+    let first = fetch_aram_mayhem_augments_internal(&client, &query, &dd).await.unwrap();
+    assert_eq!((first.len(), first[0].name.as_str()), (1, "Empower!"));
+    let meta_a = fetch_mayhem_augment_meta_best_effort(&client, Some(&meta_base), AppLocale::EnUs, Some(&dir), Some("16.25")).await.unwrap();
+    let meta_b = fetch_mayhem_augment_meta_best_effort(&client, Some(&meta_base), AppLocale::EnUs, Some(&dir), Some("16.25")).await.unwrap();
+    assert!(std::sync::Arc::ptr_eq(&meta_a, &meta_b));
+
+    // 2. Evict meta RAM & disk and mutate dd under SAME version: hot RAM hit skips meta & rehydration.
+    build_provider_caches().aram_augment_meta.remove_ram(&meta_key);
+    let _ = std::fs::remove_file(aram_augment_meta_file_path(&dir, AppLocale::EnUs));
+    dd.arena_augments.get_mut(&3176).unwrap().name = "Mutated Same Version".to_string();
+    let hot = fetch_aram_mayhem_augments_internal(&client, &query, &dd).await.unwrap();
+    assert_eq!(hot[0].name, "Empower!");
+    assert!(build_provider_caches().aram_augment_meta.get_ram(&meta_key, None).is_none());
+
+    // 3. Bump ddragon.version: forces rehydration + meta fetch (HTTP #2) with 0 extra HTML calls.
+    dd.version = "16.26.1".to_string();
+    dd.arena_augments.get_mut(&3176).unwrap().name = "Empower Rehydrated".to_string();
+    let rehydrated = fetch_aram_mayhem_augments_internal(&client, &query, &dd).await.unwrap();
+    assert_eq!(rehydrated[0].name, "Empower Rehydrated");
+    assert!(build_provider_caches().aram_augment_meta.get_ram(&meta_key, None).is_some());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

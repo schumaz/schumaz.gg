@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::hash::Hash;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -47,6 +47,7 @@ pub struct DiskCacheHit<V> {
     pub payload: V,
     pub patch: String,
     pub ram_max_ttl: Option<Duration>,
+    pub ram_stamp: String,
 }
 
 /// Persistence instruction returned by an async miss loader.
@@ -54,6 +55,7 @@ pub struct DiskCacheHit<V> {
 pub struct TieredCacheWrite {
     pub patch: String,
     pub ram_max_ttl: Option<Duration>,
+    pub ram_stamp: String,
     /// When `Some(created_at_unix)` and a disk path was provided, also persists to L2 `.lz4` disk.
     pub disk_created_at: Option<u64>,
 }
@@ -80,9 +82,18 @@ impl<V> TieredFetchOutcome<V> {
             cache_write: Some(TieredCacheWrite {
                 patch: patch.into(),
                 ram_max_ttl,
+                ram_stamp: String::new(),
                 disk_created_at: Some(disk_created_at),
             }),
         }
+    }
+
+    /// Attaches an L1 RAM enrichment/rehydration stamp to the pending cache write (if any).
+    pub fn with_ram_stamp(mut self, stamp: impl Into<String>) -> Self {
+        if let Some(ref mut write) = self.cache_write {
+            write.ram_stamp = stamp.into();
+        }
+        self
     }
 
     /// Fresh network payload returned without writing to L1 RAM or L2 disk.
@@ -115,6 +126,7 @@ impl<V> TieredFetchOutcome<V> {
             cache_write: Some(TieredCacheWrite {
                 patch: patch.into(),
                 ram_max_ttl,
+                ram_stamp: String::new(),
                 disk_created_at: None,
             }),
         }
@@ -126,6 +138,42 @@ where
     K: Eq + Hash + Clone,
     V: Clone,
 {
+    pub fn insert_ram_with_ttl_and_stamp(
+        &self,
+        key: K,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+        stamp: impl Into<String>,
+    ) {
+        self.insert_ram_at_with_ttl_and_stamp(key, Instant::now(), patch, payload, max_ttl, stamp);
+    }
+
+    pub fn insert_ram_at_with_ttl_and_stamp(
+        &self,
+        key: K,
+        cached_at: Instant,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+        stamp: impl Into<String>,
+    ) {
+        if self.max_entries == 0 {
+            return;
+        }
+        let Ok(mut guard) = self.ram.write() else {
+            return;
+        };
+        let entry = RamCacheEntry {
+            cached_at,
+            max_ttl,
+            patch: patch.into(),
+            stamp: stamp.into(),
+            payload,
+        };
+        self.insert_ram_locked(&mut guard, key, entry);
+    }
+
     /// Executes the generic L1 RAM fast-path -> `Singleflight` -> L1 RAM double-check -> `on_miss`
     /// pipeline.
     ///
@@ -205,11 +253,12 @@ where
                     Some(env) => match validate_disk(env) {
                         Ok(hit) => {
                             if self.max_entries() > 0 {
-                                self.insert_ram_with_ttl(
+                                self.insert_ram_with_ttl_and_stamp(
                                     key.clone(),
                                     hit.patch,
                                     hit.payload.clone(),
                                     hit.ram_max_ttl,
+                                    hit.ram_stamp,
                                 );
                             }
                             return Ok((hit.payload, TieredResolutionSource::DiskHit));
@@ -233,11 +282,12 @@ where
                                 )
                                 .await;
                             if let Some((patch, payload)) = returned {
-                                self.insert_ram_with_ttl(
+                                self.insert_ram_with_ttl_and_stamp(
                                     key.clone(),
                                     patch,
                                     payload,
                                     write.ram_max_ttl,
+                                    write.ram_stamp,
                                 );
                             }
                         } else {
@@ -251,11 +301,12 @@ where
                                 .await;
                         }
                     } else if has_ram {
-                        self.insert_ram_with_ttl(
+                        self.insert_ram_with_ttl_and_stamp(
                             key.clone(),
                             write.patch,
                             outcome.payload.clone(),
                             write.ram_max_ttl,
+                            write.ram_stamp,
                         );
                     }
                 }

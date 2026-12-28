@@ -112,6 +112,7 @@ async fn test_tiered_cache_resolve_with_disk_pipeline_ram_singleflight_disk_and_
                     payload: env.payload,
                     patch: env.patch,
                     ram_max_ttl: None,
+                    ram_stamp: String::new(),
                 })
             },
             |_| async { unreachable!("Fresh disk hit must short-circuit before fetch") },
@@ -264,6 +265,7 @@ async fn test_resolve_with_disk_avoids_redundant_clones_without_waiters() {
                     payload: env.payload,
                     patch: env.patch,
                     ram_max_ttl: None,
+                    ram_stamp: String::new(),
                 })
             },
             |_| async { unreachable!("Fresh disk hit must short-circuit before fetch") },
@@ -290,6 +292,7 @@ async fn test_resolve_with_disk_avoids_redundant_clones_without_waiters() {
                     payload: env.payload,
                     patch: env.patch,
                     ram_max_ttl: None,
+                    ram_stamp: String::new(),
                 })
             },
             |_| async { unreachable!("Fresh disk hit must short-circuit before fetch") },

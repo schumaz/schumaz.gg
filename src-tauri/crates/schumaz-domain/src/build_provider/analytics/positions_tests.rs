@@ -66,7 +66,7 @@ async fn test_resolve_champion_most_played_lane_cached() {
     let cache_key = positions_cache_key(OPGG_REST_API_BASE, "global", "emerald_plus", Some("test_v1"));
     build_provider_caches()
         .positions
-        .insert_ram(cache_key, "test_v1", inner_map);
+        .insert_ram(cache_key, "test_v1", Arc::new(inner_map));
 
     let dummy_client = reqwest::Client::new();
     let resolved = resolve_champion_most_played_lane(
@@ -212,16 +212,22 @@ async fn test_positions_ram_cache_expires_after_ttl_and_refetches() {
             role_rate: 0.8,
         }],
     );
-    cache.insert_ram(cache_key.clone(), "", stale_ram);
+    cache.insert_ram(cache_key.clone(), "", Arc::new(stale_ram));
 
     let client = reqwest::Client::new();
 
-    // 1. Fresh RAM entry is returned with 0 network calls.
+    // 1. Fresh RAM entry is returned with 0 network calls and shares the same Arc.
     let cached = fetch_champion_positions_map_in(
         &cache, &client, &base, "global", "emerald_plus", None, None, POSITIONS_CACHE_TTL,
     )
     .await
     .unwrap();
+    let cached_again = fetch_champion_positions_map_in(
+        &cache, &client, &base, "global", "emerald_plus", None, None, POSITIONS_CACHE_TTL,
+    )
+    .await
+    .unwrap();
+    assert!(Arc::ptr_eq(&cached, &cached_again));
     assert_eq!(select_most_played_lane(&cached[&103]), Some("top"));
 
     // 2. Expired RAM entry refreshes from network (expect(1)) and updates RAM without stale cap.

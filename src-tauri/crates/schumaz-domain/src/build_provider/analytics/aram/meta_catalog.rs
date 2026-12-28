@@ -8,10 +8,11 @@ use crate::build_provider::cache::build_provider_caches;
 use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inline_markup};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry};
-use crate::storage::{DiskCacheHit, TieredDiskLookup, TieredFetchOutcome};
+use crate::storage::TieredResolutionSource;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub const OPGG_ARAM_AUGMENTS_META_BASE: &str =
     "https://lol-api-champion.op.gg/api/meta/aram-augments";
@@ -208,50 +209,68 @@ pub(crate) fn apply_meta_catalog_to_cached_augments(
     mutated
 }
 
+struct ArcSerialize<T>(Arc<T>);
+
+impl<T: Serialize> Serialize for ArcSerialize<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
 /// Best-effort fetch of the OP.GG ARAM Mayhem augment metadata catalog (`id -> {name, raw_desc}`),
-/// cached in L1 RAM (60 min) + `.lz4` disk (72h, patch-invalidated) with `Singleflight`.
+/// cached in L1 RAM as `Arc<MayhemAugmentMetaMap>` (60 min) + `.lz4` disk (72h, patch-invalidated)
+/// with `Singleflight`.
 pub(crate) async fn fetch_mayhem_augment_meta_best_effort(
     client: &reqwest::Client,
     meta_base: Option<&str>,
     locale: AppLocale,
     aram_dir: Option<&Path>,
     known_latest: Option<&str>,
-) -> Option<MayhemAugmentMetaMap> {
+) -> Option<Arc<MayhemAugmentMetaMap>> {
     let base = meta_base.map(str::trim).filter(|s| !s.is_empty())?;
     let cache_key = aram_augment_meta_cache_key(locale, base);
     let disk_path = aram_dir.map(|dir| aram_augment_meta_file_path(dir, locale));
     let cache = &build_provider_caches().aram_augment_meta;
 
     cache
-        .resolve_with_disk(
-            TieredDiskLookup {
-                key: cache_key,
-                ram_ttl: Some(ARAM_MAYHEM_CACHE_TTL),
-                disk_path: disk_path.as_deref(),
+        .resolve_with_ram(
+            cache_key.clone(),
+            || {
+                cache.get_ram_with(&cache_key, Some(ARAM_MAYHEM_CACHE_TTL), |entry| {
+                    (is_aram_patch_compatible(&entry.patch, known_latest)
+                        && !entry.payload.is_empty())
+                    .then(|| Arc::clone(&entry.payload))
+                })
             },
-            |entry| {
-                (is_aram_patch_compatible(&entry.patch, known_latest) && !entry.payload.is_empty())
-                    .then_some(entry.payload)
-            },
-            |env| {
-                let fresh = !env.payload.is_empty()
-                    && crate::storage::is_envelope_fresh(
-                        env.created_at_unix,
-                        crate::storage::ARAM_MAYHEM_DISK_TTL_SECS,
-                        crate::storage::now_unix_secs(),
-                    )
-                    && is_aram_patch_compatible(&env.patch, known_latest);
-                if fresh {
-                    Ok(DiskCacheHit {
-                        payload: env.payload,
-                        patch: env.patch,
-                        ram_max_ttl: None,
-                    })
-                } else {
-                    Err(env)
-                }
-            },
-            |disk_env| async move {
+            || async {
+                let disk_env = match disk_path.as_deref() {
+                    Some(path) => {
+                        crate::storage::read_lz4_envelope_async::<MayhemAugmentMetaMap>(path).await
+                    }
+                    None => None,
+                };
+
+                let stale_env = match disk_env {
+                    Some(env) => {
+                        let fresh = !env.payload.is_empty()
+                            && crate::storage::is_envelope_fresh(
+                                env.created_at_unix,
+                                crate::storage::ARAM_MAYHEM_DISK_TTL_SECS,
+                                crate::storage::now_unix_secs(),
+                            )
+                            && is_aram_patch_compatible(&env.patch, known_latest);
+                        if fresh {
+                            let arc = Arc::new(env.payload);
+                            if cache.max_entries() > 0 {
+                                cache.insert_ram(cache_key.clone(), env.patch, Arc::clone(&arc));
+                            }
+                            return Ok((arc, TieredResolutionSource::DiskHit));
+                        }
+                        Some(env)
+                    }
+                    None => None,
+                };
+
                 let url = opgg_aram_augments_meta_url(base, locale);
                 let fetch_res = async {
                     let res = send_analytics_request(
@@ -268,17 +287,30 @@ pub(crate) async fn fetch_mayhem_augment_meta_best_effort(
                 .await;
 
                 match fetch_res {
-                    Ok(map) => Ok(TieredFetchOutcome::network_persisted(
-                        map,
-                        known_latest.unwrap_or(""),
-                        crate::storage::now_unix_secs(),
-                        None,
-                    )),
+                    Ok(map) => {
+                        let arc = Arc::new(map);
+                        let patch = known_latest.unwrap_or("");
+                        if let Some(path) = disk_path.as_deref() {
+                            let _ = crate::storage::write_lz4_envelope_async(
+                                path,
+                                patch,
+                                ArcSerialize(Arc::clone(&arc)),
+                            )
+                            .await;
+                        }
+                        if cache.max_entries() > 0 {
+                            cache.insert_ram(cache_key.clone(), patch, Arc::clone(&arc));
+                        }
+                        Ok((arc, TieredResolutionSource::Network))
+                    }
                     Err(err) => {
-                        if let Some(env) = disk_env
+                        if let Some(env) = stale_env
                             && !env.payload.is_empty()
                         {
-                            return Ok(TieredFetchOutcome::stale_fallback(env.payload));
+                            return Ok((
+                                Arc::new(env.payload),
+                                TieredResolutionSource::StaleFallback,
+                            ));
                         }
                         Err(err)
                     }

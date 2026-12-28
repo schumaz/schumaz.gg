@@ -3,8 +3,9 @@ use super::analytics::{
     peek_latest_cached_opgg_version_async, resolve_champion_most_played_lane,
 };
 use super::cache::{
-    BUILD_CACHE_TTL, build_cache_file_path_for, build_provider_caches, enrich_cached_build,
-    fallback_aware_cache_timing, try_get_fresh_disk_build,
+    BUILD_CACHE_TTL, build_cache_file_path_for, build_provider_caches, build_ram_enrichment_stamp,
+    enrich_cached_build, fallback_aware_cache_timing, reconcile_ram_build_entry,
+    try_get_fresh_disk_build,
 };
 use super::fallback::champion_default_lane;
 use super::models::{ChampionBuild, DataDragonCache};
@@ -66,17 +67,24 @@ pub async fn resolve_recommended_build(
         None
     };
     let fast_tx_slot = Mutex::new(fast_spells_tx);
-    let result = build_provider_caches()
-        .builds
+    let cache = &build_provider_caches().builds;
+    let result = cache
         .resolve_with_disk(
             TieredDiskLookup {
-                key: cache_key,
+                key: cache_key.clone(),
                 ram_ttl: Some(BUILD_CACHE_TTL),
                 disk_path: disk_path.as_deref(),
             },
-            |mut entry| {
-                enrich_cached_build(&mut entry.payload, query, ddragon_cache);
-                Some(entry.payload)
+            |entry| {
+                Some(reconcile_ram_build_entry(
+                    cache,
+                    &cache_key,
+                    entry,
+                    ddragon_cache,
+                    query.locale,
+                    query.flash_key,
+                    Some(queue_id),
+                ))
             },
             #[allow(clippy::result_large_err)]
             |env| try_get_fresh_disk_build(env, query, known_latest.as_deref(), ddragon_cache),
@@ -224,7 +232,12 @@ pub async fn resolve_recommended_build(
                             fetch_outcome.effective_patch,
                             disk_created_at,
                             ram_max_ttl,
-                        ));
+                        )
+                        .with_ram_stamp(build_ram_enrichment_stamp(
+                            &ddragon_cache.version,
+                            query.locale,
+                            query.flash_key,
+                        )));
                     }
                     Ok(TieredFetchOutcome::stale_fallback(build))
                 }

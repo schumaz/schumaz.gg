@@ -1,8 +1,10 @@
 use super::super::models::ItemMetadata;
+use super::item_parser::RawDDragonItemsResponse;
 use super::tooltip_cleanup::{
     attach_label_colons, clean_item_line_artifacts, find_ascii_ci, insert_glued_section_breaks,
     strip_zero_cooldown_placeholders,
 };
+use serde::Deserialize;
 use std::collections::HashMap;
 
 const MAX_ITEM_STATS_LINES: usize = 8;
@@ -173,9 +175,10 @@ pub fn extract_item_plaintext(plaintext: &str, description: &str) -> String {
     sanitize_ddragon_html(plaintext)
 }
 
-/// Parses DataDragon `{locale}/item.json` into a lightweight tooltip metadata map keyed by item ID.
-pub fn parse_ddragon_items(items_json: &serde_json::Value) -> HashMap<i32, ItemMetadata> {
-    let Some(data) = items_json.get("data").and_then(|d| d.as_object()) else {
+pub(super) fn parse_ddragon_items_from_raw(
+    raw: &RawDDragonItemsResponse,
+) -> HashMap<i32, ItemMetadata> {
+    let Some(data) = raw.data.as_ref() else {
         return HashMap::new();
     };
 
@@ -184,8 +187,7 @@ pub fn parse_ddragon_items(items_json: &serde_json::Value) -> HashMap<i32, ItemM
         let Ok(id) = id_str.parse::<i32>() else {
             continue;
         };
-        let raw_name = item_val.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        let sanitized_name = sanitize_ddragon_html(raw_name);
+        let sanitized_name = sanitize_ddragon_html(item_val.name.as_deref().unwrap_or(""));
         let name = sanitized_name
             .lines()
             .next()
@@ -196,18 +198,13 @@ pub fn parse_ddragon_items(items_json: &serde_json::Value) -> HashMap<i32, ItemM
             continue;
         }
         let gold_total = item_val
-            .pointer("/gold/total")
-            .and_then(|v| v.as_i64())
+            .gold
+            .as_ref()
+            .and_then(|g| g.total)
             .unwrap_or(0)
             .max(0) as i32;
-        let raw_plaintext = item_val
-            .get("plaintext")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let raw_description = item_val
-            .get("description")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let raw_plaintext = item_val.plaintext.as_deref().unwrap_or("");
+        let raw_description = item_val.description.as_deref().unwrap_or("");
 
         let stats = extract_item_stats(raw_description);
         let plaintext = extract_item_plaintext(raw_plaintext, raw_description);
@@ -225,4 +222,12 @@ pub fn parse_ddragon_items(items_json: &serde_json::Value) -> HashMap<i32, ItemM
     }
 
     map
+}
+
+/// Parses DataDragon `{locale}/item.json` into a lightweight tooltip metadata map keyed by item ID.
+pub fn parse_ddragon_items(items_json: &serde_json::Value) -> HashMap<i32, ItemMetadata> {
+    let Ok(raw) = RawDDragonItemsResponse::deserialize(items_json) else {
+        return HashMap::new();
+    };
+    parse_ddragon_items_from_raw(&raw)
 }

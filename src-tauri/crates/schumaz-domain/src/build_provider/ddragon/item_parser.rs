@@ -2,12 +2,100 @@ use super::super::items::{
     ARENA_ANVIL_ID_RANGE, ARENA_PRISMATIC_GOLD, ARENA_PRISMATIC_ID_RANGE, is_tear_completed_item,
 };
 use super::super::models::ItemClassificationCache;
+use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
-/// Parses DataDragon `item.json` into dynamic classifications (boots, components, completed items,
-/// Map 30 items, Arena Prismatics `44xxxx` at `2750g`, and Arena anvils/consumables).
-pub fn parse_ddragon_item_classifications(
-    items_json: &serde_json::Value,
+fn deserialize_non_empty_array<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct NonEmptySeqVisitor;
+    impl<'de> serde::de::Visitor<'de> for NonEmptySeqVisitor {
+        type Value = bool;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a JSON array or null")
+        }
+        fn visit_unit<E>(self) -> Result<bool, E> { Ok(false) }
+        fn visit_none<E>(self) -> Result<bool, E> { Ok(false) }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<bool, A::Error> {
+            let mut has_any = false;
+            while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                has_any = true;
+            }
+            Ok(has_any)
+        }
+    }
+    deserializer.deserialize_any(NonEmptySeqVisitor)
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct RawDDragonItemGold {
+    #[serde(default)]
+    pub total: Option<i64>,
+    #[serde(default)]
+    pub purchasable: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct RawDDragonItemMaps {
+    #[serde(default, rename = "11")]
+    pub map11: Option<bool>,
+    #[serde(default, rename = "12")]
+    pub map12: Option<bool>,
+    #[serde(default, rename = "30")]
+    pub map30: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct RawDDragonItemStats {
+    #[serde(default, rename = "FlatPhysicalDamageMod")]
+    pub flat_physical_damage_mod: Option<f64>,
+    #[serde(default, rename = "FlatMagicDamageMod")]
+    pub flat_magic_damage_mod: Option<f64>,
+    #[serde(default, rename = "FlatCritChanceMod")]
+    pub flat_crit_chance_mod: Option<f64>,
+    #[serde(default, rename = "PercentAttackSpeedMod")]
+    pub percent_attack_speed_mod: Option<f64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct RawDDragonItem {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub plaintext: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub gold: Option<RawDDragonItemGold>,
+    #[serde(default)]
+    pub maps: Option<RawDDragonItemMaps>,
+    #[serde(default)]
+    pub stats: Option<RawDDragonItemStats>,
+    #[serde(default)]
+    pub tags: Option<Vec<Option<String>>>,
+    #[serde(default, rename = "into", deserialize_with = "deserialize_non_empty_array")]
+    pub has_into: bool,
+    #[serde(default, rename = "inStore")]
+    pub in_store: Option<bool>,
+    #[serde(default, rename = "specialRecipe")]
+    pub special_recipe: Option<i64>,
+    #[serde(default, rename = "hideFromAll")]
+    pub hide_from_all: Option<bool>,
+    #[serde(default, rename = "requiredChampion")]
+    pub required_champion: Option<String>,
+    #[serde(default, rename = "requiredAlly")]
+    pub required_ally: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct RawDDragonItemsResponse {
+    #[serde(default)]
+    pub data: Option<HashMap<String, RawDDragonItem>>,
+}
+
+pub(super) fn parse_ddragon_item_classifications_from_raw(
+    raw: &RawDDragonItemsResponse,
 ) -> ItemClassificationCache {
     let mut boots = HashSet::new();
     let mut components = HashSet::new();
@@ -33,21 +121,10 @@ pub fn parse_ddragon_item_classifications(
     evolved_fallbacks.insert(223121, 223119); // Arena Fimbulwinter -> Arena Winter's Approach
     evolved_fallbacks.insert(222530, 222526); // Arena Diadem of Songs -> Arena Whispering Circlet
 
-    let Some(data) = items_json.get("data").and_then(|d| d.as_object()) else {
+    let Some(data) = raw.data.as_ref() else {
         return ItemClassificationCache {
-            boots,
-            components,
-            completed,
-            evolved_fallbacks,
-            item_tags,
-            arena_prismatics,
-            map30_items,
-            arena_consumables,
-            map11_items,
-            map12_items,
-            starters,
-            consumables,
-            item_gold,
+            boots, components, completed, evolved_fallbacks, item_tags, arena_prismatics,
+            map30_items, arena_consumables, map11_items, map12_items, starters, consumables, item_gold,
         };
     };
 
@@ -55,10 +132,7 @@ pub fn parse_ddragon_item_classifications(
     // Riot's DataDragon bug where Map 30 evolutions (e.g. 223121) reference an SR base ID (3119).
     for (id_str, item_val) in data {
         if let Ok(id) = id_str.parse::<i32>()
-            && item_val
-                .pointer("/maps/30")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false)
+            && item_val.maps.as_ref().and_then(|m| m.map30).unwrap_or(false)
         {
             map30_items.insert(id);
         }
@@ -70,56 +144,34 @@ pub fn parse_ddragon_item_classifications(
             continue;
         };
 
-        let has_into = item_val
-            .get("into")
-            .and_then(|into_arr| into_arr.as_array())
-            .map(|a| !a.is_empty())
-            .unwrap_or(false);
-        let gold = item_val
-            .pointer("/gold/total")
-            .and_then(|g| g.as_i64())
-            .unwrap_or(0);
-        let purchasable = item_val
-            .pointer("/gold/purchasable")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
+        let has_into = item_val.has_into;
+        let gold = item_val.gold.as_ref().and_then(|g| g.total).unwrap_or(0);
+        let purchasable = item_val.gold.as_ref().and_then(|g| g.purchasable).unwrap_or(true);
         let tags: Vec<&str> = item_val
-            .get("tags")
-            .and_then(|t| t.as_array())
-            .map(|arr| arr.iter().filter_map(|x| x.as_str()).collect())
+            .tags
+            .as_deref()
+            .map(|arr| arr.iter().filter_map(|x| x.as_deref()).collect())
             .unwrap_or_default();
-        let mut string_tags: Vec<String> = tags.iter().map(|s| s.to_string()).collect();
+        let mut string_tags: Vec<String> = tags.iter().map(|s| (*s).to_string()).collect();
 
         // Supplement missing offensive tags from numeric `stats` so newly added Riot items
         // are still classified accurately for AD/AP archetype and damage inference.
-        if let Some(stats) = item_val.get("stats").and_then(|s| s.as_object()) {
-            let stat_tag_pairs = [
-                ("FlatPhysicalDamageMod", "Damage"),
-                ("FlatMagicDamageMod", "SpellDamage"),
-                ("FlatCritChanceMod", "CriticalStrike"),
-                ("PercentAttackSpeedMod", "AttackSpeed"),
-            ];
-            for (stat_key, tag_name) in stat_tag_pairs {
-                if stats
-                    .get(stat_key)
-                    .and_then(|v| v.as_f64())
-                    .is_some_and(|val| val > 0.0)
-                    && !string_tags.iter().any(|t| t == tag_name)
-                {
+        if let Some(ref stats) = item_val.stats {
+            for (stat_val, tag_name) in [
+                (stats.flat_physical_damage_mod, "Damage"),
+                (stats.flat_magic_damage_mod, "SpellDamage"),
+                (stats.flat_crit_chance_mod, "CriticalStrike"),
+                (stats.percent_attack_speed_mod, "AttackSpeed"),
+            ] {
+                if stat_val.is_some_and(|val| val > 0.0) && !string_tags.iter().any(|t| t == tag_name) {
                     string_tags.push(tag_name.to_string());
                 }
             }
         }
         item_tags.insert(id, string_tags);
 
-        let in_store = item_val
-            .get("inStore")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-        let special_recipe = item_val
-            .get("specialRecipe")
-            .and_then(|v| v.as_i64())
-            .map(|v| v as i32);
+        let in_store = item_val.in_store.unwrap_or(true);
+        let special_recipe = item_val.special_recipe.map(|v| v as i32);
 
         // Unpurchasable Map 30 items without a specialRecipe (e.g. `220012` Shardholder, quest items)
         // cannot be purchased in the Arena shop and must be excluded from recommended legendaries.
@@ -152,18 +204,9 @@ pub fn parse_ddragon_item_classifications(
         }
 
         let is_tear_completed = is_tear_completed_item(id);
-        let hide_from_all = item_val
-            .get("hideFromAll")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let has_req_champ = item_val
-            .get("requiredChampion")
-            .and_then(|v| v.as_str())
-            .is_some_and(|s| !s.trim().is_empty());
-        let has_req_ally = item_val
-            .get("requiredAlly")
-            .and_then(|v| v.as_str())
-            .is_some_and(|s| !s.trim().is_empty());
+        let hide_from_all = item_val.hide_from_all.unwrap_or(false);
+        let has_req_champ = item_val.required_champion.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let has_req_ally = item_val.required_ally.as_deref().is_some_and(|s| !s.trim().is_empty());
         let is_trinket = tags.contains(&"Trinket");
         let is_shop_standard = in_store
             && purchasable
@@ -173,14 +216,8 @@ pub fn parse_ddragon_item_classifications(
             && special_recipe.is_none()
             && !is_trinket
             && id < 200_000;
-        let map11_enabled = item_val
-            .pointer("/maps/11")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let map12_enabled = item_val
-            .pointer("/maps/12")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
+        let map11_enabled = item_val.maps.as_ref().and_then(|m| m.map11).unwrap_or(false);
+        let map12_enabled = item_val.maps.as_ref().and_then(|m| m.map12).unwrap_or(false);
 
         if is_shop_standard {
             if map11_enabled {
@@ -225,20 +262,18 @@ pub fn parse_ddragon_item_classifications(
     }
 
     ItemClassificationCache {
-        boots,
-        components,
-        completed,
-        evolved_fallbacks,
-        item_tags,
-        arena_prismatics,
-        map30_items,
-        arena_consumables,
-        map11_items,
-        map12_items,
-        starters,
-        consumables,
-        item_gold,
+        boots, components, completed, evolved_fallbacks, item_tags, arena_prismatics,
+        map30_items, arena_consumables, map11_items, map12_items, starters, consumables, item_gold,
     }
+}
+
+/// Parses DataDragon `item.json` into dynamic classifications (boots, components, completed items,
+/// Map 30 items, Arena Prismatics `44xxxx` at `2750g`, and Arena anvils/consumables).
+pub fn parse_ddragon_item_classifications(
+    items_json: &serde_json::Value,
+) -> ItemClassificationCache {
+    let raw = RawDDragonItemsResponse::deserialize(items_json).unwrap_or_default();
+    parse_ddragon_item_classifications_from_raw(&raw)
 }
 
 /// Parses DataDragon `item.json` to identify completed legendary/mythic items by delegating

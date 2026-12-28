@@ -2,8 +2,12 @@ use super::augment_interpolate::{
     infer_ability_slot_from_desc, infer_ability_slot_from_name_id,
     interpolate_arena_desc_for_locale, normalize_augment_lookup_name,
 };
+use super::catalog_parsers::{
+    RawAugmentRarity, RawCDragonArenaResponse, RawCherryAugmentsPayload,
+};
 use crate::build_provider::analytics::aram::{clean_augment_description, is_internal_augment_key};
 use crate::models::{AppLocale, ArenaAugmentMetadata};
+use serde::Deserialize;
 use std::collections::HashMap;
 
 pub const CDRAGON_BASE_URL: &str = "https://raw.communitydragon.org/latest";
@@ -53,25 +57,15 @@ pub fn resolve_arena_augment_icon_url(raw_path: &str) -> String {
     }
 }
 
-fn parse_cherry_rarity(val: Option<&serde_json::Value>) -> i32 {
-    if let Some(n) = val.and_then(|v| v.as_i64()) {
-        return match n {
-            0 | 1 => 1,
-            2 | 4 => 4,
-            3 | 8 => 8,
-            other => other as i32,
-        };
-    }
-    match val
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "ksilver" | "silver" => 1,
-        "kgold" | "gold" => 4,
-        "kprismatic" | "prismatic" => 8,
+fn parse_cherry_rarity(val: Option<&RawAugmentRarity>) -> i32 {
+    match val {
+        Some(RawAugmentRarity::Int(n)) => match *n { 0 | 1 => 1, 2 | 4 => 4, 3 | 8 => 8, other => other as i32 },
+        Some(RawAugmentRarity::Str(s)) => match s.trim().to_ascii_lowercase().as_str() {
+            "ksilver" | "silver" => 1,
+            "kgold" | "gold" => 4,
+            "kprismatic" | "prismatic" => 8,
+            _ => 0,
+        },
         _ => 0,
     }
 }
@@ -96,49 +90,42 @@ fn strip_quest_name_prefix(raw: &str) -> Option<&str> {
     .filter(|s| !s.is_empty())
 }
 
-/// Parses CommunityDragon `cherry-augments.json` into a lookup map keyed by numeric augment ID
-/// alongside normalized `augmentNameId` keys (`ARAM_` prefix stripped).
-pub(super) fn parse_cdragon_cherry_augments_with_api_names(
-    json: &serde_json::Value,
+fn parse_cdragon_cherry_augments_from_raw(
+    payload: &RawCherryAugmentsPayload,
 ) -> (HashMap<i32, ArenaAugmentMetadata>, HashMap<i32, String>) {
-    let entries = json
-        .as_array()
-        .or_else(|| json.get("augments").and_then(|v| v.as_array()));
-    let Some(arr) = entries else {
-        return (HashMap::new(), HashMap::new());
+    let arr = match payload {
+        RawCherryAugmentsPayload::Array(v) => v.as_slice(),
+        RawCherryAugmentsPayload::Wrapped { augments } => augments.as_deref().unwrap_or(&[]),
     };
+    if arr.is_empty() {
+        return (HashMap::new(), HashMap::new());
+    }
 
     let mut map = HashMap::with_capacity(arr.len());
     let mut api_names = HashMap::with_capacity(arr.len());
     for entry in arr {
-        let Some(id) = entry.get("id").and_then(|v| v.as_i64()).map(|n| n as i32) else {
+        let Some(id) = entry.id.map(|n| n as i32) else {
             continue;
         };
-        let name_id = entry
-            .get("augmentNameId")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        let name_id = entry.augment_name_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let name = entry
-            .get("nameTRA")
-            .or_else(|| entry.get("name"))
-            .and_then(|v| v.as_str())
+            .name_tra.as_deref().or(entry.name.as_deref())
             .map(str::trim)
             .filter(|s| !s.is_empty() && !is_internal_augment_key(s))
             .or_else(|| name_id.filter(|s| !is_internal_augment_key(s)))
             .unwrap_or("")
             .to_string();
         let icon_raw = entry
-            .get("augmentSmallIconPath").or_else(|| entry.get("iconSmall"))
-            .and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
-            .or_else(|| entry.get("augmentLargeIconPath").or_else(|| entry.get("iconLarge")).and_then(|v| v.as_str()))
+            .augment_small_icon_path.as_deref().or(entry.icon_small.as_deref())
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| entry.augment_large_icon_path.as_deref().or(entry.icon_large.as_deref()))
             .unwrap_or("");
         let icon_url = resolve_arena_augment_icon_url(icon_raw);
-        let rarity = parse_cherry_rarity(entry.get("rarity"));
+        let rarity = parse_cherry_rarity(entry.rarity.as_ref());
         if name.is_empty() && (icon_url.is_empty() || rarity == 0) {
             continue;
         }
-        let raw_desc = entry.get("summaryDescription").or_else(|| entry.get("desc")).and_then(|v| v.as_str()).unwrap_or("");
+        let raw_desc = entry.summary_description.as_deref().or(entry.desc.as_deref()).unwrap_or("");
 
         if let Some(norm_api) = name_id.map(normalize_augment_api_name).filter(|s| !s.is_empty()) {
             api_names.insert(id, norm_api);
@@ -156,21 +143,29 @@ pub(super) fn parse_cdragon_cherry_augments_with_api_names(
     (map, api_names)
 }
 
+/// Parses CommunityDragon `cherry-augments.json` into a lookup map keyed by numeric augment ID
+/// alongside normalized `augmentNameId` keys (`ARAM_` prefix stripped).
+pub(super) fn parse_cdragon_cherry_augments_with_api_names(
+    json: &serde_json::Value,
+) -> (HashMap<i32, ArenaAugmentMetadata>, HashMap<i32, String>) {
+    let Ok(payload) = RawCherryAugmentsPayload::deserialize(json) else {
+        return (HashMap::new(), HashMap::new());
+    };
+    parse_cdragon_cherry_augments_from_raw(&payload)
+}
+
 /// Parses CommunityDragon `cherry-augments.json` into a lookup map keyed by numeric augment ID.
 pub fn parse_cdragon_cherry_augments(json: &serde_json::Value) -> HashMap<i32, ArenaAugmentMetadata> {
     parse_cdragon_cherry_augments_with_api_names(json).0
 }
 
-/// Supplements empty descriptions (and missing legacy entries) in `augments` using
-/// CommunityDragon's `cdragon/arena/{locale}.json`, matching by ID, normalized name
-/// (including `Quest:` / `Missão:` prefix removal), and normalized `apiName`.
-pub(super) fn supplement_arena_augment_descriptions_with_api_names(
+fn supplement_arena_augment_descriptions_from_raw(
     augments: &mut HashMap<i32, ArenaAugmentMetadata>,
     api_names: &HashMap<i32, String>,
-    arena_json: &serde_json::Value,
+    raw: &RawCDragonArenaResponse,
     locale: AppLocale,
 ) {
-    let Some(arr) = arena_json.get("augments").and_then(|v| v.as_array()) else {
+    let Some(arr) = raw.augments.as_deref() else {
         return;
     };
 
@@ -178,20 +173,17 @@ pub(super) fn supplement_arena_augment_descriptions_with_api_names(
     let mut by_api_name: HashMap<String, (String, Option<String>)> = HashMap::with_capacity(arr.len());
 
     for entry in arr {
-        let Some(id) = entry.get("id").and_then(|v| v.as_i64()).map(|n| n as i32) else {
+        let Some(id) = entry.id.map(|n| n as i32) else {
             continue;
         };
-        let raw_desc = entry.get("desc").or_else(|| entry.get("tooltip")).and_then(|v| v.as_str()).unwrap_or("");
-        let data_values = entry.get("dataValues").and_then(|v| v.as_object());
-        let calculations = entry.get("calculations").and_then(|v| v.as_object());
-        let cleaned =
-            interpolate_arena_desc_for_locale(raw_desc, data_values, calculations, locale);
+        let raw_desc = entry.desc.as_deref().or(entry.tooltip.as_deref()).unwrap_or("");
+        let cleaned = interpolate_arena_desc_for_locale(
+            raw_desc, entry.data_values.as_ref(), entry.calculations.as_ref(), locale,
+        );
         let inferred_slot = infer_ability_slot_from_desc(raw_desc);
-        let entry_name = entry
-            .get("name").and_then(|v| v.as_str()).map(str::trim)
+        let entry_name = entry.name.as_deref().map(str::trim)
             .filter(|s| !s.is_empty() && !is_internal_augment_key(s));
-        let entry_api = entry
-            .get("apiName").and_then(|v| v.as_str()).map(normalize_augment_api_name).filter(|s| !s.is_empty());
+        let entry_api = entry.api_name.as_deref().map(normalize_augment_api_name).filter(|s| !s.is_empty());
 
         if !cleaned.is_empty() || inferred_slot.is_some() {
             let fallback = (cleaned.clone(), inferred_slot.clone());
@@ -209,9 +201,7 @@ pub(super) fn supplement_arena_augment_descriptions_with_api_names(
         }
 
         if let Some(existing) = augments.get_mut(&id) {
-            if existing.name.is_empty()
-                && let Some(name) = entry_name
-            {
+            if existing.name.is_empty() && let Some(name) = entry_name {
                 existing.name = name.to_string();
             }
             if existing.desc.is_empty() && !cleaned.is_empty() {
@@ -220,17 +210,15 @@ pub(super) fn supplement_arena_augment_descriptions_with_api_names(
             if existing.ability_slot.is_none() && inferred_slot.is_some() {
                 existing.ability_slot = inferred_slot;
             }
-            if existing.icon_url.is_empty()
-                && let Some(icon) = entry.get("iconSmall").and_then(|v| v.as_str())
-            {
+            if existing.icon_url.is_empty() && let Some(icon) = entry.icon_small.as_deref() {
                 existing.icon_url = resolve_arena_augment_icon_url(icon);
             }
         } else if let Some(name) = entry_name {
-            let icon = entry.get("iconSmall").or_else(|| entry.get("iconLarge")).and_then(|v| v.as_str()).unwrap_or("");
+            let icon = entry.icon_small.as_deref().or(entry.icon_large.as_deref()).unwrap_or("");
             augments.insert(id, ArenaAugmentMetadata {
                 id, name: name.to_string(), desc: cleaned,
                 icon_url: resolve_arena_augment_icon_url(icon),
-                rarity: parse_cherry_rarity(entry.get("rarity")),
+                rarity: parse_cherry_rarity(entry.rarity.as_ref()),
                 ability_slot: inferred_slot,
             });
         }
@@ -251,6 +239,20 @@ pub(super) fn supplement_arena_augment_descriptions_with_api_names(
                 }
             }
         }
+    }
+}
+
+/// Supplements empty descriptions (and missing legacy entries) in `augments` using
+/// CommunityDragon's `cdragon/arena/{locale}.json`, matching by ID, normalized name
+/// (including `Quest:` / `Missão:` prefix removal), and normalized `apiName`.
+pub(super) fn supplement_arena_augment_descriptions_with_api_names(
+    augments: &mut HashMap<i32, ArenaAugmentMetadata>,
+    api_names: &HashMap<i32, String>,
+    arena_json: &serde_json::Value,
+    locale: AppLocale,
+) {
+    if let Ok(raw) = RawCDragonArenaResponse::deserialize(arena_json) {
+        supplement_arena_augment_descriptions_from_raw(augments, api_names, &raw, locale);
     }
 }
 
@@ -292,9 +294,9 @@ pub(super) async fn fetch_arena_augments_catalog(
     let cherry_fut = async {
         if let Ok(res) = client.get(&cherry_url).send().await
             && res.status().is_success()
-            && let Ok(json) = res.json::<serde_json::Value>().await
+            && let Ok(payload) = res.json::<RawCherryAugmentsPayload>().await
         {
-            return parse_cdragon_cherry_augments_with_api_names(&json);
+            return parse_cdragon_cherry_augments_from_raw(&payload);
         }
         (HashMap::new(), HashMap::new())
     };
@@ -307,16 +309,16 @@ pub(super) async fn fetch_arena_augments_catalog(
     let desc_fut = async {
         if let Ok(res) = client.get(&desc_url).send().await
             && res.status().is_success()
-            && let Ok(json) = res.json::<serde_json::Value>().await
+            && let Ok(raw) = res.json::<RawCDragonArenaResponse>().await
         {
-            return Some(json);
+            return Some(raw);
         }
         None
     };
 
-    let ((mut map, api_names), desc_json) = tokio::join!(cherry_fut, desc_fut);
-    if let Some(json) = desc_json {
-        supplement_arena_augment_descriptions_with_api_names(&mut map, &api_names, &json, locale);
+    let ((mut map, api_names), desc_raw) = tokio::join!(cherry_fut, desc_fut);
+    if let Some(raw) = desc_raw {
+        supplement_arena_augment_descriptions_from_raw(&mut map, &api_names, &raw, locale);
     }
     map
 }

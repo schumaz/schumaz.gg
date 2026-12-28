@@ -61,8 +61,8 @@ mod tests {
     use super::*;
     use crate::build_provider::{BuildProviderCaches, build_provider_caches, get_ddragon_cache_store};
     use crate::models::{
-        AppLocale, AramAugmentEntry, AramChampionRank, ArenaTierListResponse, ChampionBuild,
-        DataDragonCache, RankedTierListResponse,
+        AppLocale, AramChampionRank, ArenaTierListResponse, ChampionBuild, DataDragonCache,
+        RankedTierListResponse,
     };
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -110,11 +110,11 @@ mod tests {
         caches.aram_augments.insert_ram(
             "aa1".to_string(),
             "16.24",
-            Vec::<AramAugmentEntry>::new(),
+            build_provider::cache::CachedAramAugments::unhydrated(Vec::new()),
         );
         caches
             .positions
-            .insert_ram("p1".to_string(), "16.24", HashMap::new());
+            .insert_ram("p1".to_string(), "16.24", Arc::new(HashMap::new()));
         caches
             .opgg_versions
             .insert_ram("ov1".to_string(), "16.24", vec!["16.24".to_string()]);
@@ -167,7 +167,7 @@ mod tests {
         caches.aram_augments.insert_ram(
             aug_key.clone(),
             "16.24",
-            Vec::<AramAugmentEntry>::new(),
+            build_provider::cache::CachedAramAugments::unhydrated(Vec::new()),
         );
         caches
             .opgg_versions

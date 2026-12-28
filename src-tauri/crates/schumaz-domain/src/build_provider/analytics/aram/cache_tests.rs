@@ -5,7 +5,7 @@ use super::cache::{
     is_aram_patch_compatible, is_valid_cached_augments, prewarm_aram_tier_lists_from_dir_at,
 };
 use super::{AramTierQuery, OPGG_ARAM_MAYHEM_WEB_URL, OPGG_ARAM_REST_URL, fetch_aram_tier_list_internal};
-use crate::build_provider::cache::build_provider_caches;
+use crate::build_provider::cache::{CachedAramAugments, build_provider_caches};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{
     AppLocale, AramAugmentEntry, AramChampionRank, AramMode, ArenaAugmentMetadata, ChampionMetadata,
@@ -162,7 +162,8 @@ async fn test_mayhem_tier_and_augments_72h_disk_hit_and_patch_invalidation() {
     // Verify 40-minute-old RAM entry is still valid within 60-min Mayhem RAM TTL; 16.26 hits HTML RSC once.
     let ram_key = aram_augments_cache_key(AppLocale::PtBr, &mcp_url, &aug_base, "twistedfate");
     build_provider_caches().aram_augments.insert_ram_at(
-        ram_key, Instant::now() - Duration::from_secs(40 * 60), "16.25", cached_augs,
+        ram_key, Instant::now() - Duration::from_secs(40 * 60), "16.25",
+        CachedAramAugments::unhydrated(cached_augs),
     );
     assert_eq!(fetch_aram_mayhem_augments_internal(&client, &q_aug_16_25, &dd).await.unwrap()[0].id, 3075);
     assert_eq!(fetch_aram_mayhem_augments_internal(&client, &q_aug_16_26, &dd).await.unwrap()[0].id, 3075);
@@ -205,7 +206,9 @@ async fn test_revalidates_legacy_lz4_containing_only_tier_ge_3() {
 
     let (mcp_url, web_base) = (format!("{}/legacy_reval_mcp", server.uri()), format!("{}/legacy_reval", server.uri()));
     let ram_key = aram_augments_cache_key(AppLocale::PtBr, &mcp_url, &web_base, "twistedfate");
-    build_provider_caches().aram_augments.insert_ram(ram_key, "16.25", legacy_augs);
+    build_provider_caches().aram_augments.insert_ram(
+        ram_key, "16.25", CachedAramAugments::unhydrated(legacy_augs),
+    );
 
     let query = AramAugmentsQuery {
         champion_key: "Twisted Fate", mcp_endpoint: &mcp_url, web_base: &web_base, meta_base: None,

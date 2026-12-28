@@ -298,3 +298,40 @@ fn test_parse_ddragon_completed_items_matches_classifications_without_static_boo
     assert!(!completed.contains(&220007));
     assert!(!completed.contains(&9910));
 }
+
+#[test]
+fn test_typed_ddragon_parsers_preserve_null_and_optional_field_semantics() {
+    let champ_json = serde_json::json!({
+        "data": {
+            "Ahri": {
+                "id": "Ahri", "key": "103", "name": null, "image": null,
+                "tags": ["Mage", null], "info": { "attack": null, "defense": 4, "magic": 8 },
+                "partype": null,
+                "spells": [{ "name": null, "description": null, "cooldownBurn": "0", "maxrank": null, "image": null }],
+                "ignoredBlob": { "lore": "skipped", "skins": [1, 2, 3] }
+            }
+        }
+    });
+    let champs = parse_all_ddragon_champions(&champ_json, "16.25.1").unwrap();
+    assert_eq!(champs[&103].display_name, "Ahri");
+    let abilities = parse_all_ddragon_champion_abilities(&champ_json, "16.25.1");
+    assert_eq!((abilities[&103][0].name.as_str(), abilities[&103][0].cooldown_burn.as_str(), abilities[&103][0].max_rank), ("Q", "", 5));
+    let profiles = parse_all_ddragon_champion_profiles(&champ_json);
+    assert_eq!((profiles[&103].tags.as_slice(), profiles[&103].attack, profiles[&103].defense), (&["Mage".to_string()][..], 0, 4));
+
+    let item_json = serde_json::json!({
+        "data": {
+            "9990": {
+                "name": "Null Test Item", "plaintext": null, "description": null,
+                "gold": { "total": 2800, "purchasable": null }, "into": null, "inStore": null,
+                "specialRecipe": null, "hideFromAll": null, "requiredChampion": null, "requiredAlly": null,
+                "tags": ["Damage", null], "maps": { "11": true, "12": null, "30": false },
+                "stats": { "FlatPhysicalDamageMod": 50, "FlatMagicDamageMod": null }
+            }
+        }
+    });
+    let cls = parse_ddragon_item_classifications(&item_json);
+    assert!(cls.completed.contains(&9990) && cls.map11_items.contains(&9990) && !cls.map12_items.contains(&9990));
+    let items = super::tooltip_parser::parse_ddragon_items(&item_json);
+    assert_eq!((items[&9990].name.as_str(), items[&9990].gold_total), ("Null Test Item", 2800));
+}

@@ -3,8 +3,8 @@ use super::{
     build_arena_url, build_parser, cache, fetch_arena_json, fetch_arena_versions_with_cache_dir,
 };
 use crate::build_provider::cache::{
-    build_provider_caches, disk_hit_fallback_ram_ttl, fallback_aware_cache_timing,
-    is_disk_envelope_patch_valid,
+    build_provider_caches, build_ram_enrichment_stamp, disk_hit_fallback_ram_ttl,
+    fallback_aware_cache_timing, is_disk_envelope_patch_valid, reconcile_ram_build_entry,
 };
 use crate::build_provider::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use crate::build_provider::models::{ChampionBuild, DataDragonCache};
@@ -52,6 +52,7 @@ pub async fn fetch_arena_champion_build_with_query(
         )
     });
     let cache = &build_provider_caches().arena_builds;
+    let ram_stamp = build_ram_enrichment_stamp(&ddragon.version, query.locale, FlashKeyPreference::D);
     let enrich = |build: &mut ChampionBuild| {
         enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
             build,
@@ -66,11 +67,16 @@ pub async fn fetch_arena_champion_build_with_query(
         .resolve_with_ram(
             cache_key.clone(),
             || {
-                let mut build = cache
-                    .get_ram(&cache_key, Some(cache::ARENA_BUILD_CACHE_TTL))?
-                    .payload;
-                enrich(&mut build);
-                Some(build)
+                let entry = cache.get_ram(&cache_key, Some(cache::ARENA_BUILD_CACHE_TTL))?;
+                Some(reconcile_ram_build_entry(
+                    cache,
+                    &cache_key,
+                    entry,
+                    ddragon,
+                    query.locale,
+                    FlashKeyPreference::D,
+                    Some(QUEUE_ARENA),
+                ))
             },
             || async {
                 let disk_env = match disk_path.as_deref() {
@@ -106,11 +112,12 @@ pub async fn fetch_arena_champion_build_with_query(
                             &mut build.patch_protection_remaining_hours,
                         );
                         enrich(&mut build);
-                        cache.insert_ram_with_ttl(
+                        cache.insert_ram_with_ttl_and_stamp(
                             cache_key.clone(),
                             env.patch.clone(),
                             build.clone(),
                             ram_max_ttl,
+                            ram_stamp.clone(),
                         );
                         return Ok((build, TieredResolutionSource::DiskHit));
                     }
@@ -202,11 +209,12 @@ pub async fn fetch_arena_champion_build_with_query(
                         .write_disk_at_async(path, &effective_patch, &build, disk_created_at)
                         .await;
                 }
-                cache.insert_ram_with_ttl(
+                cache.insert_ram_with_ttl_and_stamp(
                     cache_key.clone(),
                     &effective_patch,
                     build.clone(),
                     ram_max_ttl,
+                    ram_stamp.clone(),
                 );
 
                 Ok((build, TieredResolutionSource::Network))

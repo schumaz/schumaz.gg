@@ -81,10 +81,8 @@ async fn fetch_mayhem_champions_html_fallback(
 }
 
 async fn persist_aram_tier_list_for_mode(
-    list: &[AramChampionRank],
-    mode: AramMode,
-    query: &AramTierQuery<'_>,
-    cache_key: String,
+    list: &[AramChampionRank], mode: AramMode, query: &AramTierQuery<'_>,
+    cache_key: String, ddragon_version: &str,
 ) {
     if list.is_empty() {
         return;
@@ -95,22 +93,27 @@ async fn persist_aram_tier_list_for_mode(
         let path = cache::aram_tier_file_path(dir, mode, query.locale);
         let _ = cache.write_disk_async(&path, patch, &list.to_vec()).await;
     }
-    cache.insert_ram(cache_key, patch, list.to_vec());
+    cache.insert_ram_with_ttl_and_stamp(cache_key, patch, list.to_vec(), None, ddragon_version.trim());
 }
 
 fn try_get_ram_tier_list(
-    key: &String,
-    ram_ttl: std::time::Duration,
-    known_latest: Option<&str>,
-    ddragon: &DataDragonCache,
+    key: &String, ram_ttl: std::time::Duration, known_latest: Option<&str>, ddragon: &DataDragonCache,
 ) -> Option<Vec<AramChampionRank>> {
-    let entry = build_provider_caches().aram_tiers.get_ram(key, Some(ram_ttl))?;
+    let cache = &build_provider_caches().aram_tiers;
+    let mut entry = cache.get_ram(key, Some(ram_ttl))?;
     if !cache::is_aram_patch_compatible(&entry.patch, known_latest) {
         return None;
     }
-    let mut list = entry.payload;
-    cache::rehydrate_aram_names(&mut list, ddragon);
-    Some(list)
+    let dd_ver = ddragon.version.trim();
+    if dd_ver.is_empty() || entry.stamp != dd_ver {
+        cache::rehydrate_aram_names(&mut entry.payload, ddragon);
+        if !dd_ver.is_empty() {
+            cache.insert_ram_at_with_ttl_and_stamp(
+                key.clone(), entry.cached_at, entry.patch, entry.payload.clone(), entry.max_ttl, dd_ver,
+            );
+        }
+    }
+    Some(entry.payload)
 }
 
 fn try_get_ram_tier_list_for_query(
@@ -218,7 +221,7 @@ pub(crate) async fn fetch_aram_tier_list_internal(
                 }
                 match fetch_aram_rest_champions(client, query.aram_rest_url, ddragon, primary_label).await {
                     Ok(list) => {
-                        persist_aram_tier_list_for_mode(&list, AramMode::Aram, query, rest_key.clone()).await;
+                        persist_aram_tier_list_for_mode(&list, AramMode::Aram, query, rest_key.clone(), &ddragon.version).await;
                         Ok((list, TieredResolutionSource::Network))
                     }
                     Err(primary_err) => {
@@ -248,7 +251,7 @@ pub(crate) async fn fetch_aram_tier_list_internal(
             || try_get_ram_tier_list(&mayhem_key, ram_ttl, query.known_latest, ddragon),
             || async {
                 let list = fetch_mayhem_champions_html_fallback(client, query.mayhem_web_url, ddragon).await?;
-                persist_aram_tier_list_for_mode(&list, AramMode::AramMayhem, query, mayhem_key.clone()).await;
+                persist_aram_tier_list_for_mode(&list, AramMode::AramMayhem, query, mayhem_key.clone(), &ddragon.version).await;
                 Ok((list, TieredResolutionSource::Network))
             },
             |source| record(source, "source=html_fallback"),
