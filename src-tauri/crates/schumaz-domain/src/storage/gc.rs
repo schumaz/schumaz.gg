@@ -65,16 +65,21 @@ fn ddragon_patch_matches_current(
     None
 }
 
-fn collect_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+fn visit_files_recursive(dir: &Path, visitor: &mut impl FnMut(PathBuf, fs::Metadata)) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
         let path = entry.path();
-        if path.is_dir() {
-            collect_files_recursive(&path, out);
-        } else if path.is_file() {
-            out.push(path);
+        if file_type.is_dir() {
+            visit_files_recursive(&path, visitor);
+        } else if file_type.is_file()
+            && let Ok(meta) = entry.metadata()
+        {
+            visitor(path, meta);
         }
     }
 }
@@ -111,30 +116,26 @@ pub fn run_garbage_collector_with_asset_quota(
     max_asset_bytes: u64,
 ) -> GcStats {
     let mut stats = GcStats::default();
-    let mut all_files = Vec::new();
     let mut surviving_assets = Vec::new();
-    collect_files_recursive(&paths.config_dir, &mut all_files);
-    collect_files_recursive(&paths.cache_dir, &mut all_files);
-
-    for path in all_files {
+    let mut visit_entry = |path: PathBuf, meta: fs::Metadata| {
         let is_tmp = path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("tmp"));
         if is_tmp {
-            let is_stale_tmp = fs::metadata(&path)
+            let is_stale_tmp = meta
+                .modified()
                 .ok()
-                .and_then(|meta| meta.modified().ok())
                 .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
                 .is_some_and(|dur| now_unix.saturating_sub(dur.as_secs()) >= GC_TMP_MIN_AGE_SECS);
             if is_stale_tmp && fs::remove_file(&path).is_ok() {
                 stats.removed_tmp_files += 1;
             }
-            continue;
+            return;
         }
 
         if !path.starts_with(&paths.cache_dir) {
-            continue;
+            return;
         }
 
         let is_lz4 = path
@@ -150,7 +151,7 @@ pub fn run_garbage_collector_with_asset_quota(
                         if fs::remove_file(&path).is_ok() {
                             stats.removed_corrupt_files += 1;
                         }
-                        continue;
+                        return;
                     }
                     if is_ddragon {
                         if ddragon_patch_matches_current(
@@ -163,7 +164,7 @@ pub fn run_garbage_collector_with_asset_quota(
                             stats.removed_stale_patch_files += 1;
                         }
                         // DataDragon cache expires strictly on patch changes, not by 7-day inactivity.
-                        continue;
+                        return;
                     }
                     if path.starts_with(&paths.opgg_dir)
                         && !active_patches.is_empty()
@@ -173,39 +174,39 @@ pub fn run_garbage_collector_with_asset_quota(
                         if fs::remove_file(&path).is_ok() {
                             stats.removed_stale_patch_files += 1;
                         }
-                        continue;
+                        return;
                     }
                 }
                 None => {
                     if fs::remove_file(&path).is_ok() {
                         stats.removed_corrupt_files += 1;
                     }
-                    continue;
+                    return;
                 }
             }
         }
 
-        if let Ok(meta) = fs::metadata(&path) {
-            let modified = meta.modified().unwrap_or(UNIX_EPOCH);
-            if let Ok(dur) = modified.duration_since(UNIX_EPOCH) {
-                let mtime_unix = dur.as_secs();
-                if now_unix.saturating_sub(mtime_unix) > GC_MAX_INACTIVE_SECS {
-                    if fs::remove_file(&path).is_ok() {
-                        stats.removed_inactive_files += 1;
-                    }
-                    continue;
+        let modified = meta.modified().unwrap_or(UNIX_EPOCH);
+        if let Ok(dur) = modified.duration_since(UNIX_EPOCH) {
+            let mtime_unix = dur.as_secs();
+            if now_unix.saturating_sub(mtime_unix) > GC_MAX_INACTIVE_SECS {
+                if fs::remove_file(&path).is_ok() {
+                    stats.removed_inactive_files += 1;
                 }
-            }
-
-            if path.starts_with(&paths.assets_dir) {
-                surviving_assets.push(SurvivingAsset {
-                    path,
-                    size: meta.len(),
-                    modified,
-                });
+                return;
             }
         }
-    }
+
+        if path.starts_with(&paths.assets_dir) {
+            surviving_assets.push(SurvivingAsset {
+                path,
+                size: meta.len(),
+                modified,
+            });
+        }
+    };
+    visit_files_recursive(&paths.config_dir, &mut visit_entry);
+    visit_files_recursive(&paths.cache_dir, &mut visit_entry);
 
     let mut total_asset_bytes: u64 = surviving_assets.iter().map(|entry| entry.size).sum();
     if total_asset_bytes > max_asset_bytes {
@@ -230,20 +231,17 @@ pub fn run_garbage_collector_with_asset_quota(
 
 /// Computes current disk space used by cached files under `Cache\`.
 pub fn inspect_local_cache(paths: &AppPaths) -> LocalCacheInfo {
-    let mut files = Vec::new();
-    collect_files_recursive(&paths.cache_dir, &mut files);
-
     let mut info = LocalCacheInfo::default();
-    for path in files {
+    visit_files_recursive(&paths.cache_dir, &mut |path, meta| {
         let is_tmp = path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("tmp"));
         if is_tmp {
-            continue;
+            return;
         }
 
-        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let size = meta.len();
         info.total_bytes = info.total_bytes.saturating_add(size);
         if path.starts_with(&paths.assets_dir) {
             info.assets_bytes = info.assets_bytes.saturating_add(size);
@@ -251,7 +249,7 @@ pub fn inspect_local_cache(paths: &AppPaths) -> LocalCacheInfo {
             info.data_bytes = info.data_bytes.saturating_add(size);
         }
         info.file_count = info.file_count.saturating_add(1);
-    }
+    });
     info
 }
 
@@ -263,9 +261,7 @@ pub fn clear_local_cache_at(
     if matches!(scope, CacheClearScope::Images | CacheClearScope::All) {
         super::assets::invalidate_pending_asset_writes(&paths.assets_dir);
     }
-    let mut files = Vec::new();
-    collect_files_recursive(&paths.cache_dir, &mut files);
-    for path in files {
+    visit_files_recursive(&paths.cache_dir, &mut |path, _meta| {
         let should_remove = match scope {
             CacheClearScope::Builds => !path.starts_with(&paths.assets_dir),
             CacheClearScope::Images => path.starts_with(&paths.assets_dir),
@@ -274,7 +270,7 @@ pub fn clear_local_cache_at(
         if should_remove {
             let _ = fs::remove_file(&path);
         }
-    }
+    });
     paths.ensure_dirs()?;
     Ok(inspect_local_cache(paths))
 }

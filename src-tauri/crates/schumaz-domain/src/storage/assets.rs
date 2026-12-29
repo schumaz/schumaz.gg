@@ -1,3 +1,5 @@
+#[path = "assets/codec.rs"]
+mod codec;
 #[path = "assets/fetcher.rs"]
 mod fetcher;
 #[path = "assets/persist.rs"]
@@ -6,13 +8,20 @@ mod persist;
 mod singleflight;
 
 use std::fs;
+use std::future::Future;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 use bytes::Bytes;
+use tokio::sync::Semaphore;
 
+pub(crate) use self::codec::encode_base64_standard;
+pub use self::codec::{
+    decode_asset_request_segment, decode_base64_url, encode_asset_segment, encode_base64_url,
+    extract_asset_extension, is_allowed_asset_url, mime_type_for_ext_or_bytes,
+};
 use self::fetcher::fetch_remote_asset;
 use self::persist::{PendingAssetWrites, global_pending_writes};
 pub use self::singleflight::AssetSingleflight;
@@ -20,181 +29,21 @@ use self::singleflight::{FlightStep, global_singleflight};
 use super::paths::{force_touch_mtime_at, should_touch_mtime};
 use super::{AppPaths, fnv1a_128_hex};
 
-const ALLOWED_ASSET_PREFIXES: [&str; 2] = [
-    "https://ddragon.leagueoflegends.com/",
-    "https://raw.communitydragon.org/",
-];
-
-const B64_STD_ALPHABET: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const B64_URL_ALPHABET: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
 const MAX_SINGLEFLIGHT_RETRIES: usize = 3;
+/// Caps concurrent blocking disk reads to prevent `spawn_blocking` thread spikes (2 MiB stack each).
+const MAX_CONCURRENT_ASSET_DISK_READS: usize = 16;
 
-fn encode_base64_with(input: &[u8], alphabet: &[u8; 64], padded: bool) -> String {
-    let cap = if padded {
-        input.len().div_ceil(3) * 4
-    } else {
-        (input.len() * 4).div_ceil(3)
-    };
-    let mut out = String::with_capacity(cap);
-    for chunk in input.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
-        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
-        let triple = (b0 << 16) | (b1 << 8) | b2;
+static ASSET_DISK_READ_SEMAPHORE: OnceLock<Arc<Semaphore>> = OnceLock::new();
 
-        out.push(alphabet[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(alphabet[((triple >> 12) & 0x3F) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(alphabet[((triple >> 6) & 0x3F) as usize] as char);
-        } else if padded {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(alphabet[(triple & 0x3F) as usize] as char);
-        } else if padded {
-            out.push('=');
-        }
-    }
-    out
-}
-
-/// Encodes `input` as standard padded Base64 (`+`, `/`, `=`).
-pub(crate) fn encode_base64_standard(input: &[u8]) -> String {
-    encode_base64_with(input, B64_STD_ALPHABET, true)
-}
-
-/// Encodes `input` as unpadded URL-safe Base64 (`-`, `_`).
-pub fn encode_base64_url(input: &[u8]) -> String {
-    encode_base64_with(input, B64_URL_ALPHABET, false)
-}
-
-fn decode_b64_char(c: u8) -> Option<u8> {
-    match c {
-        b'A'..=b'Z' => Some(c - b'A'),
-        b'a'..=b'z' => Some(c - b'a' + 26),
-        b'0'..=b'9' => Some(c - b'0' + 52),
-        b'-' | b'+' => Some(62),
-        b'_' | b'/' => Some(63),
-        _ => None,
-    }
-}
-
-pub fn decode_base64_url(input: &str) -> Option<Vec<u8>> {
-    let trimmed = input.trim_end_matches('=');
-    let bytes = trimmed.as_bytes();
-    if bytes.is_empty() || bytes.len() % 4 == 1 {
-        return None;
-    }
-
-    let mut out = Vec::with_capacity((bytes.len() * 3) / 4);
-    let mut i = 0;
-    while i < bytes.len() {
-        let v0 = decode_b64_char(bytes[i])?;
-        let v1 = decode_b64_char(*bytes.get(i + 1)?)?;
-        out.push((v0 << 2) | (v1 >> 4));
-
-        if let Some(&c2) = bytes.get(i + 2) {
-            let v2 = decode_b64_char(c2)?;
-            out.push((v1 << 4) | (v2 >> 2));
-            if let Some(&c3) = bytes.get(i + 3) {
-                let v3 = decode_b64_char(c3)?;
-                out.push((v2 << 6) | v3);
-            }
-        }
-        i += 4;
-    }
-    Some(out)
-}
-
-pub fn is_allowed_asset_url(url: &str) -> bool {
-    let trimmed = url.trim();
-    ALLOWED_ASSET_PREFIXES
-        .iter()
-        .any(|prefix| trimmed.starts_with(prefix))
-}
-
-pub fn extract_asset_extension(url: &str) -> &'static str {
-    let without_query = url.split('?').next().unwrap_or(url);
-    let without_frag = without_query.split('#').next().unwrap_or(without_query);
-    let ext = without_frag
-        .rsplit('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    match ext.as_str() {
-        "png" => "png",
-        "jpg" => "jpg",
-        "jpeg" => "jpeg",
-        "webp" => "webp",
-        "svg" => "svg",
-        "gif" => "gif",
-        _ => "bin",
-    }
-}
-
-pub fn encode_asset_segment(url: &str) -> String {
-    let ext = extract_asset_extension(url);
-    let b64 = encode_base64_url(url.as_bytes());
-    format!("v1_{b64}.{ext}")
-}
-
-pub fn decode_asset_request_segment(raw_path: &str) -> Option<String> {
-    let clean = raw_path
-        .trim()
-        .trim_start_matches('/')
-        .split('?')
-        .next()?
-        .split('#')
-        .next()?;
-
-    // Grab the first path segment if any trailing path exists
-    let segment = clean.split('/').next()?;
-    let rest = segment.strip_prefix("v1_")?;
-    let b64_part = match rest.rsplit_once('.') {
-        Some((b64, _ext)) => b64,
-        None => rest,
-    };
-
-    let bytes = decode_base64_url(b64_part)?;
-    String::from_utf8(bytes).ok()
+fn asset_disk_read_semaphore() -> &'static Arc<Semaphore> {
+    ASSET_DISK_READ_SEMAPHORE
+        .get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_ASSET_DISK_READS)))
 }
 
 pub fn asset_cache_path(paths: &AppPaths, url: &str) -> PathBuf {
     let hash = fnv1a_128_hex(url);
     let ext = extract_asset_extension(url);
     paths.assets_dir.join(format!("{hash}.{ext}"))
-}
-
-pub fn mime_type_for_ext_or_bytes(ext: &str, bytes: &[u8]) -> &'static str {
-    match ext.to_ascii_lowercase().as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "gif" => "image/gif",
-        _ => {
-            if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-                "image/png"
-            } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-                "image/jpeg"
-            } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-                "image/webp"
-            } else if bytes.starts_with(b"GIF8") {
-                "image/gif"
-            } else if bytes
-                .windows(4)
-                .take(64)
-                .any(|w| w.eq_ignore_ascii_case(b"<svg"))
-            {
-                "image/svg+xml"
-            } else {
-                "application/octet-stream"
-            }
-        }
-    }
 }
 
 fn read_cached_asset_and_touch(cache_path: &Path, ext: &str) -> Option<(Vec<u8>, &'static str)> {
@@ -221,26 +70,16 @@ async fn read_cached_asset_async(
     cache_path: PathBuf,
     ext: &'static str,
 ) -> Option<(Vec<u8>, &'static str)> {
-    tokio::task::spawn_blocking(move || read_cached_asset_and_touch(&cache_path, ext))
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn lookup_cached_asset(
-    pending: &PendingAssetWrites,
-    cache_path: &Path,
-    ext: &'static str,
-) -> Option<(Vec<u8>, &'static str)> {
-    if let Some((bytes, mime)) = pending.get(cache_path) {
-        crate::logging::metrics::record_cache_ram_hit();
-        return Some((bytes.to_vec(), mime));
-    }
-    if let Some((bytes, mime)) = read_cached_asset_async(cache_path.to_path_buf(), ext).await {
-        crate::logging::metrics::record_cache_disk_hit();
-        return Some((bytes, mime));
-    }
-    None
+    let Ok(permit) = Arc::clone(asset_disk_read_semaphore()).acquire_owned().await else {
+        return None;
+    };
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        read_cached_asset_and_touch(&cache_path, ext)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 pub(crate) fn invalidate_pending_asset_writes(assets_dir: &Path) {
@@ -282,9 +121,38 @@ async fn serve_cached_or_fetch_asset_with_scheduler<S>(
     client: &reqwest::Client,
     url: &str,
     allow_unlisted_for_tests: bool,
+    schedule_persist: S,
+) -> Result<(Vec<u8>, &'static str), u16>
+where
+    S: FnMut(&Arc<PendingAssetWrites>, PathBuf, Bytes, &'static str),
+{
+    serve_cached_or_fetch_asset_with_hooks(
+        flight,
+        pending,
+        paths,
+        client,
+        url,
+        allow_unlisted_for_tests,
+        read_cached_asset_async,
+        schedule_persist,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn serve_cached_or_fetch_asset_with_hooks<R, RFut, S>(
+    flight: &AssetSingleflight,
+    pending: &Arc<PendingAssetWrites>,
+    paths: &AppPaths,
+    client: &reqwest::Client,
+    url: &str,
+    allow_unlisted_for_tests: bool,
+    mut read_disk: R,
     mut schedule_persist: S,
 ) -> Result<(Vec<u8>, &'static str), u16>
 where
+    R: FnMut(PathBuf, &'static str) -> RFut,
+    RFut: Future<Output = Option<(Vec<u8>, &'static str)>>,
     S: FnMut(&Arc<PendingAssetWrites>, PathBuf, Bytes, &'static str),
 {
     if !allow_unlisted_for_tests && !is_allowed_asset_url(url) {
@@ -294,8 +162,11 @@ where
     let ext = extract_asset_extension(url);
     let cache_path = asset_cache_path(paths, url);
 
-    if let Some(hit) = lookup_cached_asset(pending, &cache_path, ext).await {
-        return Ok(hit);
+    // Check in-memory pending writes before singleflight; coalesce disk reads inside singleflight
+    // so cold misses probe disk once and concurrent warm icon loads share a single read.
+    if let Some((bytes, mime)) = pending.get(&cache_path) {
+        crate::logging::metrics::record_cache_ram_hit();
+        return Ok((bytes.to_vec(), mime));
     }
 
     let key = (cache_path.clone(), url.to_string());
@@ -317,13 +188,21 @@ where
                         break;
                     }
                 }
-                if let Some(hit) = lookup_cached_asset(pending, &cache_path, ext).await {
-                    return Ok(hit);
+                if let Some((bytes, mime)) = pending.get(&cache_path) {
+                    crate::logging::metrics::record_cache_ram_hit();
+                    return Ok((bytes.to_vec(), mime));
                 }
             }
             FlightStep::Lead(guard) => {
-                if let Some((bytes, mime)) = lookup_cached_asset(pending, &cache_path, ext).await {
-                    guard.complete(Ok((Bytes::from(bytes.clone()), mime)));
+                if let Some((bytes, mime)) = pending.get(&cache_path) {
+                    crate::logging::metrics::record_cache_ram_hit();
+                    guard.complete_with(|| Ok((bytes.clone(), mime)));
+                    return Ok((bytes.to_vec(), mime));
+                }
+
+                if let Some((bytes, mime)) = read_disk(cache_path.clone(), ext).await {
+                    crate::logging::metrics::record_cache_disk_hit();
+                    guard.complete_with(|| Ok((Bytes::copy_from_slice(&bytes), mime)));
                     return Ok((bytes, mime));
                 }
 
@@ -331,7 +210,7 @@ where
                 if let Ok((bytes, mime)) = &result {
                     schedule_persist(pending, cache_path.clone(), bytes.clone(), mime);
                 }
-                guard.complete(result.clone());
+                guard.complete_with(|| result.clone());
                 return result.map(|(bytes, mime)| (bytes.to_vec(), mime));
             }
         }
@@ -343,3 +222,7 @@ where
 #[cfg(test)]
 #[path = "assets/assets_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "assets/singleflight_tests.rs"]
+mod singleflight_tests;
