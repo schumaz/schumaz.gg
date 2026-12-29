@@ -1,4 +1,5 @@
 import { useTranslation } from "../../i18n";
+import "./LobbySlotsBar.css";
 import { LobbyPreselectSlot } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 

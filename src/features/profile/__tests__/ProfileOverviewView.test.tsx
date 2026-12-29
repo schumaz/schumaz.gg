@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../../../i18n";
 import type { PlayerProfile, RecentMatchInfo } from "../../../types";
 import { mergeProfileChampionMeta } from "../profileHelpers";
@@ -181,9 +181,12 @@ describe("FEAT-05.6 — ProfileOverviewView Executive Bento Dashboard", () => {
 
     fireEvent.click(screen.getByTestId("streak-pill-5002"));
     expect(screen.getByTestId("profile-subpanel-matches")).toBeInTheDocument();
-    expect((await screen.findByTestId("match-item-5002")).querySelector("button.match-row-btn")).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    );
+    const matchCard = await screen.findByTestId("match-item-5002");
+    await waitFor(() => {
+      expect(matchCard.querySelector("button.match-row-btn")).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      );
+    });
   });
 });

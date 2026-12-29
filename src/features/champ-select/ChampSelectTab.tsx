@@ -1,4 +1,5 @@
 import { memo, useMemo } from "react";
+import "../../styles/TierListPillsStates.css";
 import "./ChampSelect.css";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import {

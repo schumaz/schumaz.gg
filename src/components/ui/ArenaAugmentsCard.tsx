@@ -12,6 +12,7 @@ import { FallbackImage } from "./FallbackImage";
 import { AugmentTooltipContent } from "./MatchTooltips";
 import { SearchInput } from "./SearchInput";
 import { Tooltip } from "./Tooltip";
+import "./ArenaPanel.css";
 
 export type ArenaAugmentRarityFilter = AugmentRarityFilter;
 

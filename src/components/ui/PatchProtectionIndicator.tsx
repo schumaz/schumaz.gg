@@ -1,4 +1,5 @@
 import { Tooltip } from "./Tooltip";
+import "./PatchProtectionIndicator.css";
 
 interface PatchProtectionIndicatorProps {
   remainingHoursShort: string | null;

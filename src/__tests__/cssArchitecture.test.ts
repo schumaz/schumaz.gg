@@ -21,25 +21,46 @@ function countLines(content: string): number {
   return lines.length;
 }
 
+function resolveCssImport(fromFile: string, specifier: string): string {
+  const parts = fromFile.split("/").slice(0, -1);
+  for (const seg of specifier.split("/")) {
+    if (seg === "..") parts.pop();
+    else if (seg !== ".") parts.push(seg);
+  }
+  return parts.join("/");
+}
+
 describe("MED-01 Modular CSS Architecture & Tokenization", () => {
-  it("keeps shell CSS in src/App.css and limits direct CSS imports to lazy tab, modal, and sub-view entrypoints", () => {
+  it("keeps shell CSS in src/App.css and limits direct CSS imports to lazy tab, modal, sub-view, and UI entrypoints", () => {
     const allowed = [
-      "src/App.tsx", "src/features/aram/AramTab.tsx", "src/features/arena/ArenaTab.tsx",
-      "src/features/champ-select/ChampSelectTab.tsx", "src/features/profile/MatchScoreboardDrawer.tsx",
-      "src/features/profile/ProfileMasteriesView.tsx", "src/features/profile/ProfileMatchesCard.tsx",
-      "src/features/ranked/RankedTab.tsx", "src/features/settings/ClearCacheModal.tsx",
-      "src/features/settings/FlashOnboardingModal.tsx", "src/features/settings/LanguageOnboardingModal.tsx",
-      "src/features/settings/ResetFavoritesModal.tsx", "src/features/settings/SettingsTab.tsx",
+      "src/App.tsx",
+      "src/components/ui/ArenaAugmentsCard.tsx", "src/components/ui/ArenaSynergiesCard.tsx",
+      "src/components/ui/ChampHeroTop.tsx", "src/components/ui/FilterDropdown.tsx",
+      "src/components/ui/InjectionStatusPills.tsx", "src/components/ui/ItemBlocks.tsx",
+      "src/components/ui/LaneMatchupsCard.tsx", "src/components/ui/LobbySlotsBar.tsx",
+      "src/components/ui/PatchProtectionIndicator.tsx", "src/components/ui/RuneMayhemNotice.tsx",
+      "src/components/ui/RunePagesSelector.tsx", "src/components/ui/RuneTree.tsx",
+      "src/components/ui/SearchInput.tsx", "src/components/ui/SkillOrderCard.tsx",
+      "src/components/ui/SpellsBar.tsx",
+      "src/features/aram/AramMayhemView.tsx", "src/features/aram/AramTab.tsx",
+      "src/features/arena/ArenaTab.tsx", "src/features/champ-select/ChampSelectTab.tsx",
+      "src/features/profile/MatchScoreboardDrawer.tsx", "src/features/profile/ProfileMasteriesView.tsx",
+      "src/features/profile/ProfileMatchesCard.tsx", "src/features/ranked/RankedTab.tsx",
+      "src/features/settings/ClearCacheModal.tsx", "src/features/settings/FlashOnboardingModal.tsx",
+      "src/features/settings/LanguageOnboardingModal.tsx", "src/features/settings/PatchProtectionModal.tsx",
+      "src/features/settings/ResetFavoritesModal.tsx", "src/features/settings/SettingsAutomationSection.tsx",
+      "src/features/settings/SettingsTab.tsx",
     ];
     const appCss = readFileSync("src/App.css", "utf8") as string;
     const appImported = Array.from(appCss.matchAll(/@import\s+"\.\/([^"]+\.css)";/g), (m) => `src/${m[1]}`);
     const sourceFiles = collectFiles("src", (p) => (p.endsWith(".ts") || p.endsWith(".tsx")) && !p.includes("__tests__") && !p.includes(".test."));
     const importers = sourceFiles.filter((f) => /import\s+["'][^"']+\.css["']/.test(readFileSync(f, "utf8") as string)).sort();
     expect(importers).toEqual(allowed);
-    const lazyImported = importers.slice(1).flatMap((f) => {
-      const dir = f.slice(0, f.lastIndexOf("/"));
-      return Array.from((readFileSync(f, "utf8") as string).matchAll(/import\s+"\.\/([^"]+\.css)";/g), (m) => `${dir}/${m[1]}`);
-    });
+    const lazyImported = importers
+      .filter((f) => f !== "src/App.tsx")
+      .flatMap((f) =>
+        Array.from((readFileSync(f, "utf8") as string).matchAll(/import\s+["']([^"']+\.css)["'];/g), (m) => resolveCssImport(f, m[1]))
+      );
     const uniqueImported = Array.from(new Set([...appImported, ...lazyImported])).sort();
     expect(uniqueImported).toEqual(collectFiles("src", (p) => p.endsWith(".css") && p !== "src/App.css").sort());
     expect(appImported[appImported.length - 1]).toBe("src/styles/navigation-dock.css");
@@ -117,10 +138,7 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
 
   it("isolates profile backdrop blur, suspends blur during tab transitions, and uses compositor-only hover layers", () => {
     const profileCss = readFileSync("src/features/profile/ProfileTab.css", "utf8") as string;
-    const shellViewportPowerCss = readFileSync(
-      "src/styles/shell-viewport-power.css",
-      "utf8"
-    ) as string;
+    const shellViewportPowerCss = readFileSync("src/styles/shell-viewport-power.css", "utf8") as string;
     const cardsCss = readFileSync("src/styles/cards-controls.css", "utf8") as string;
     const dockCss = readFileSync("src/styles/navigation-dock.css", "utf8") as string;
     const tierListCss = readFileSync("src/styles/TierListShared.css", "utf8") as string;
@@ -128,18 +146,10 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     const heroCss = readFileSync("src/features/profile/ProfileHeroCard.css", "utf8") as string;
     const aramMayhemCss = readFileSync("src/features/aram/AramMayhem.css", "utf8") as string;
 
-    expect(profileCss).toMatch(
-      /\.profile-view:not\(\.profile-blur-off\)\s+\.card:not\(\.idle-card\)::before\s*\{[^}]*contain:\s*layout paint;[^}]*backdrop-filter:\s*blur\(/
-    );
-    expect(profileCss).toMatch(
-      /\.profile-wallpaper-img\s*\{[^}]*filter:\s*blur\(1px\)\s+saturate\(1\.05\);/
-    );
-    expect(profileCss).toMatch(
-      /\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/
-    );
-    expect(shellViewportPowerCss).toMatch(
-      /\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
-    );
+    expect(profileCss).toMatch(/\.profile-view:not\(\.profile-blur-off\)\s+\.card:not\(\.idle-card\)::before\s*\{[^}]*contain:\s*layout paint;[^}]*backdrop-filter:\s*blur\(/);
+    expect(profileCss).toMatch(/\.profile-wallpaper-img\s*\{[^}]*filter:\s*blur\(1px\)\s+saturate\(1\.05\);/);
+    expect(profileCss).toMatch(/\.gpu-effects-disabled\s+\.profile-wallpaper-img\s*\{[^}]*filter:\s*none\s*!important;/);
+    expect(shellViewportPowerCss).toMatch(/\.tab-content\.inactive-tab\s+\.card::before,\s*\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/);
     expect(profileCss).toContain(".profile-view .card:not(.idle-card) .card::before");
     expect(shellViewportPowerCss).not.toMatch(/\.tabs-viewport\[data-transition-dir\]\s+\.tab-content\s+\*/);
     expect(shellViewportPowerCss).toContain(".gpu-effects-disabled .card::before");
@@ -179,42 +189,25 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     expect(matchupsCss).toMatch(/\.lane-matchups-header-actions\s*\{[^}]*flex-wrap:\s*wrap;/);
     expect(matchupsCss).not.toMatch(/\.lane-matchups-hint\s*\{[^}]*white-space:\s*nowrap;/);
     expect(matchupsCss).not.toContain("@media (max-width: 560px)");
-    expect(matchupsCss).toMatch(
-      /\.lane-matchups-columns\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
-    );
-
-    expect(itemBlocksCss).toMatch(
-      /\.unified-build-pills\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/
-    );
+    expect(matchupsCss).toMatch(/\.lane-matchups-columns\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/);
+    expect(itemBlocksCss).toMatch(/\.unified-build-pills\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,/);
   });
 
   it("replaces dead <840px breakpoints in RuneTree, wraps rune pills, and enforces virtualized Mastery catalog grid", () => {
     const runeTreeCss = readFileSync("src/components/ui/RuneTree.css", "utf8") as string;
     const runePagesCss = readFileSync("src/components/ui/RunePagesSelector.css", "utf8") as string;
-    const scoreboardCellsCss = readFileSync(
-      "src/features/profile/MatchScoreboardCells.css",
-      "utf8"
-    ) as string;
-    const masteriesViewCss = readFileSync(
-      "src/features/profile/ProfileMasteriesView.css",
-      "utf8"
-    ) as string;
+    const scoreboardCellsCss = readFileSync("src/features/profile/MatchScoreboardCells.css", "utf8") as string;
+    const masteriesViewCss = readFileSync("src/features/profile/ProfileMasteriesView.css", "utf8") as string;
 
     expect(runeTreeCss).not.toContain("@media (max-width: 600px)");
     expect(runeTreeCss).toMatch(/\.card\.runes-tree-card\s*\{[^}]*container-type:\s*inline-size;/);
     expect(runeTreeCss).toContain("@container runes-tree (max-width: 490px)");
     expect(runePagesCss).toMatch(/\.rune-pages-options\s*\{[^}]*flex-wrap:\s*wrap;/);
     expect(runePagesCss).toMatch(/\.rune-page-btn\s*\{[^}]*flex:\s*1\s+1\s+[0-9.]+rem;/);
-
-    expect(scoreboardCellsCss).toMatch(
-      /\.sb-level-badge\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/
-    );
-
+    expect(scoreboardCellsCss).toMatch(/\.sb-level-badge\s*\{[^}]*min-width:\s*[0-9.]+em;[^}]*height:\s*[0-9.]+em;/);
     expect(masteriesViewCss).toMatch(/\.mastery-catalog-card\s*\{[^}]*content-visibility:\s*auto;/);
     expect(masteriesViewCss).toMatch(/\.mastery-catalog-card\s*\{[^}]*contain-intrinsic-block-size:\s*auto\s+96px;/);
-    expect(masteriesViewCss).toMatch(
-      /\.masteries-catalog-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,/
-    );
+    expect(masteriesViewCss).toMatch(/\.masteries-catalog-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,/);
   });
 
   it("removes sticky backdrop-filter on ranked headers and permanent will-change on modal-dialog", () => {
@@ -235,7 +228,7 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
       ["src/features/ranked/RankedTab.css", /\.ranked-lane-pill:focus-visible/],
       ["src/features/aram/AramTab.css", /\.aram-choice-card:focus-visible/],
       ["src/features/aram/AramMayhem.css", /\.aram-mayhem-champ-row:focus-visible/],
-      ["src/styles/TierListPillsStates.css", /\.champ-favorite-btn:focus-visible/],
+      ["src/styles/shared-badges.css", /\.champ-favorite-btn:focus-visible/],
       ["src/styles/TierListPillsStates.css", /\.favorites-filter-pill:focus-visible/],
       ["src/features/settings/SettingsBlurSlider.css", /\.blur-range-slider:focus-visible/],
     ];

@@ -1,4 +1,5 @@
 import { Fragment, memo } from "react";
+import "./ItemBlocks.css";
 import { ChampionBuild, ItemBlockKind } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";

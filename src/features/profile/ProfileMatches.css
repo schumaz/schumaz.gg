@@ -12,7 +12,7 @@
 .profile-matches-header { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); flex-shrink: 0; }
 .profile-matches-header-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .profile-matches-controls-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.profile-matches-search { width: clamp(180px, 14rem, 250px); }
+.search-input-wrap.profile-matches-search { width: clamp(180px, 14rem, 250px); }
 .profile-matches-search .search-input-field { height: 2.05rem; background-color: rgba(19, 20, 26, 0.34); }
 .mode-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -385,7 +385,7 @@
 }
 
 @media (max-width: 860px) {
-  .profile-matches-search {
+  .search-input-wrap.profile-matches-search {
     width: 100%;
   }
   .match-row {

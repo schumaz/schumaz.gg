@@ -1,4 +1,5 @@
 import { useTranslation } from "../../i18n";
+import "./ChampHeroTop.css";
 import { BuildInjected, ChampionBuild, ChampionMasteryInfo, ChampSelectedPayload } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getChampionTierClass, getChampionTierLabel } from "./championTier";

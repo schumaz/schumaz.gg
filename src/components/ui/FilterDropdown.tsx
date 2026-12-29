@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "../../styles/filter-controls.css";
 import { FilterDropdownMenu, FilterDropdownOption } from "./FilterDropdownMenu";
 import { handleFilterDropdownKeyDown } from "./filterDropdownKeyboard";
 import { useAnchoredPopover } from "./useAnchoredPopover";

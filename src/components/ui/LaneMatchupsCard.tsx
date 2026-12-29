@@ -1,4 +1,5 @@
 import { LaneMatchupEntry, LaneMatchupsSummary } from "../../types";
+import "./LaneMatchupsCard.css";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { FallbackImage } from "./FallbackImage";

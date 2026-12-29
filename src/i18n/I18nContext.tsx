@@ -1,17 +1,17 @@
-import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { en } from "./locales/en";
-import { pt } from "./locales/pt";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  ensureLocaleLoaded,
+  isLocaleLoaded,
+  LOADED_LOCALES,
+  STARTUP_MICRO_DICTIONARIES,
+  subscribeLocaleLoaded,
+} from "./localeRegistry";
 import {
   AppLocale,
   DEFAULT_ONBOARDING_LOCALE,
   getSavedAppLocale,
   TranslationDictionary,
 } from "./types";
-
-const LOCALES: Record<AppLocale, TranslationDictionary> = {
-  pt_BR: pt,
-  en_US: en,
-};
 
 type LeafKeys<T, Prefix extends string = ""> = {
   [K in keyof T & string]: T[K] extends string
@@ -23,17 +23,17 @@ export type TranslationKey = LeafKeys<TranslationDictionary>;
 
 export type TranslationParams = Record<string, string | number>;
 
-function resolveNestedKey(dict: TranslationDictionary, key: string): string {
+function resolveNestedKey(dict: unknown, key: string): string | null {
   const parts = key.split(".");
   let current: unknown = dict;
   for (const part of parts) {
     if (current && typeof current === "object" && part in current) {
       current = (current as Record<string, unknown>)[part];
     } else {
-      return key;
+      return null;
     }
   }
-  return typeof current === "string" ? current : key;
+  return typeof current === "string" ? current : null;
 }
 
 const PLACEHOLDER_PATTERN = /\{([^{}]+)\}/g;
@@ -43,12 +43,21 @@ export function translate(
   key: TranslationKey,
   params?: TranslationParams
 ): string {
-  const dict = LOCALES[locale] ?? LOCALES.en_US;
-  const template = resolveNestedKey(dict, key);
-  if (!params) {
-    return template;
+  const dict = LOADED_LOCALES[locale];
+  let template = dict ? resolveNestedKey(dict, key) : null;
+  if (template === null && key.startsWith("startup.")) {
+    const micro = STARTUP_MICRO_DICTIONARIES[locale] ?? STARTUP_MICRO_DICTIONARIES.en_US;
+    template = resolveNestedKey(micro, key);
   }
-  return template.replace(PLACEHOLDER_PATTERN, (match, paramKey: string) =>
+  if (template === null) {
+    const fallback = LOADED_LOCALES.en_US ?? LOADED_LOCALES.pt_BR;
+    template = fallback ? resolveNestedKey(fallback, key) : null;
+  }
+  const resolved = template ?? key;
+  if (!params) {
+    return resolved;
+  }
+  return resolved.replace(PLACEHOLDER_PATTERN, (match, paramKey: string) =>
     Object.prototype.hasOwnProperty.call(params, paramKey)
       ? String(params[paramKey])
       : match
@@ -110,6 +119,24 @@ export function I18nProvider({
   );
 
   const activeLocale = controlledLocale ?? internalLocale;
+  const hasActiveDict = isLocaleLoaded(activeLocale);
+  const [dictVersion, setDictVersion] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = subscribeLocaleLoaded((loaded) => {
+      if (loaded === activeLocale) {
+        setDictVersion((v) => v + 1);
+      }
+    });
+    if (isLocaleLoaded(activeLocale)) {
+      if (!hasActiveDict) {
+        setDictVersion((v) => v + 1);
+      }
+    } else {
+      void ensureLocaleLoaded(activeLocale);
+    }
+    return unsubscribe;
+  }, [activeLocale, hasActiveDict]);
 
   const setLocale = useCallback(
     (next: AppLocale) => {
@@ -130,7 +157,7 @@ export function I18nProvider({
       formatCompactNumber: (val) => formatCompactNumberForLocale(val, activeLocale),
       formatRelativeTime: (creationMs) => formatRelativeTimeForLocale(creationMs, activeLocale),
     }),
-    [activeLocale, setLocale]
+    [activeLocale, setLocale, dictVersion]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -1,4 +1,5 @@
 import { memo, type KeyboardEvent } from "react";
+import "../../styles/filter-controls.css";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import { AramAugmentEntry, AramChampionRank, AramMode, ChampionBuild, FlashKeyPreference, SpellMetadata } from "../../types";

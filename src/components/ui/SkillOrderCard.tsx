@@ -1,4 +1,5 @@
 import { CSSProperties, Fragment } from "react";
+import "./SkillOrderCard.css";
 import { ChampionAbilityMetadata, SkillOrderRecommendation } from "../../types";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";

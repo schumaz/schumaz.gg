@@ -1,4 +1,5 @@
 import { memo } from "react";
+import "../../styles/filter-controls.css";
 import { UserPreferences } from "../../types";
 import { useTranslation } from "../../i18n";
 

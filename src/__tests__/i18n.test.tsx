@@ -1,15 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import {
-  en,
-  pt,
   I18nProvider,
+  LOADED_LOCALES,
+  ensureLocaleLoaded,
+  registerLocaleDictionary,
   useTranslation,
   translate,
   formatNumberForLocale,
   formatCompactNumberForLocale,
   formatRelativeTimeForLocale,
 } from "../i18n";
+import { en } from "../i18n/locales/en";
+import { pt } from "../i18n/locales/pt";
 
 function collectLeafPaths(obj: unknown, prefix = ""): Array<{ key: string; value: unknown }> {
   if (!obj || typeof obj !== "object") {
@@ -140,5 +143,35 @@ describe("i18n dictionaries and translation helpers", () => {
     fireEvent.click(screen.getByRole("button", { name: "PT" }));
     expect(screen.getByTestId("locale-code")).toHaveTextContent("pt_BR");
     expect(screen.getByTestId("greeting")).toHaveTextContent("Escolha seu idioma");
+  });
+
+  it("resolves startup micro-dictionary before full locale loads and re-renders I18nProvider once lazy locale resolves", async () => {
+    delete LOADED_LOCALES.pt_BR;
+    delete LOADED_LOCALES.en_US;
+    try {
+      expect(translate("pt_BR", "startup.ariaLabel")).toBe("Carregando schumaz.gg");
+      expect(translate("pt_BR", "startup.stages.initializing")).toBe("Inicializando...");
+      expect(translate("en_US", "startup.stages.ready")).toBe("Ready");
+
+      function LazyConsumer() {
+        const { t } = useTranslation();
+        return <span data-testid="lazy-title">{t("onboarding.title")}</span>;
+      }
+
+      render(
+        <I18nProvider locale="en_US">
+          <LazyConsumer />
+        </I18nProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("lazy-title")).toHaveTextContent("Choose your language");
+      });
+      await ensureLocaleLoaded("pt_BR");
+      expect(translate("pt_BR", "onboarding.title")).toBe("Escolha seu idioma");
+    } finally {
+      registerLocaleDictionary("pt_BR", pt);
+      registerLocaleDictionary("en_US", en);
+    }
   });
 });

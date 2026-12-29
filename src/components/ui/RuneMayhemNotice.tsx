@@ -1,4 +1,5 @@
 import { useTranslation } from "../../i18n";
+import "./RuneMayhemNotice.css";
 
 /**
  * Notice card rendered in place of the rune tree for modes without lobby runes (e.g. ARAM Mayhem).

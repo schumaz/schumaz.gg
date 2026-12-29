@@ -4,7 +4,9 @@ import {
   NavigationState, NavigationStatePatch, UserPreferences,
 } from "../../types";
 import { settingsIpc } from "../../services/ipc";
-import { DEFAULT_ONBOARDING_LOCALE, getSavedAppLocale, isValidAppLocale } from "../../i18n";
+import {
+  DEFAULT_ONBOARDING_LOCALE, ensureLocaleLoaded, getSavedAppLocale, isLocaleLoaded, isValidAppLocale,
+} from "../../i18n";
 import {
   createPreferencesSeqState, invalidatePreferencesSeqState, isValidAppSettings,
   mergeNavigationState, type PreferencesSeqState,
@@ -58,6 +60,12 @@ export function usePreferences(
         const settings = await fetchInitialIniSettings();
         if (active && settings) {
           const hydrated = extractHydratedIniSettings(settings);
+          await ensureLocaleLoaded(hydrated.resolvedLocale).catch(() => {});
+          if (!active) return;
+          if (hydrated.needsOnboarding) {
+            const other: AppLocale = hydrated.resolvedLocale === "pt_BR" ? "en_US" : "pt_BR";
+            void ensureLocaleLoaded(other).catch(() => {});
+          }
           if (seqRef.current.locale === initSeq.locale) {
             localeRef.current = hydrated.resolvedLocale;
             setLocale(hydrated.resolvedLocale);
@@ -74,6 +82,8 @@ export function usePreferences(
           hydrateFromIni(hydrated.hardwareAcceleration, initGpuSeq);
           hydrateFavoritesFromIni(hydrated.navigation.favoriteChampions, initFavSeq);
           if (seqRef.current.navigation === initSeq.navigation) setNavigationState(hydrated.navigation);
+        } else if (active) {
+          await ensureLocaleLoaded(localeRef.current).catch(() => {});
         }
 
         try {
@@ -132,16 +142,24 @@ export function usePreferences(
     []
   );
 
+  const withLoadedLocale = useCallback((seq: number, target: AppLocale, apply: () => void) => {
+    const run = () => { if (seqRef.current.locale === seq) apply(); };
+    if (isLocaleLoaded(target)) run();
+    else void ensureLocaleLoaded(target).then(run, run);
+  }, []);
+
   const changeLanguage = useCallback(
     (nextLocale: AppLocale) => {
       const seq = ++seqRef.current.locale;
       localeRef.current = nextLocale;
-      setLocale(nextLocale);
-      setNeedsLanguageOnboarding(false);
-      commitPreferences({ language: nextLocale }, true);
-      runLocaleIpc(seq, nextLocale, settingsIpc.setLocale(nextLocale));
+      withLoadedLocale(seq, nextLocale, () => {
+        setLocale(nextLocale);
+        setNeedsLanguageOnboarding(false);
+        commitPreferences({ language: nextLocale }, true);
+        runLocaleIpc(seq, nextLocale, settingsIpc.setLocale(nextLocale));
+      });
     },
-    [commitPreferences, runLocaleIpc]
+    [commitPreferences, runLocaleIpc, withLoadedLocale]
   );
 
   const updatePreference = useCallback(
@@ -167,21 +185,25 @@ export function usePreferences(
 
   const previewOnboardingLocale = useCallback(
     (nextLocale: AppLocale) => {
-      seqRef.current.locale += 1;
+      const seq = ++seqRef.current.locale;
       localeRef.current = nextLocale;
-      setLocale(nextLocale);
-      commitPreferences({ language: nextLocale });
+      withLoadedLocale(seq, nextLocale, () => {
+        setLocale(nextLocale);
+        commitPreferences({ language: nextLocale });
+      });
     },
-    [commitPreferences]
+    [commitPreferences, withLoadedLocale]
   );
 
   const confirmLanguageOnboarding = useCallback(() => {
     const seq = ++seqRef.current.locale;
     const selectedLocale = localeRef.current;
-    setNeedsLanguageOnboarding(false);
-    commitPreferences({ language: selectedLocale }, true);
-    runLocaleIpc(seq, selectedLocale, settingsIpc.completeLanguageOnboarding(selectedLocale));
-  }, [commitPreferences, runLocaleIpc]);
+    withLoadedLocale(seq, selectedLocale, () => {
+      setNeedsLanguageOnboarding(false);
+      commitPreferences({ language: selectedLocale }, true);
+      runLocaleIpc(seq, selectedLocale, settingsIpc.completeLanguageOnboarding(selectedLocale));
+    });
+  }, [commitPreferences, runLocaleIpc, withLoadedLocale]);
 
   const previewOnboardingFlashKey = useCallback(
     (nextKey: FlashKeyPreference) => { void commitPreferences({ flashKey: nextKey }); },
@@ -196,50 +218,28 @@ export function usePreferences(
     callbacksRef.current.onFlashKeyChange?.(selectedFlashKey);
   }, [commitPreferences]);
 
-  const updateCloseToTray = useCallback(
-    (enabled: boolean) => {
-      setCloseToTray(enabled);
-      runSequencedSettingsUpdate("closeToTray", settingsIpc.setCloseToTray(enabled), (u) => setCloseToTray(Boolean(u.general.closeToTray)));
-    },
-    [runSequencedSettingsUpdate]
-  );
+  const updateCloseToTray = useCallback((enabled: boolean) => {
+    setCloseToTray(enabled);
+    runSequencedSettingsUpdate("closeToTray", settingsIpc.setCloseToTray(enabled), (u) => setCloseToTray(Boolean(u.general.closeToTray)));
+  }, [runSequencedSettingsUpdate]);
 
-  const updateNavigationState = useCallback(
-    (patch: NavigationStatePatch) => {
-      setNavigationState((prev) => mergeNavigationState(prev, patch));
-      runSequencedSettingsUpdate("navigation", settingsIpc.updateNavigationState(patch), (u) => setNavigationState(u.navigation));
-    },
-    [runSequencedSettingsUpdate]
-  );
+  const updateNavigationState = useCallback((patch: NavigationStatePatch) => {
+    setNavigationState((prev) => mergeNavigationState(prev, patch));
+    runSequencedSettingsUpdate("navigation", settingsIpc.updateNavigationState(patch), (u) => setNavigationState(u.navigation));
+  }, [runSequencedSettingsUpdate]);
 
   return {
-    locale,
-    committedLocale,
-    needsLanguageOnboarding,
-    previewOnboardingLocale,
-    confirmLanguageOnboarding,
-    needsFlashOnboarding,
-    previewOnboardingFlashKey,
-    confirmFlashOnboarding,
-    changeLanguage,
-    closeToTray,
-    updateCloseToTray,
-    preferences,
-    updatePreference,
-    profileBlur: appearance.profileBlur,
-    updateProfileBlur: appearance.updateProfileBlur,
-    wallpaperVisible: appearance.wallpaperVisible,
-    updateWallpaperVisible: appearance.updateWallpaperVisible,
-    hardwareAcceleration: gpu.hardwareAcceleration,
-    updateHardwareAcceleration: gpu.updateHardwareAcceleration,
-    gpuRestartRequired: gpu.gpuRestartRequired,
-    restartApp: gpu.restartApp,
-    navigationState,
-    updateNavigationState,
-    favoriteChampions: favorites.favoriteChampions,
-    toggleFavoriteChampion: favorites.toggleFavoriteChampion,
+    locale, committedLocale,
+    needsLanguageOnboarding, previewOnboardingLocale, confirmLanguageOnboarding,
+    needsFlashOnboarding, previewOnboardingFlashKey, confirmFlashOnboarding,
+    changeLanguage, closeToTray, updateCloseToTray, preferences, updatePreference,
+    profileBlur: appearance.profileBlur, updateProfileBlur: appearance.updateProfileBlur,
+    wallpaperVisible: appearance.wallpaperVisible, updateWallpaperVisible: appearance.updateWallpaperVisible,
+    hardwareAcceleration: gpu.hardwareAcceleration, updateHardwareAcceleration: gpu.updateHardwareAcceleration,
+    gpuRestartRequired: gpu.gpuRestartRequired, restartApp: gpu.restartApp,
+    navigationState, updateNavigationState,
+    favoriteChampions: favorites.favoriteChampions, toggleFavoriteChampion: favorites.toggleFavoriteChampion,
     resetFavoriteChampions: favorites.resetFavoriteChampions,
-    iniBacked: preferencesReady,
-    preferencesReady,
+    iniBacked: preferencesReady, preferencesReady,
   };
 }

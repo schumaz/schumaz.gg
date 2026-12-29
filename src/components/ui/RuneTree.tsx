@@ -1,4 +1,5 @@
 import { memo } from "react";
+import "./RuneTree.css";
 import { ChampionBuild, RuneMetadata } from "../../types";
 import { TranslationKey, useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";

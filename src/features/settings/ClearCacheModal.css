@@ -1,9 +1,9 @@
 /* Clear Cache Scope & Confirmation Modal */
-.settings-cache-modal-dialog {
+.modal-dialog.settings-cache-modal-dialog {
   max-width: 480px;
 }
 
-.settings-cache-confirm-dialog {
+.modal-dialog.settings-cache-confirm-dialog {
   max-width: 460px;
 }
 

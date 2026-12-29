@@ -205,7 +205,7 @@
   flex-wrap: wrap;
 }
 
-.aram-mayhem-panel-switch {
+.segmented-control.aram-mayhem-panel-switch {
   flex: 0 1 auto;
   width: auto;
   max-width: none;
@@ -245,7 +245,7 @@
   flex-shrink: 0;
 }
 
-.aram-rarity-filter {
+.segmented-control.aram-rarity-filter {
   flex: 1;
   min-width: 240px;
   max-width: none;
@@ -263,7 +263,7 @@
   font-family: inherit;
 }
 
-.aram-aug-search {
+.search-input-wrap.aram-aug-search {
   width: clamp(175px, 12.5rem, 240px);
 }
 
@@ -408,7 +408,7 @@
     grid-template-rows: minmax(0, 9fr) minmax(0, 11fr);
   }
 
-  .aram-aug-search {
+  .search-input-wrap.aram-aug-search {
     width: 100%;
   }
 }

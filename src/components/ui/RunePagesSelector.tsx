@@ -1,4 +1,5 @@
 import { RunePageOption } from "../../types";
+import "./RunePagesSelector.css";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { computeWinRate, getWinRateToneClass } from "./winRate";

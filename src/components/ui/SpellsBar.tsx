@@ -1,4 +1,5 @@
 import { FlashKeyPreference, SpellMetadata, SpellPairOption } from "../../types";
+import "./SpellsBar.css";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { orderSpellPair } from "../../utils/spells";

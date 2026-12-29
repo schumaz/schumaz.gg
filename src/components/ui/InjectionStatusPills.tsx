@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import "./InjectionStatusPills.css";
 import { useTranslation } from "../../i18n";
 import type { BuildInjected } from "../../types";
 import { Tooltip } from "./Tooltip";

@@ -38,6 +38,10 @@
   -webkit-user-select: none;
 }
 
+.startup-overlay:focus {
+  outline: none;
+}
+
 .startup-overlay.is-exiting {
   opacity: 0;
   transform: scale(1.015);
