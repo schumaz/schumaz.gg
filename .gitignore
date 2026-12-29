@@ -17,6 +17,7 @@ dist-release/
 node_modules/
 dist/
 .vite/
+*.tsbuildinfo
 
 # Environment & Signing files
 .env
