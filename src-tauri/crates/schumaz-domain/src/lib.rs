@@ -57,6 +57,14 @@ pub fn trim_idle_memory_caches_for(reason: &str) -> IdleMemoryTrimStats {
 }
 
 #[cfg(test)]
+ctor::declarative::ctor! {
+    #[ctor(unsafe)]
+    fn init_test_rustls_provider() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::build_provider::{BuildProviderCaches, build_provider_caches, get_ddragon_cache_store};

@@ -42,17 +42,20 @@ serde_json = "1"
 specta = "=2.0.0-rc.28"
 specta-typescript = "0.0.15"
 tauri-specta = { version = "=2.0.0-rc.28", features = ["derive", "typescript"] }
-irelia = { version = "0.11.2", features = ["full", "ws"] }
+# Note: `ws` is kept solely because irelia 0.11.2's `utils/requests.rs` references `serde_json`
+# unconditionally; `ws` enables `dep:serde_json` using already-present crates (`tungstenite`,
+# `sysinfo`, `serde_derive`) without pulling in `hyper-rustls/rustls-native-certs` via `rest_schema`.
+irelia = { version = "0.11.2", default-features = false, features = ["rest", "ws", "__hyper", "__hyper_rustls"] }
 tungstenite = { version = "0.26", features = ["__rustls-tls"] }
 http = "1.2"
-sysinfo = "0.33"
-tokio = { version = "1.54.1", features = ["full"] }
-reqwest = { version = "0.13.5", features = ["json", "rustls", "gzip", "brotli"] }
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "charset", "http2", "system-proxy", "json", "gzip", "brotli"] }
 bytes = "1.12.1"
 http-body-util = "0.1.5"
 hyper-util = { version = "0.1.21", features = ["client-legacy"] }
-hyper-rustls = { version = "0.27.10", features = ["ring"] }
-rustls = { version = "0.23.46", features = ["ring"] }
+hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "ring", "tls12", "logging"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2"
@@ -83,6 +86,7 @@ debug = false
 debug = false
 
 [dev-dependencies]
+ctor = { version = "1.0.13", default-features = false, features = ["std"] }
 wiremock = "0.6.5"
 
 [[test]]
