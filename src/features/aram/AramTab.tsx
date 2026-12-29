@@ -1,4 +1,6 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import "./AramTab.css";
+import "./AramMayhem.css";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type { AramAugmentEntry, SpellMetadata } from "../../types";

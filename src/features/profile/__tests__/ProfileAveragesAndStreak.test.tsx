@@ -43,7 +43,7 @@ describe("FEAT-02.2 — Match Averages & Clickable Streak Pills", () => {
     expect(perfectAvg?.avgCsPerMin).toBeNull();
   });
 
-  it("displays average KDA and CS/min, updates dynamically on filter, and omits CS/min in Arena-only filter", () => {
+  it("displays average KDA and CS/min, updates dynamically on filter, and omits CS/min in Arena-only filter", async () => {
     const profile: PlayerProfile = {
       ...mockProfile,
       recent_matches: [
@@ -84,7 +84,7 @@ describe("FEAT-02.2 — Match Averages & Clickable Streak Pills", () => {
 
     // Filter to Arena only: Perfect KDA and CS/min hidden
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    fireEvent.click(screen.getByTestId("mode-filter-arena"));
+    fireEvent.click(await screen.findByTestId("mode-filter-arena"));
     fireEvent.click(screen.getByTestId("profile-subtab-overview"));
     expect(screen.getByTestId("avg-kda-stat")).toHaveTextContent("Perfeito");
     expect(screen.queryByTestId("avg-cs-stat")).not.toBeInTheDocument();
@@ -98,7 +98,7 @@ describe("FEAT-02.2 — Match Averages & Clickable Streak Pills", () => {
     expect(screen.getByTestId("avg-cs-stat")).toHaveTextContent("8.0");
   });
 
-  it("turns streak pills into accessible buttons that jump to Matches sub-tab and expand the corresponding match card, including repeated clicks", () => {
+  it("turns streak pills into accessible buttons that jump to Matches sub-tab and expand the corresponding match card, including repeated clicks", async () => {
     const scrollSpy = vi.fn();
     HTMLElement.prototype.scrollIntoView = scrollSpy;
 
@@ -114,7 +114,7 @@ describe("FEAT-02.2 — Match Averages & Clickable Streak Pills", () => {
 
     fireEvent.click(pillBtn);
     expect(screen.getByTestId("profile-subpanel-matches")).toBeInTheDocument();
-    expect(screen.getByTestId("match-details-1005")).toBeInTheDocument();
+    expect(await screen.findByTestId("match-details-1005")).toBeInTheDocument();
     expect(scrollSpy).toHaveBeenCalledTimes(1);
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
 

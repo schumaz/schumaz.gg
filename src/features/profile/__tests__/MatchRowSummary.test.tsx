@@ -7,7 +7,7 @@ import { MatchRowSummary } from "../MatchRowSummary";
 import { mockProfile } from "./profileFixtures";
 
 describe("FEAT-02.3 — MatchRowSummary champion portrait build shortcut", () => {
-  it("opens the champion build directly from the match portrait without expanding the match (including with LCU offline)", () => {
+  it("opens the champion build directly from the match portrait without expanding the match (including with LCU offline)", async () => {
     const onOpenChampionBuild = vi.fn();
     const offlineProfile: PlayerProfile = {
       ...mockProfile,
@@ -53,7 +53,7 @@ describe("FEAT-02.3 — MatchRowSummary champion portrait build shortcut", () =>
       </I18nProvider>
     );
 
-    const rankedCard = screen.getByTestId("match-item-4001");
+    const rankedCard = await screen.findByTestId("match-item-4001");
     const rankedRowBtn = rankedCard.querySelector("button.match-row-btn")!;
     const rankedPortraitBtn = screen.getByTestId("match-champ-btn-4001");
 
@@ -95,7 +95,7 @@ describe("FEAT-02.3 — MatchRowSummary champion portrait build shortcut", () =>
 
     fireEvent.click(rankedRowBtn);
     expect(rankedRowBtn).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("match-details-4001")).toBeInTheDocument();
+    expect(await screen.findByTestId("match-details-4001")).toBeInTheDocument();
   });
 
   it("renders a non-interactive portrait when onOpenChampionBuild is omitted or champion_id is invalid", () => {

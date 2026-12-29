@@ -1,7 +1,8 @@
 import { memo, useDeferredValue, useMemo, useState } from "react";
+import "./ProfileMasteriesView.css";
 import type { ChampionMasteryInfo, RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
-import { SearchInput } from "../../components/ui";
+import { SearchInput } from "../../components/ui/SearchInput";
 import {
   computeMasterySummary,
   computeRecentChampionPool,

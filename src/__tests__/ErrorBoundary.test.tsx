@@ -18,8 +18,8 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => Promise.resolve()),
 }));
 
-vi.mock("../features/ranked", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../features/ranked")>();
+vi.mock("../features/ranked/RankedTab", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../features/ranked/RankedTab")>();
   return {
     ...actual,
     RankedTab: (props: Parameters<typeof actual.RankedTab>[0]) => {
@@ -59,7 +59,7 @@ describe("MED-05a ErrorBoundary (shell & per-tab)", () => {
 
     // Navigating to Ranked mounts it on first visit and isolates the render exception
     fireEvent.click(screen.getByRole("button", { name: "Ranqueada" }));
-    expect(screen.getByTestId("tab-error-boundary-ranked")).toHaveClass("tab-content", "active-tab");
+    expect(await screen.findByTestId("tab-error-boundary-ranked")).toHaveClass("tab-content", "active-tab");
     expect(screen.getByTestId("error-boundary-message")).toHaveTextContent("Malformed ranked payload");
 
     // Window controls in StatusDock remain 100% functional

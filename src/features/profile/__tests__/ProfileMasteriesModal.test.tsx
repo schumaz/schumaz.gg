@@ -55,7 +55,7 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
     vi.clearAllMocks();
   });
 
-  it("opens full mastery catalog inline in Maestria & Pool (no modal), filters, sorts, favorites, and navigates to Ranked", () => {
+  it("opens full mastery catalog inline in Maestria & Pool (no modal), filters, sorts, favorites, and navigates to Ranked", async () => {
     const onOpenChampionBuild = vi.fn();
     const onToggleFavoriteChampion = vi.fn();
     const championMetaMap = mergeProfileChampionMeta({
@@ -86,7 +86,7 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
     expect(masteriesSubTab).toHaveTextContent("4");
     fireEvent.click(masteriesSubTab);
 
-    const masteriesView = screen.getByTestId("profile-masteries-view");
+    const masteriesView = await screen.findByTestId("profile-masteries-view");
     expect(screen.getByTestId("view-profile")).toContainElement(masteriesView);
     expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -212,7 +212,7 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
       </I18nProvider>
     );
 
-    fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
+    fireEvent.click((await screen.findByTestId("match-item-1000")).querySelector("button.match-row-btn")!);
     await waitFor(() => expect(screen.getByTestId("scoreboard-champ-btn-6")).toBeInTheDocument());
     expect(screen.getByTestId("scoreboard-champ-btn-6")).toHaveAttribute("aria-label", "Abrir build de Zed na Ranqueada");
     fireEvent.click(screen.getByTestId("scoreboard-champ-btn-6"));

@@ -130,7 +130,7 @@ describe("App — Summoner Spells Inversion (MAX-08)", () => {
     expect(invoke).not.toHaveBeenCalledWith("sync_user_preferences", expect.anything());
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
-    expect(screen.getByRole("button", { name: "D" })).toHaveClass("active");
+    expect(await screen.findByRole("button", { name: "D" })).toHaveClass("active");
     expect(screen.getByRole("button", { name: "F" })).not.toHaveClass("active");
   });
 
@@ -140,8 +140,9 @@ describe("App — Summoner Spells Inversion (MAX-08)", () => {
     expect(screen.queryByTestId("spells-card")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
+    const flashFBtn = await screen.findByRole("button", { name: "F" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "F" }));
+      fireEvent.click(flashFBtn);
     });
 
     expect(invoke).toHaveBeenCalledWith("sync_user_preferences", {

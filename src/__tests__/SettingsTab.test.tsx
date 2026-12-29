@@ -43,7 +43,7 @@ describe("SettingsTab", () => {
     expect(handleUpdate).toHaveBeenCalledWith("flashKey", "F");
   });
 
-  it("shows confirmation popup only when clicking to disable 48h patch protection, supporting Reverter and Aceitar desativação", () => {
+  it("shows confirmation popup only when clicking to disable 48h patch protection, supporting Reverter and Aceitar desativação", async () => {
     const handleUpdate = vi.fn();
 
     const { rerender } = render(
@@ -60,7 +60,7 @@ describe("SettingsTab", () => {
     fireEvent.click(toggle);
     expect(handleUpdate).not.toHaveBeenCalled();
 
-    const popup = screen.getByTestId("patch-48h-protection-warning");
+    const popup = await screen.findByTestId("patch-48h-protection-warning");
     expect(popup).toBeInTheDocument();
     expect(popup).toHaveAttribute("role", "dialog");
     expect(popup).toHaveTextContent(/NÃO é recomendado/i);

@@ -1,4 +1,4 @@
-import { CSSProperties, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import appIconUrl from "./assets/app-icon.png";
 import { ActiveTab, FlashKeyPreference } from "./types";
@@ -11,15 +11,23 @@ import { useWindowControls } from "./hooks/useWindowControls";
 import { useWindowGraphicsMode } from "./hooks/useWindowMinimized";
 import { resolveCachedAssetUrl } from "./utils/assets";
 import { computeOrderedSpells } from "./utils/spells";
-import { ARAM_DOCK_ICON_URL, ErrorBoundary, isArenaBuildContext, NavigationDock, ShellErrorBoundary, StartupLoadingScreen, StatusDock, TooltipProvider } from "./components/ui";
-import { FlashOnboardingModal, LanguageOnboardingModal, profileBlurPercentToPx, usePreferences } from "./features/settings";
-import { ProfileWallpaperBackdrop, usePlayerProfile } from "./features/profile";
-import { isInGamePhase, isSpellsLockedPhase, useLcuEvents } from "./features/champ-select";
-import { useAram } from "./features/aram";
-import { useArena } from "./features/arena";
-import { useRanked } from "./features/ranked";
+import { ErrorBoundary, ShellErrorBoundary } from "./components/ui/ErrorBoundary";
+import { ARAM_DOCK_ICON_URL, NavigationDock } from "./components/ui/NavigationDock";
+import { isArenaBuildContext } from "./components/ui/queueContext";
+import { StartupLoadingScreen } from "./components/ui/StartupLoadingScreen";
+import { StatusDock } from "./components/ui/StatusDock";
+import { TooltipProvider } from "./components/ui/Tooltip";
+import { profileBlurPercentToPx } from "./features/settings/preferencesStorage";
+import { usePreferences } from "./features/settings/usePreferences";
+import { ProfileWallpaperBackdrop } from "./features/profile/ProfileWallpaperBackdrop";
+import { usePlayerProfile } from "./features/profile/usePlayerProfile";
+import { isInGamePhase, isSpellsLockedPhase, useLcuEvents } from "./features/champ-select/useLcuEvents";
+import { useAram } from "./features/aram/useAram";
+import { useArena } from "./features/arena/useArena";
+import { useRanked } from "./features/ranked/useRanked";
 import { AppTabsViewport } from "./AppTabsViewport";
 import { useAppNavigation } from "./appNavigation";
+import { FlashOnboardingModal, LanguageOnboardingModal, scheduleChampSelectTabPrefetch } from "./lazyTabs";
 
 export * from "./types";
 export * from "./utils/spells";
@@ -60,6 +68,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
     localeReady: prefs.preferencesReady,
   });
   lcuRef.current = lcu;
+  useEffect(() => (lcu.summoner ? scheduleChampSelectTabPrefetch() : undefined), [lcu.summoner]);
 
   const windowControls = useWindowControls();
   const graphics = useWindowGraphicsMode(lcu.gameflowPhase);
@@ -82,18 +91,15 @@ function App({ forceStartupLoading }: AppProps = {}) {
   });
 
   const currentChampionId = lcu.champSelect?.champion_id ?? lcu.build?.champion_id ?? null;
-
   const aramPersistence = useMemo(
     () => ({ savedAramMode: navigationState?.savedAramMode ?? null, savedLastChampion: navigationState?.aramMayhemLastChampion ?? null, onNavigationPatch: updateNavigationState }),
     [navigationState?.savedAramMode, navigationState?.aramMayhemLastChampion, updateNavigationState]
   );
-
   const hasNavigationState = navigationState !== null;
   const rankedPersistence = useMemo(
     () => ({ savedFilters: hasNavigationState ? { region: navigationState.rankedFilterRegion, tier: navigationState.rankedFilterTier, patch: navigationState.rankedFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
     [hasNavigationState, navigationState?.rankedFilterRegion, navigationState?.rankedFilterTier, navigationState?.rankedFilterPatch, updateNavigationState]
   );
-
   const arenaPersistence = useMemo(
     () => ({ savedFilters: hasNavigationState ? { patch: navigationState.arenaFilterPatch ?? null } : undefined, onNavigationPatch: updateNavigationState }),
     [hasNavigationState, navigationState?.arenaFilterPatch, updateNavigationState]
@@ -103,19 +109,15 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const aram = useAram(activeTab === "aram", currentChampionId, committedLocale, aramPersistence, preferences.flashKey);
   const ranked = useRanked(activeTab === "ranked", preferences.flashKey, patch48hProtection, committedLocale, rankedPersistence);
   const arena = useArena(activeTab === "arena", patch48hProtection, committedLocale, arenaPersistence);
-
   useEffect(() => {
     patchChangeHandlersRef.current = [ranked.handlePatchProtectionChange, arena.handlePatchProtectionChange, aram.handlePatchProtectionChange];
   }, [ranked.handlePatchProtectionChange, arena.handlePatchProtectionChange, aram.handlePatchProtectionChange]);
-
   const handleInvalidateBuildsCache = useCallback(() => {
     ranked.invalidateCache();
     arena.invalidateCache();
     aram.invalidateCache();
   }, [ranked.invalidateCache, arena.invalidateCache, aram.invalidateCache]);
-
   useCacheClearInvalidation({ onInvalidateBuilds: handleInvalidateBuildsCache });
-
   const playerProfile = usePlayerProfile(lcu.summoner, committedLocale);
 
   const startupEnabled = forceStartupLoading ?? import.meta.env.MODE !== "test";
@@ -228,9 +230,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
           {boot.isBooting ? (
             <StartupLoadingScreen progress={boot.progress} stageKey={boot.stageKey} isExiting={boot.isExiting} />
           ) : !prefs.preferencesReady ? null : prefs.needsLanguageOnboarding ? (
-            <LanguageOnboardingModal selectedLocale={locale} onSelectLocale={prefs.previewOnboardingLocale} onConfirm={prefs.confirmLanguageOnboarding} />
+            <Suspense fallback={null}><LanguageOnboardingModal selectedLocale={locale} onSelectLocale={prefs.previewOnboardingLocale} onConfirm={prefs.confirmLanguageOnboarding} /></Suspense>
           ) : prefs.needsFlashOnboarding ? (
-            <FlashOnboardingModal selectedFlashKey={preferences.flashKey} onSelectFlashKey={prefs.previewOnboardingFlashKey} onConfirm={prefs.confirmFlashOnboarding} />
+            <Suspense fallback={null}><FlashOnboardingModal selectedFlashKey={preferences.flashKey} onSelectFlashKey={prefs.previewOnboardingFlashKey} onConfirm={prefs.confirmFlashOnboarding} /></Suspense>
           ) : null}
         </ShellErrorBoundary>
       </main>

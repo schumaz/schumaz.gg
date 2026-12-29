@@ -1,4 +1,6 @@
 import { RecentMatchInfo } from "../../types";
+import "./MatchScoreboardCells.css";
+import "./MatchScoreboard.css";
 import { useTranslation } from "../../i18n";
 import type { ProfileChampionTarget } from "./profileHelpers";
 import { ScoreboardEntryState } from "./useMatchScoreboard";

@@ -1,12 +1,8 @@
 import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
-import {
-  ItemMetadataMap,
-  ItemTooltipContent,
-  lookupItemMetadata,
-  Tooltip,
-} from "../../components/ui";
+import { ItemMetadataMap, ItemTooltipContent, lookupItemMetadata } from "../../components/ui/BuildTooltips";
+import { Tooltip } from "../../components/ui/Tooltip";
 
 interface MatchItemsGridProps {
   itemIds: number[];

@@ -75,7 +75,7 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     clearBtn.focus();
     fireEvent.click(clearBtn);
 
-    const buildsBtn = screen.getByTestId("clear-cache-option-builds");
+    const buildsBtn = await screen.findByTestId("clear-cache-option-builds");
     const cancelBtn = screen.getByTestId("clear-cache-cancel-btn");
     expect(buildsBtn).toHaveFocus();
 
@@ -108,7 +108,7 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     expect(clearBtn).not.toHaveFocus();
   });
 
-  it("traps focus inside PatchProtectionModal", () => {
+  it("traps focus inside PatchProtectionModal", async () => {
     render(
       <SettingsTab preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} />
     );
@@ -117,7 +117,7 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     toggle.focus();
     fireEvent.click(toggle);
 
-    const revertBtn = screen.getByTestId("patch-48h-revert-btn");
+    const revertBtn = await screen.findByTestId("patch-48h-revert-btn");
     const acceptBtn = screen.getByTestId("patch-48h-accept-btn");
     expect(revertBtn).toHaveFocus();
     fireEvent.keyDown(acceptBtn, { key: "Tab" });
@@ -195,15 +195,15 @@ describe("MED-05d Inactive Modal Closure & Accessible Focus Trap", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("clear-cache-modal")).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId("view-runes")).toHaveClass("active-tab");
+    expect(await screen.findByTestId("view-runes")).toHaveClass("active-tab");
   });
 
-  it("renders Maestria & Pool inline inside ProfileTab without a portal modal when switching tabs", () => {
+  it("renders Maestria & Pool inline inside ProfileTab without a portal modal when switching tabs", async () => {
     const props = { profile: mockProfile, loading: false, errorMsg: null, onRefresh: vi.fn(), isActive: true };
     const { rerender } = render(<ProfileTab summoner={null} {...props} />);
 
     fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
-    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
+    expect(await screen.findByTestId("profile-masteries-view")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     rerender(<ProfileTab summoner={mockSummoner} {...props} />);

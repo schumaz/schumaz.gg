@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { getAugmentRarityClass } from "../../utils/augmentRarity";
+import { RuneTooltipContent, SpellTooltipContent } from "../../components/ui/BuildTooltips";
 import {
   AugmentMetadataMap,
   AugmentTooltipContent,
@@ -9,11 +10,9 @@ import {
   lookupRuneMetadata,
   lookupSpellMetadata,
   RuneMetadataMap,
-  RuneTooltipContent,
   SpellMetadataMap,
-  SpellTooltipContent,
-  Tooltip,
-} from "../../components/ui";
+} from "../../components/ui/MatchTooltips";
+import { Tooltip } from "../../components/ui/Tooltip";
 
 /** Common spell/rune/augment fields shared by `RecentMatchInfo` and `ScoreboardParticipant`. */
 export interface MatchLoadoutData {

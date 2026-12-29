@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import type { PlayerProfile } from "./types";
 import type { useAppUpdater } from "./hooks/useAppUpdater";
 import type {
   AramClassicModel,
@@ -214,4 +215,24 @@ export function useFavoritesModel(prefs: ReturnType<typeof usePreferences>) {
     favoriteChampionIds,
     onToggleFavoriteChampion: prefs.toggleFavoriteChampion,
   };
+}
+
+/**
+ * Derives active Champ Select favorite status and personal mastery entry from profile data.
+ */
+export function useActiveChampMetaModel(
+  championId: number,
+  profile: PlayerProfile | null,
+  favoritesModel: ReturnType<typeof useFavoritesModel>
+) {
+  const isFavorite = championId > 0 && favoritesModel.favoriteChampionIds.has(championId);
+  const onToggleFavorite = useCallback(() => {
+    if (championId > 0) favoritesModel.onToggleFavoriteChampion(championId);
+  }, [championId, favoritesModel.onToggleFavoriteChampion]);
+  const mastery = useMemo(() => {
+    const list = profile?.all_masteries?.length ? profile.all_masteries : profile?.top_masteries;
+    return championId > 0 ? (list?.find((m) => m.champion_id === championId) ?? null) : null;
+  }, [championId, profile]);
+
+  return { isFavorite, onToggleFavorite, mastery };
 }

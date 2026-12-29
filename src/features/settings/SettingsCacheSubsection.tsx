@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import type { CacheClearScope, LocalCacheInfo } from "../../types";
 import type { LocalCacheStatus } from "./useLocalCache";
-import { ClearCacheModal } from "./ClearCacheModal";
-import { ResetFavoritesModal } from "./ResetFavoritesModal";
 import { useTranslation } from "../../i18n";
+
+const ClearCacheModal = lazy(() =>
+  import("./ClearCacheModal").then((m) => ({ default: m.ClearCacheModal }))
+);
+const ResetFavoritesModal = lazy(() =>
+  import("./ResetFavoritesModal").then((m) => ({ default: m.ResetFavoritesModal }))
+);
 
 export function formatCacheBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -129,26 +134,30 @@ export function SettingsCacheSubsection({
       </div>
 
       {modalOpen && (
-        <ClearCacheModal
-          cacheInfo={cacheInfo}
-          formatBytes={formatCacheBytes}
-          onSelectScope={(scope) => {
-            setModalOpen(false);
-            onClearCache?.(scope);
-          }}
-          onClose={() => setModalOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <ClearCacheModal
+            cacheInfo={cacheInfo}
+            formatBytes={formatCacheBytes}
+            onSelectScope={(scope) => {
+              setModalOpen(false);
+              onClearCache?.(scope);
+            }}
+            onClose={() => setModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {resetFavoritesOpen && (
-        <ResetFavoritesModal
-          count={favoritesCount}
-          onConfirm={() => {
-            setResetFavoritesOpen(false);
-            onResetFavorites?.();
-          }}
-          onClose={() => setResetFavoritesOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <ResetFavoritesModal
+            count={favoritesCount}
+            onConfirm={() => {
+              setResetFavoritesOpen(false);
+              onResetFavorites?.();
+            }}
+            onClose={() => setResetFavoritesOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -143,7 +143,7 @@ describe("App Component", () => {
     fireEvent.click(settingsBtn);
 
     expect(settingsBtn).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: /Injeção Automática/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Injeção Automática/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Posicionamento do Flash/i })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Automação do Cliente/i })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Aceitar Partida Automaticamente/i)).not.toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("App Component", () => {
     });
     fireEvent.click(settingsBtn);
 
-    const runesToggle = screen.getByLabelText("Injetar Runas Automaticamente");
+    const runesToggle = await screen.findByLabelText("Injetar Runas Automaticamente");
     fireEvent.click(runesToggle);
     expect(runesToggle).not.toBeChecked();
 
@@ -174,7 +174,7 @@ describe("App Component", () => {
     const patchProtToggle = screen.getByTestId("patch-48h-protection-toggle");
     expect(patchProtToggle).toBeChecked();
     fireEvent.click(patchProtToggle);
-    expect(screen.getByTestId("patch-48h-protection-warning")).toBeInTheDocument();
+    expect(await screen.findByTestId("patch-48h-protection-warning")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("patch-48h-accept-btn"));
     expect(patchProtToggle).not.toBeChecked();
 
@@ -209,7 +209,7 @@ describe("App Component", () => {
     const settingsBtn = await screen.findByRole("button", { name: /^configurações$/i });
     fireEvent.click(settingsBtn);
 
-    fireEvent.click(screen.getByRole("button", { name: "F" }));
+    fireEvent.click(await screen.findByRole("button", { name: "F" }));
 
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("inject_summoner_spells", {

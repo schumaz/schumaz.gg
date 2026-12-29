@@ -178,6 +178,7 @@ describe("Startup Loading Screen & Bootstrap Gate (Option A)", () => {
     });
 
     expect(screen.queryByTestId("startup-loading-screen")).not.toBeInTheDocument();
-    expect(screen.getByTestId("language-onboarding-modal")).toBeInTheDocument();
+    vi.useRealTimers();
+    expect(await screen.findByTestId("language-onboarding-modal")).toBeInTheDocument();
   });
 });

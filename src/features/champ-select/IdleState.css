@@ -1,0 +1,156 @@
+/* Idle / Waiting State Card (Unified Color & Branding) */
+.idle-state-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.idle-card {
+  max-width: 580px;
+  width: 100%;
+  text-align: center;
+  padding: 36px 28px;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: linear-gradient(
+    165deg,
+    rgba(124, 58, 237, 0.1) 0%,
+    var(--bg-card) 52%,
+    #101117 100%
+  );
+  border: 1px solid var(--border-highlight);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(124, 58, 237, 0.08);
+}
+
+.idle-card:hover {
+  border-color: var(--border-highlight);
+}
+
+.idle-icon-box {
+  position: relative;
+  margin-bottom: 14px;
+  color: var(--accent-primary-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background-color: var(--accent-subtle);
+  border-radius: 18px;
+  border: 1px solid var(--accent-border);
+  box-shadow: 0 0 24px rgba(124, 58, 237, 0.18);
+}
+
+.idle-icon-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.idle-icon-box.is-waiting .idle-radar-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 21px;
+  border: 1.5px solid rgba(167, 139, 250, 0.32);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.idle-icon-box.is-loading .idle-spinner-ring {
+  position: absolute;
+  inset: -5px;
+  border-radius: 22px;
+  pointer-events: none;
+}
+
+.idle-icon-box.is-loading .idle-spinner-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.idle-icon-box.is-loading .idle-spinner-track {
+  stroke: var(--accent-border);
+  stroke-opacity: 0.32;
+  stroke-width: 1.5;
+}
+
+.idle-icon-box.is-loading .idle-spinner-trail,
+.idle-icon-box.is-loading .idle-spinner-beam {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.idle-icon-box.is-loading .idle-spinner-trail {
+  stroke: var(--accent-primary);
+  stroke-opacity: 0.55;
+  stroke-width: 2.5;
+  stroke-dasharray: 32 68;
+  stroke-dashoffset: 0;
+  animation: idleSpinnerTrailOrbit 1.35s linear infinite;
+}
+
+.idle-icon-box.is-loading .idle-spinner-beam {
+  stroke: var(--accent-primary-hover);
+  stroke-width: 2;
+  stroke-dasharray: 18 82;
+  stroke-dashoffset: -14;
+  filter: drop-shadow(0 0 4px rgba(124, 58, 237, 0.55));
+  animation: idleSpinnerBeamOrbit 1.35s linear infinite;
+}
+
+.idle-activity-row {
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 14px;
+}
+
+.idle-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  margin-bottom: 12px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-primary-hover);
+}
+
+.idle-card .idle-title {
+  margin: 0 0 10px 0;
+  font-size: clamp(21px, 2.8vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.idle-card .idle-desc {
+  margin: 0 auto;
+  max-width: 440px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.idle-card .idle-alert {
+  width: 100%;
+  margin-top: 18px;
+  text-align: left;
+}

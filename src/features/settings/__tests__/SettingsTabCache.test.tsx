@@ -32,7 +32,7 @@ describe("SettingsTab — Local Cache subsection", () => {
     expect(formatCacheBytes(1024 * 1024 * 1024)).toBe("1.0 GB");
   });
 
-  it("requires confirmation for all three cache clear options and supports back/escape", () => {
+  it("requires confirmation for all three cache clear options and supports back/escape", async () => {
     const onClear = vi.fn();
 
     const { rerender } = render(
@@ -62,7 +62,7 @@ describe("SettingsTab — Local Cache subsection", () => {
     fireEvent.click(clearBtn);
     expect(onClear).not.toHaveBeenCalled();
 
-    const modal = screen.getByTestId("clear-cache-modal");
+    const modal = await screen.findByTestId("clear-cache-modal");
     expect(modal).toBeInTheDocument();
     expect(screen.getByTestId("clear-cache-option-builds")).toHaveTextContent("Recomendado");
     expect(screen.getByTestId("clear-cache-option-images")).toHaveTextContent("Não recomendado");
@@ -82,7 +82,7 @@ describe("SettingsTab — Local Cache subsection", () => {
 
     // Option 1: builds -> confirm prompt -> back -> Escape
     fireEvent.click(clearBtn);
-    fireEvent.click(screen.getByTestId("clear-cache-option-builds"));
+    fireEvent.click(await screen.findByTestId("clear-cache-option-builds"));
     expect(onClear).not.toHaveBeenCalled();
     expect(screen.getByTestId("clear-cache-confirm-prompt")).toHaveTextContent(
       "Confirmar exclusão do cache?"
@@ -107,7 +107,7 @@ describe("SettingsTab — Local Cache subsection", () => {
 
     // Option 1 confirmed
     fireEvent.click(clearBtn);
-    fireEvent.click(screen.getByTestId("clear-cache-option-builds"));
+    fireEvent.click(await screen.findByTestId("clear-cache-option-builds"));
     fireEvent.click(screen.getByTestId("clear-cache-confirm-btn"));
     expect(onClear).toHaveBeenCalledWith("builds");
 
@@ -206,7 +206,7 @@ describe("SettingsTab — Local Cache subsection", () => {
     const clearBtn = screen.getByTestId("settings-cache-clear-btn");
     expect(clearBtn).toBeEnabled();
     fireEvent.click(clearBtn);
-    fireEvent.click(screen.getByTestId("clear-cache-option-builds"));
+    fireEvent.click(await screen.findByTestId("clear-cache-option-builds"));
     expect(invoke).not.toHaveBeenCalledWith("clear_local_cache", { scope: "builds" });
     fireEvent.click(screen.getByTestId("clear-cache-confirm-btn"));
 

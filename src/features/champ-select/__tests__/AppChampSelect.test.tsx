@@ -70,7 +70,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
-    const flashDBtn = screen.getByRole("button", { name: "D" });
+    const flashDBtn = await screen.findByRole("button", { name: "D" });
     await act(async () => {
       fireEvent.click(flashDBtn);
     });

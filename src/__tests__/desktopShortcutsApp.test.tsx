@@ -102,7 +102,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     fireEvent.keyDown(window, { key: "3", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^ranqueada$/i })).toHaveAttribute("aria-current", "page");
 
-    const rankedSearch = screen.getByLabelText("Buscar campeão na Ranqueada");
+    const rankedSearch = await screen.findByLabelText("Buscar campeão na Ranqueada");
     fireEvent.keyDown(window, { key: "/" });
     expect(document.activeElement).toBe(rankedSearch);
 
@@ -180,8 +180,8 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     fireEvent.keyDown(window, { key: "6", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^configurações$/i })).toHaveAttribute("aria-current", "page");
 
-    fireEvent.click(screen.getByTestId("patch-48h-protection-toggle"));
-    expect(screen.getByTestId("patch-48h-protection-warning")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("patch-48h-protection-toggle"));
+    expect(await screen.findByTestId("patch-48h-protection-warning")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^configurações$/i })).toHaveAttribute("aria-current", "page");
@@ -202,7 +202,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
 
     // Switch to Matches sub-tab: `/` and Ctrl+K focus match search
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    const profileSearch = screen.getByLabelText("Filtrar partidas por campeão") as HTMLInputElement;
+    const profileSearch = (await screen.findByLabelText("Filtrar partidas por campeão")) as HTMLInputElement;
     fireEvent.keyDown(window, { key: "/" });
     expect(document.activeElement).toBe(profileSearch);
 
@@ -223,7 +223,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
 
     // Switch to Masteries sub-tab: `/` focuses mastery search, Mouse Back returns to Overview
     fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
-    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
+    expect(await screen.findByTestId("profile-masteries-view")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-masteries-modal")).not.toBeInTheDocument();
     const masterySearch = screen.getByLabelText("Buscar campeão por nome") as HTMLInputElement;
     fireEvent.keyDown(window, { key: "/" });

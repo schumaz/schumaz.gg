@@ -126,7 +126,7 @@ describe("First-Launch Flash Key Onboarding Screen", () => {
     expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "F" });
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
-    expect(screen.getByRole("button", { name: "F" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: "F" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows Flash onboarding once to existing users who already completed language onboarding, then skips on subsequent opens", async () => {

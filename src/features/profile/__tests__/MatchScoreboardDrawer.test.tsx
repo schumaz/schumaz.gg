@@ -31,9 +31,9 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
       </I18nProvider>
     );
 
-    const rowBtn = screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!;
+    const rowBtn = (await screen.findByTestId("match-item-1000")).querySelector("button.match-row-btn")!;
     fireEvent.click(rowBtn);
-    expect(screen.getByTestId("scoreboard-skeleton-1000")).toBeInTheDocument();
+    expect(await screen.findByTestId("scoreboard-skeleton-1000")).toBeInTheDocument();
     expect(screen.getByTestId("match-details-1000")).toHaveTextContent("29,8k");
 
     // Collapse & re-expand before resolution -> concurrent call deduplicated
@@ -175,7 +175,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
       </I18nProvider>
     );
 
-    fireEvent.click(screen.getByTestId("match-item-2500").querySelector("button.match-row-btn")!);
+    fireEvent.click((await screen.findByTestId("match-item-2500")).querySelector("button.match-row-btn")!);
     await waitFor(() => expect(screen.getByTestId("scoreboard-arena-team-1")).toBeInTheDocument());
     expect(screen.getByTestId("scoreboard-arena-team-1")).toHaveTextContent("1º");
     expect(screen.getByTestId("scoreboard-arena-team-4")).toHaveTextContent("4º");
@@ -192,9 +192,9 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
       </I18nProvider>
     );
 
-    fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
+    fireEvent.click((await screen.findByTestId("match-item-1000")).querySelector("button.match-row-btn")!);
     expect(invoke).not.toHaveBeenCalled();
-    expect(screen.getByTestId("match-details-1000")).toHaveTextContent("29,8k");
+    expect(await screen.findByTestId("match-details-1000")).toHaveTextContent("29,8k");
     const offlineNotice = screen.getByTestId("scoreboard-fallback-notice-1000");
     expect(offlineNotice).toHaveTextContent("Conecte o cliente do LoL");
     expect(offlineNotice.textContent).not.toMatch(/LeagueClientUx|OP\.GG/i);
@@ -224,7 +224,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
         <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} activeSubTab="matches" />
       </I18nProvider>
     );
-    fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
+    fireEvent.click((await screen.findByTestId("match-item-1000")).querySelector("button.match-row-btn")!);
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
 
     rerender(

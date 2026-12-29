@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import "./OnboardingModal.css";
 import flashSpellIconUrl from "../../assets/spells/SummonerFlash.png";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";

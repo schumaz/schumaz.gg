@@ -1,4 +1,7 @@
-import { memo, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useState } from "react";
+import "./SettingsTab.css";
+import "./SettingsSystem.css";
+import "./SettingsBlurSlider.css";
 import type { CacheClearScope, UserPreferences } from "../../types";
 import type { AppUpdateState, UpdateCheckResult } from "../../hooks/useAppUpdater";
 import type { AppDistributionInfo } from "../../services/ipc";
@@ -8,10 +11,13 @@ import { SettingsGeneralSection } from "./SettingsGeneralSection";
 import { SettingsAutomationSection } from "./SettingsAutomationSection";
 import { SettingsAppearanceSection, isBlurSliderDisabled } from "./SettingsAppearanceSection";
 import { SettingsSystemSection } from "./SettingsSystemSection";
-import { PatchProtectionModal } from "./PatchProtectionModal";
 import { useDiagnostics } from "./useDiagnostics";
 import { useLocalCache } from "./useLocalCache";
 import { useAutostart } from "./useAutostart";
+
+const PatchProtectionModal = lazy(() =>
+  import("./PatchProtectionModal").then((m) => ({ default: m.PatchProtectionModal }))
+);
 
 export { isBlurSliderDisabled };
 
@@ -200,10 +206,12 @@ export const SettingsTab = memo(function SettingsTab({
       </div>
 
       {showDisablePatchProtectionModal && (
-        <PatchProtectionModal
-          onRevert={handleRevertPatchProtection}
-          onAccept={handleAcceptDisablePatchProtection}
-        />
+        <Suspense fallback={null}>
+          <PatchProtectionModal
+            onRevert={handleRevertPatchProtection}
+            onAccept={handleAcceptDisablePatchProtection}
+          />
+        </Suspense>
       )}
     </div>
   );

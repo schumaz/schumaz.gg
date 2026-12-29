@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import "./OnboardingModal.css";
 import { AppLocale, useTranslation } from "../../i18n";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { LanguageFlag } from "../../components/ui/LanguageFlag";

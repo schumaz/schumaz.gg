@@ -14,7 +14,7 @@ function makeMatch(id: number, overrides: Partial<RecentMatchInfo>): RecentMatch
 }
 
 describe("FEAT-02.1 — Profile Match History Champion Search", () => {
-  it("filters matches by champion with normalizeChampionSearch and dynamically recalculates Win/Loss, Highlight, and Streak", () => {
+  it("filters matches by champion with normalizeChampionSearch and dynamically recalculates Win/Loss, Highlight, and Streak", async () => {
     const profile: PlayerProfile = {
       ...mockProfile,
       recent_matches: [
@@ -46,7 +46,7 @@ describe("FEAT-02.1 — Profile Match History Champion Search", () => {
     expect(screen.getByTestId("recent-streak").querySelectorAll(".streak-pill")).toHaveLength(6);
 
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(6);
+    expect(await screen.findAllByTestId(/^match-item-/)).toHaveLength(6);
     const searchInput = screen.getByLabelText("Filtrar partidas por campeão");
 
     // Punctuation-insensitive search: "kaisa" matches "Kai'Sa" and displays clearable active champion badge + filter summary
@@ -101,7 +101,7 @@ describe("FEAT-02.1 — Profile Match History Champion Search", () => {
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(5);
   });
 
-  it("shows localized empty states when no matches match the query and resets search on summoner switch", () => {
+  it("shows localized empty states when no matches match the query and resets search on summoner switch", async () => {
     const { rerender } = render(
       <I18nProvider locale="pt_BR">
         <ProfileTab
@@ -115,7 +115,7 @@ describe("FEAT-02.1 — Profile Match History Champion Search", () => {
     );
 
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    const searchInput = screen.getByLabelText("Filtrar partidas por campeão");
+    const searchInput = await screen.findByLabelText("Filtrar partidas por campeão");
     fireEvent.change(searchInput, { target: { value: "Teemo" } });
 
     expect(screen.queryAllByTestId(/^match-item-/)).toHaveLength(0);

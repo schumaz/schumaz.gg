@@ -22,25 +22,27 @@ function countLines(content: string): number {
 }
 
 describe("MED-01 Modular CSS Architecture & Tokenization", () => {
-  it("centralizes all CSS imports in src/App.css and removes direct CSS imports from components", () => {
+  it("keeps shell CSS in src/App.css and limits direct CSS imports to lazy tab, modal, and sub-view entrypoints", () => {
+    const allowed = [
+      "src/App.tsx", "src/features/aram/AramTab.tsx", "src/features/arena/ArenaTab.tsx",
+      "src/features/champ-select/ChampSelectTab.tsx", "src/features/profile/MatchScoreboardDrawer.tsx",
+      "src/features/profile/ProfileMasteriesView.tsx", "src/features/profile/ProfileMatchesCard.tsx",
+      "src/features/ranked/RankedTab.tsx", "src/features/settings/ClearCacheModal.tsx",
+      "src/features/settings/FlashOnboardingModal.tsx", "src/features/settings/LanguageOnboardingModal.tsx",
+      "src/features/settings/ResetFavoritesModal.tsx", "src/features/settings/SettingsTab.tsx",
+    ];
     const appCss = readFileSync("src/App.css", "utf8") as string;
-    const importedPaths = Array.from(appCss.matchAll(/@import\s+"\.\/([^"]+\.css)";/g)).map(
-      (match) => `src/${match[1]}`
-    );
-
-    const allCssFiles = collectFiles("src", (p) => p.endsWith(".css") && p !== "src/App.css").sort();
-    expect([...importedPaths].sort()).toEqual(allCssFiles);
-    expect(importedPaths[importedPaths.length - 1]).toBe("src/styles/navigation-dock.css");
-
-    const sourceFiles = collectFiles(
-      "src",
-      (p) => (p.endsWith(".ts") || p.endsWith(".tsx")) && !p.includes("__tests__") && !p.includes(".test.")
-    );
-    const directCssImporters = sourceFiles.filter((filePath) => {
-      const content = readFileSync(filePath, "utf8") as string;
-      return /import\s+["'][^"']+\.css["']/.test(content);
+    const appImported = Array.from(appCss.matchAll(/@import\s+"\.\/([^"]+\.css)";/g), (m) => `src/${m[1]}`);
+    const sourceFiles = collectFiles("src", (p) => (p.endsWith(".ts") || p.endsWith(".tsx")) && !p.includes("__tests__") && !p.includes(".test."));
+    const importers = sourceFiles.filter((f) => /import\s+["'][^"']+\.css["']/.test(readFileSync(f, "utf8") as string)).sort();
+    expect(importers).toEqual(allowed);
+    const lazyImported = importers.slice(1).flatMap((f) => {
+      const dir = f.slice(0, f.lastIndexOf("/"));
+      return Array.from((readFileSync(f, "utf8") as string).matchAll(/import\s+"\.\/([^"]+\.css)";/g), (m) => `${dir}/${m[1]}`);
     });
-    expect(directCssImporters).toEqual(["src/App.tsx"]);
+    const uniqueImported = Array.from(new Set([...appImported, ...lazyImported])).sort();
+    expect(uniqueImported).toEqual(collectFiles("src", (p) => p.endsWith(".css") && p !== "src/App.css").sort());
+    expect(appImported[appImported.length - 1]).toBe("src/styles/navigation-dock.css");
   });
 
   it("removes all [data-testid] selectors from CSS and :nth-child(5) coupling from MatchScoreboard.css", () => {
@@ -59,11 +61,10 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
 
   it("unifies match loadout/item slots via --slot-size custom properties", () => {
     const slotsCss = readFileSync("src/features/profile/MatchLoadoutSlots.css", "utf8") as string;
-    const matchesCss = readFileSync("src/features/profile/ProfileMatches.css", "utf8") as string;
     const scoreboardCss = readFileSync("src/features/profile/MatchScoreboard.css", "utf8") as string;
 
     expect(slotsCss).toContain("--slot-size");
-    expect(matchesCss).toContain("var(--slot-size");
+    expect(slotsCss).toContain("var(--slot-size");
     expect(scoreboardCss).toMatch(/\.match-scoreboard-drawer\s*\{[^}]*--slot-size:\s*clamp\(19px,/);
   });
 

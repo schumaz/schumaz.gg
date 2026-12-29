@@ -1,16 +1,21 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { ActiveTab } from "./types";
 import type { useAppUpdater } from "./hooks/useAppUpdater";
 import { useTabTransition } from "./hooks/useTabTransition";
-import { TabErrorBoundary } from "./components/ui";
-import { SettingsTab, type usePreferences } from "./features/settings";
-import { ProfileTab, useProfileMetaSummary, type ProfileChampionTarget, type ProfileSubTab, type usePlayerProfile } from "./features/profile";
-import { ChampSelectTab, type useLcuEvents } from "./features/champ-select";
-import { AramTab, type useAram } from "./features/aram";
-import { ArenaTab, type useArena } from "./features/arena";
-import { RankedTab, type useRanked } from "./features/ranked";
+import { TabErrorBoundary } from "./components/ui/ErrorBoundary";
+import type { usePreferences } from "./features/settings/usePreferences";
+import { ProfileTab } from "./features/profile/ProfileTab";
+import { useProfileMetaSummary } from "./features/profile/useProfileMetaSummary";
+import type { ProfileChampionTarget } from "./features/profile/profileHelpers";
+import type { ProfileSubTab } from "./features/profile/ProfileHeroCard";
+import type { usePlayerProfile } from "./features/profile/usePlayerProfile";
+import type { useLcuEvents } from "./features/champ-select/useLcuEvents";
+import type { useAram } from "./features/aram/useAram";
+import type { useArena } from "./features/arena/useArena";
+import type { useRanked } from "./features/ranked/useRanked";
+import { AramTab, ArenaTab, ChampSelectTab, RankedTab, SettingsTab } from "./lazyTabs";
 import { resolveChampionShortcutDestination } from "./utils/championRouting";
-import { useAramTabModels, useFavoritesModel, useSettingsTabModels } from "./appTabsModels";
+import { useActiveChampMetaModel, useAramTabModels, useFavoritesModel, useSettingsTabModels } from "./appTabsModels";
 
 export interface AppTabsViewportProps {
   activeTab: ActiveTab;
@@ -72,15 +77,7 @@ export function AppTabsViewport({
 
   const profileResetKeys = useMemo(() => [playerProfile.profile, lcu.summoner], [playerProfile.profile, lcu.summoner]);
   const runesResetKeys = useMemo(() => [lcu.build, lcu.champSelect], [lcu.build, lcu.champSelect]);
-  const activeChampBuildId = lcu.build?.champion_id ?? 0;
-  const activeChampIsFavorite = activeChampBuildId > 0 && favoritesModel.favoriteChampionIds.has(activeChampBuildId);
-  const toggleActiveChampFavorite = useCallback(() => {
-    if (activeChampBuildId > 0) favoritesModel.onToggleFavoriteChampion(activeChampBuildId);
-  }, [activeChampBuildId, favoritesModel.onToggleFavoriteChampion]);
-  const activeChampionMastery = useMemo(() => {
-    const list = playerProfile.profile?.all_masteries?.length ? playerProfile.profile.all_masteries : playerProfile.profile?.top_masteries;
-    return activeChampBuildId > 0 ? (list?.find((m) => m.champion_id === activeChampBuildId) ?? null) : null;
-  }, [activeChampBuildId, playerProfile.profile]);
+  const activeChampMeta = useActiveChampMetaModel(lcu.build?.champion_id ?? 0, playerProfile.profile, favoritesModel);
   const rankedResetKeys = useMemo(() => [ranked.tierData, ranked.championBuild, ranked.selectedChampion], [ranked.tierData, ranked.championBuild, ranked.selectedChampion]);
   const arenaResetKeys = useMemo(() => [arena.tierData, arena.championBuild, arena.selectedChampion], [arena.tierData, arena.championBuild, arena.selectedChampion]);
   const aramResetKeys = useMemo(() => [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion], [aram.tierLists, aram.selectedChampionKey, aram.selectedClassicChampion, aram.classicBuild, aram.mayhemBuildsByChampion, aram.augmentsByChampion]);
@@ -120,7 +117,7 @@ export function AppTabsViewport({
 
       {isTabVisited("runes") && (
         <TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={runesResetKeys}>
-          <ChampSelectTab
+          <Suspense fallback={null}><ChampSelectTab
             isActive={activeTab === "runes"}
             build={lcu.build}
             champSelect={lcu.champSelect}
@@ -143,16 +140,15 @@ export function AppTabsViewport({
             onSelectSpellPair={lcu.handleSelectSpellPair}
             onSelectBuild={lcu.handleSelectBuild}
             onSelectLobbySlot={lcu.handleSelectLobbySlot}
-            championMastery={activeChampionMastery}
-            isFavorite={activeChampIsFavorite}
-            onToggleFavorite={toggleActiveChampFavorite}
-          />
+            championMastery={activeChampMeta.mastery}
+            isFavorite={activeChampMeta.isFavorite}
+            onToggleFavorite={activeChampMeta.onToggleFavorite}
+          /></Suspense>
         </TabErrorBoundary>
       )}
-
       {isTabVisited("ranked") && (
         <TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={rankedResetKeys}>
-          <RankedTab
+          <Suspense fallback={null}><RankedTab
             isActive={activeTab === "ranked"}
             filters={ranked.filters}
             tierData={ranked.tierData}
@@ -181,13 +177,12 @@ export function AppTabsViewport({
             onChampionTierFilterChange={handleRankedTierFilterChange}
             favoriteChampionIds={favoritesModel.favoriteChampionIds}
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
-          />
+          /></Suspense>
         </TabErrorBoundary>
       )}
-
       {isTabVisited("arena") && (
         <TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={arenaResetKeys}>
-          <ArenaTab
+          <Suspense fallback={null}><ArenaTab
             isActive={activeTab === "arena"}
             filters={arena.filters}
             tierData={arena.tierData}
@@ -210,13 +205,12 @@ export function AppTabsViewport({
             onChampionTierFilterChange={handleArenaTierFilterChange}
             favoriteChampionIds={favoritesModel.favoriteChampionIds}
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
-          />
+          /></Suspense>
         </TabErrorBoundary>
       )}
-
       {isTabVisited("aram") && (
         <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={aramResetKeys}>
-          <AramTab
+          <Suspense fallback={null}><AramTab
             isActive={activeTab === "aram"}
             flashKey={preferences.flashKey}
             mode={aramModels.mode}
@@ -225,13 +219,12 @@ export function AppTabsViewport({
             mayhem={aramModels.mayhem}
             favoriteChampionIds={favoritesModel.favoriteChampionIds}
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
-          />
+          /></Suspense>
         </TabErrorBoundary>
       )}
-
       {isTabVisited("settings") && (
         <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={settingsResetKeys}>
-          <SettingsTab
+          <Suspense fallback={null}><SettingsTab
             isActive={activeTab === "settings"}
             preferences={preferences}
             onUpdatePreference={prefs.updatePreference}
@@ -239,7 +232,7 @@ export function AppTabsViewport({
             appearance={settingsModels.appearance}
             updates={settingsModels.updates}
             favorites={settingsModels.favorites}
-          />
+          /></Suspense>
         </TabErrorBoundary>
       )}
     </div>

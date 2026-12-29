@@ -33,7 +33,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
     const arenaDockBtn = await screen.findByRole("button", { name: "Arena" });
     fireEvent.click(arenaDockBtn);
 
-    const arenaView = screen.getByTestId("view-arena");
+    const arenaView = await screen.findByTestId("view-arena");
     expect(arenaView).toHaveClass("active-tab");
 
     await waitFor(() => {
@@ -92,7 +92,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
     const arenaDockBtn = await screen.findByRole("button", { name: "Arena" });
     fireEvent.click(arenaDockBtn);
 
-    const arenaView = screen.getByTestId("view-arena");
+    const arenaView = await screen.findByTestId("view-arena");
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: "16.21" });
       expect(within(arenaView).getByTestId("arena-champ-lulu")).toBeInTheDocument();

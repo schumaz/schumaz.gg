@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import type { ActiveTab } from "./types";
-import { DOCK_TAB_ORDER, focusActiveSearchInput } from "./components/ui";
+import { DOCK_TAB_ORDER } from "./components/ui/NavigationDock";
+import { focusActiveSearchInput } from "./components/ui/SearchInput";
 import { useDesktopShortcuts } from "./hooks/useDesktopShortcuts";
 import type { ProfileSubTab } from "./features/profile";
 import type { useAram } from "./features/aram";

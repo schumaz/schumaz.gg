@@ -82,7 +82,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
       </I18nProvider>
     );
 
-    const card = screen.getByTestId("match-item-2001");
+    const card = await screen.findByTestId("match-item-2001");
     expect(screen.getByTestId("match-runes-2001")).toBeInTheDocument();
     const trinketSlot = card.querySelector("[data-testid='match-trinket-slot']")!;
     expect(trinketSlot).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
     expect(trinketTooltip).toHaveTextContent(/Posiciona uma sentinela/);
   });
 
-  it("renders neutral Remake badge and excludes remake matches from Win/Loss stats and streak pills", () => {
+  it("renders neutral Remake badge and excludes remake matches from Win/Loss stats and streak pills", async () => {
     const matches = [
       makeMatch({ game_id: 2002, win: false, remake: true, kills: 0, deaths: 0, assists: 0 }),
       makeMatch({ game_id: 2003, win: true, remake: false }),
@@ -139,7 +139,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
     );
 
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    const remakeCard = screen.getByTestId("match-item-2002");
+    const remakeCard = await screen.findByTestId("match-item-2002");
     expect(remakeCard).toHaveClass("remake");
     expect(screen.getByTestId("match-remake-badge-2002")).toHaveTextContent("Remake");
     fireEvent.click(screen.getByTestId("profile-subtab-overview"));
@@ -205,7 +205,7 @@ describe("P14.1 Task 1 — Complete Match Row Enrichment", () => {
       </I18nProvider>
     );
 
-    const placementPill = screen.getByTestId("match-placement-2005");
+    const placementPill = await screen.findByTestId("match-placement-2005");
     expect(placementPill).toHaveTextContent("1º");
     expect(placementPill).toHaveClass("tone-gold");
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "./ClearCacheModal.css";
 import { createPortal } from "react-dom";
 import type { CacheClearScope, LocalCacheInfo } from "../../types";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";

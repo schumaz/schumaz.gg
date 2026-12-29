@@ -158,7 +158,7 @@ describe("FEAT-05.6 — ProfileOverviewView Executive Bento Dashboard", () => {
     expect(screen.getByTestId("streak-pill-6001")).toHaveTextContent("1º");
   });
 
-  it("jumps from a clicked streak pill in Overview to Matches and expands the matching game_id", () => {
+  it("jumps from a clicked streak pill in Overview to Matches and expands the matching game_id", async () => {
     const profile: PlayerProfile = {
       ...mockProfile,
       recent_matches: [
@@ -181,7 +181,7 @@ describe("FEAT-05.6 — ProfileOverviewView Executive Bento Dashboard", () => {
 
     fireEvent.click(screen.getByTestId("streak-pill-5002"));
     expect(screen.getByTestId("profile-subpanel-matches")).toBeInTheDocument();
-    expect(screen.getByTestId("match-item-5002").querySelector("button.match-row-btn")).toHaveAttribute(
+    expect((await screen.findByTestId("match-item-5002")).querySelector("button.match-row-btn")).toHaveAttribute(
       "aria-expanded",
       "true"
     );

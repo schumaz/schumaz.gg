@@ -170,7 +170,7 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
-    expect(screen.getByTestId("profile-masteries-view")).toBeInTheDocument();
+    expect(await screen.findByTestId("profile-masteries-view")).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByTestId("mastery-catalog-item-64"));

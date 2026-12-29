@@ -1,19 +1,19 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useRef, useState } from "react";
+import "./ProfileMatches.css";
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
-import {
-  AugmentMetadataMap,
-  ItemMetadataMap,
-  LoadingDots,
-  RuneMetadataMap,
-  SearchInput,
-  SpellMetadataMap,
-} from "../../components/ui";
+import type { ItemMetadataMap } from "../../components/ui/BuildTooltips";
+import type { AugmentMetadataMap, RuneMetadataMap, SpellMetadataMap } from "../../components/ui/MatchTooltips";
+import { LoadingDots } from "../../components/ui/LoadingIndicators";
+import { SearchInput } from "../../components/ui/SearchInput";
 import { MatchRowSummary } from "./MatchRowSummary";
-import { MatchScoreboardDrawer } from "./MatchScoreboardDrawer";
 import { ProfileMatchesFilterSummary } from "./ProfileMatchesFilterSummary";
 import { AvailableModeItem, type ProfileChampionTarget } from "./profileHelpers";
 import { useMatchScoreboard } from "./useMatchScoreboard";
+
+const MatchScoreboardDrawer = lazy(() =>
+  import("./MatchScoreboardDrawer").then((m) => ({ default: m.MatchScoreboardDrawer }))
+);
 
 interface ProfileMatchesCardProps {
   validMatches: RecentMatchInfo[];
@@ -186,13 +186,15 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
                   </div>
 
                   {isExpanded && (
-                    <MatchScoreboardDrawer
-                      match={match}
-                      entry={scoreboard.getEntry(match.game_id)}
-                      isLcuConnected={isLcuConnected}
-                      onRetry={() => scoreboard.retryScoreboard(match.game_id)}
-                      onOpenChampionBuild={onOpenChampionBuild}
-                    />
+                    <Suspense fallback={null}>
+                      <MatchScoreboardDrawer
+                        match={match}
+                        entry={scoreboard.getEntry(match.game_id)}
+                        isLcuConnected={isLcuConnected}
+                        onRetry={() => scoreboard.retryScoreboard(match.game_id)}
+                        onOpenChampionBuild={onOpenChampionBuild}
+                      />
+                    </Suspense>
                   )}
                 </div>
               );

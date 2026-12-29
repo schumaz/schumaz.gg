@@ -24,7 +24,7 @@ describe("SettingsTab — Reset Favorites action & confirmation modal", () => {
     expect(resetBtn).toHaveTextContent("Resetar favoritos");
   });
 
-  it("opens accessible confirmation modal with exact singular/plural count and supports cancel/escape/backdrop", () => {
+  it("opens accessible confirmation modal with exact singular/plural count and supports cancel/escape/backdrop", async () => {
     const onReset = vi.fn();
 
     const { rerender } = render(
@@ -38,7 +38,7 @@ describe("SettingsTab — Reset Favorites action & confirmation modal", () => {
     expect(resetBtn).toBeEnabled();
     fireEvent.click(resetBtn);
 
-    const modal = screen.getByTestId("reset-favorites-modal");
+    const modal = await screen.findByTestId("reset-favorites-modal");
     expect(modal).toHaveAttribute("role", "dialog");
     expect(modal).toHaveAttribute("aria-modal", "true");
     expect(modal).toHaveAttribute("aria-labelledby", "reset-favorites-modal-title");
@@ -81,7 +81,7 @@ describe("SettingsTab — Reset Favorites action & confirmation modal", () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
-  it("wires favorites reset through SettingsTab and closes modal when inactive", () => {
+  it("wires favorites reset through SettingsTab and closes modal when inactive", async () => {
     const onReset = vi.fn();
 
     const { rerender } = render(
@@ -96,7 +96,7 @@ describe("SettingsTab — Reset Favorites action & confirmation modal", () => {
     const resetBtn = screen.getByTestId("settings-favorites-reset-btn");
     expect(resetBtn).toBeEnabled();
     fireEvent.click(resetBtn);
-    expect(screen.getByTestId("reset-favorites-modal")).toHaveTextContent(
+    expect(await screen.findByTestId("reset-favorites-modal")).toHaveTextContent(
       "remover 2 campeões dos favoritos"
     );
 

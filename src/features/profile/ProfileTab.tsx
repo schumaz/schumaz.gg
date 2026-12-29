@@ -1,4 +1,4 @@
-import { CSSProperties, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { CSSProperties, Suspense, lazy, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
@@ -15,10 +15,11 @@ import {
   resolveAllMasteries,
 } from "./profileHelpers";
 import { ProfileHeroCard, type ProfileSubTab } from "./ProfileHeroCard";
-import { ProfileMasteriesView } from "./ProfileMasteriesView";
-import { ProfileMatchesCard } from "./ProfileMatchesCard";
 import { ProfileOverviewView } from "./ProfileOverviewView";
 import { useMatchHistoryPagination } from "./useMatchHistoryPagination";
+
+const ProfileMatchesCard = lazy(() => import("./ProfileMatchesCard").then((m) => ({ default: m.ProfileMatchesCard })));
+const ProfileMasteriesView = lazy(() => import("./ProfileMasteriesView").then((m) => ({ default: m.ProfileMasteriesView })));
 
 interface ProfileTabProps {
   summoner: SummonerInfo | null;
@@ -183,7 +184,7 @@ export const ProfileTab = memo(function ProfileTab({
               />
             )}
             {activeSubTab === "matches" && (
-              <ProfileMatchesCard
+              <Suspense fallback={null}><ProfileMatchesCard
                 validMatches={validMatches}
                 filteredMatches={filteredMatches}
                 availableModes={availableModes}
@@ -204,17 +205,17 @@ export const ProfileTab = memo(function ProfileTab({
                 onLoadMore={pagination.loadMore}
                 onOpenChampionBuild={onOpenChampionBuild}
                 resetKey={matchesResetKey}
-              />
+              /></Suspense>
             )}
             {activeSubTab === "masteries" && (
-              <ProfileMasteriesView
+              <Suspense fallback={null}><ProfileMasteriesView
                 masteries={allMasteries}
                 recentMatches={validMatches}
                 favoriteChampionIds={favoriteChampionIds}
                 onToggleFavoriteChampion={onToggleFavoriteChampion}
                 championMetaMap={championMetaMap}
                 onSelectChampion={onOpenChampionBuild}
-              />
+              /></Suspense>
             )}
           </div>
         </div>

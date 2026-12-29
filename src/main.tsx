@@ -1,7 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { RootErrorBoundary, StatusDock } from "./components/ui";
+import { RootErrorBoundary } from "./components/ui/ErrorBoundary";
+import { StatusDock } from "./components/ui/StatusDock";
 import { useWindowControls } from "./hooks/useWindowControls";
 
 function CrashFallbackStatusDock() {

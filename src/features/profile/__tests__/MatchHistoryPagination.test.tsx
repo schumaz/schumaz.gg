@@ -75,7 +75,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
       </I18nProvider>
     );
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    expect(screen.getByRole("heading", { name: "Match History" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Match History" })).toBeInTheDocument();
 
     rerender(
       <I18nProvider locale="pt_BR">
@@ -127,7 +127,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
       </I18nProvider>
     );
 
-    fireEvent.click(screen.getByTestId("mode-filter-aram"));
+    fireEvent.click(await screen.findByTestId("mode-filter-aram"));
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId("load-more-matches-btn"));
@@ -172,11 +172,11 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
       </I18nProvider>
     );
 
-    fireEvent.click(screen.getByTestId("load-more-matches-btn"));
+    fireEvent.click(await screen.findByTestId("load-more-matches-btn"));
     await waitFor(() => expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(2));
 
     fireEvent.click(screen.getByTestId("match-item-800").querySelector("button.match-row-btn")!);
-    expect(screen.getByTestId("match-details-800")).toBeInTheDocument();
+    expect(await screen.findByTestId("match-details-800")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("refresh-profile-btn"));
     expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -230,7 +230,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
       </I18nProvider>
     );
 
-    fireEvent.click(screen.getByTestId("load-more-matches-btn"));
+    fireEvent.click(await screen.findByTestId("load-more-matches-btn"));
     const errorEl = await screen.findByTestId("load-more-matches-error");
     expect(errorEl).toHaveTextContent("Não foi possível carregar mais partidas.");
     expect(errorEl.textContent).not.toContain("LeagueClientUx");

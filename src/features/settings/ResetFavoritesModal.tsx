@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import "./ClearCacheModal.css";
 import { createPortal } from "react-dom";
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { useTranslation } from "../../i18n";

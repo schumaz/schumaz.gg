@@ -30,7 +30,7 @@ describe("ProfileTab Component", () => {
     expect(screen.queryByTestId("profile-waiting-client-dots")).not.toBeInTheDocument();
   });
 
-  it("renders summoner icon, level, ranked stats with crest icons on the right, latest matches, masteries sub-tab, and 10 matches", () => {
+  it("renders summoner icon, level, ranked stats with crest icons on the right, latest matches, masteries sub-tab, and 10 matches", async () => {
     const { container } = render(
       <ProfileTab
         summoner={mockSummoner}
@@ -88,14 +88,14 @@ describe("ProfileTab Component", () => {
     expect(screen.getByTestId("win-count")).toHaveTextContent("6");
     expect(screen.getByTestId("loss-count")).toHaveTextContent("4");
     fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
-    expect(screen.getByTestId("mastery-catalog-item-103")).toHaveTextContent("Ahri");
+    expect(await screen.findByTestId("mastery-catalog-item-103")).toHaveTextContent("Ahri");
     expect(screen.getByTestId("mastery-catalog-item-238")).toHaveTextContent("Zed");
     expect(screen.getByTestId("mastery-catalog-item-157")).toHaveTextContent("Yasuo");
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
-    expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(10);
+    expect(await screen.findAllByTestId(/^match-item-/)).toHaveLength(10);
   });
 
-  it("filters the 10 matches by game mode, updates Win/Loss chart dynamically, and never displays Practice Tool", () => {
+  it("filters the 10 matches by game mode, updates Win/Loss chart dynamically, and never displays Practice Tool", async () => {
     const profileWithPracticeLeak: PlayerProfile = {
       ...mockProfile,
       recent_matches: [
@@ -121,6 +121,7 @@ describe("ProfileTab Component", () => {
     );
 
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
+    expect(await screen.findByTestId("profile-matches-fullwidth")).toBeInTheDocument();
     expect(screen.queryByTestId("mode-filter-practicetool")).not.toBeInTheDocument();
     expect(screen.queryByText(/Modo Treino/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("match-item-9999")).not.toBeInTheDocument();
@@ -171,7 +172,7 @@ describe("ProfileTab Component", () => {
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     expect(screen.queryByTestId("match-details-1000")).not.toBeInTheDocument();
 
-    const firstMatchCard = screen.getByTestId("match-item-1000");
+    const firstMatchCard = await screen.findByTestId("match-item-1000");
     const firstItemImg = firstMatchCard.querySelector("img[alt='Companheiro de Luden']")!;
     fireEvent.mouseEnter(firstItemImg.closest(".ui-tooltip-trigger")!);
     const tooltip = await screen.findByRole("tooltip");
@@ -182,7 +183,7 @@ describe("ProfileTab Component", () => {
 
     const firstMatchBtn = firstMatchCard.querySelector("button")!;
     fireEvent.click(firstMatchBtn);
-    expect(screen.getByTestId("match-details-1000")).toBeInTheDocument();
+    expect(await screen.findByTestId("match-details-1000")).toBeInTheDocument();
     expect(screen.getByTestId("match-details-1000")).toHaveTextContent("29,8k");
 
     const refreshBtn = screen.getByTestId("refresh-profile-btn");

@@ -54,7 +54,7 @@ describe("IdleState & IdleIsland loading perimeter ring", () => {
 
   it("does not spin a rounded square border and enforces inactive-tab and reduced-motion pause rules", () => {
     const champSelectCss = readFileSync(
-      "src/features/champ-select/ChampSelect.css",
+      "src/features/champ-select/IdleState.css",
       "utf8"
     ) as string;
     const shellViewportPowerCss = readFileSync(

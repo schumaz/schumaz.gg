@@ -89,7 +89,7 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(screen.getByTestId("profile-wallpaper")).toHaveClass("is-hidden");
     expect(document.querySelector("main.has-profile-wallpaper")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("profile-blur-value"));
+    fireEvent.click(await screen.findByTestId("profile-blur-value"));
     const numInput = screen.getByTestId("profile-blur-input");
     fireEvent.change(numInput, { target: { value: "100" } });
     fireEvent.keyDown(numInput, { key: "Enter" });
@@ -116,7 +116,7 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(screen.getByTestId("profile-subpanel-overview").className).toBe("profile-subtab-stage");
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
-    fireEvent.click(screen.getByTestId("profile-blur-value"));
+    fireEvent.click(await screen.findByTestId("profile-blur-value"));
     const zeroInput = screen.getByTestId("profile-blur-input");
     fireEvent.change(zeroInput, { target: { value: "0" } });
     fireEvent.keyDown(zeroInput, { key: "Enter" });
@@ -154,12 +154,12 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(screen.queryByTestId("view-settings")).not.toBeInTheDocument();
 
     fireEvent.click(runesBtn);
-    expect(screen.getByTestId("view-runes")).toHaveClass("active-tab");
+    expect(await screen.findByTestId("view-runes")).toHaveClass("active-tab");
     expect(screen.getByTestId("view-profile")).toHaveClass("inactive-tab");
     expect(screen.queryByTestId("view-settings")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
-    expect(screen.getByTestId("view-settings")).toHaveClass("active-tab");
+    expect(await screen.findByTestId("view-settings")).toHaveClass("active-tab");
     expect(screen.getByTestId("view-settings")).toHaveAttribute("aria-hidden", "false");
     expect(screen.getByTestId("view-profile")).toHaveClass("inactive-tab");
     expect(screen.getByTestId("view-runes")).toHaveClass("inactive-tab");

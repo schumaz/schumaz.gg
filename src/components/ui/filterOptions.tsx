@@ -220,7 +220,3 @@ export function getTierListSortOptions(
     { value: "ban_rate", label: t("ranked.sortBanRate") },
   ];
 }
-
-export const TIER_OPTIONS: FilterDropdownOption[] = getTierOptions();
-export const POSITION_OPTIONS: FilterDropdownOption[] = getPositionOptions();
-export const REGION_OPTIONS: FilterDropdownOption[] = getRegionOptions();

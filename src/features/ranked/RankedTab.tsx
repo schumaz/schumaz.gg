@@ -1,4 +1,5 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import "./RankedTab.css";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import { ChampionBuild, FlashKeyPreference, RankedChampionEntry, RankedTierListResponse, SpellMetadata } from "../../types";
