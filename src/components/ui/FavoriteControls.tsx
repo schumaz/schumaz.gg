@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { useTranslation } from "../../i18n";
 
 function StarIcon({ filled, size = 14 }: { filled: boolean; size?: number }) {
@@ -20,13 +20,23 @@ function StarIcon({ filled, size = 14 }: { filled: boolean; size?: number }) {
   );
 }
 
-export interface FavoriteStarButtonProps {
+export type FavoriteStarButtonProps = {
   championName: string;
   isFavorite: boolean;
-  onToggle: () => void;
   size?: "row" | "hero";
   testId?: string;
-}
+} & (
+  | {
+      championId: number;
+      onToggleFavoriteChampion: (championId: number) => void;
+      onToggle?: never;
+    }
+  | {
+      championId?: number;
+      onToggle: () => void;
+      onToggleFavoriteChampion?: never;
+    }
+);
 
 /**
  * Visible per-champion favorite toggle button for tier list rows and detail headers.
@@ -34,7 +44,9 @@ export interface FavoriteStarButtonProps {
 export const FavoriteStarButton = memo(function FavoriteStarButton({
   championName,
   isFavorite,
+  championId,
   onToggle,
+  onToggleFavoriteChampion,
   size = "row",
   testId,
 }: FavoriteStarButtonProps) {
@@ -43,6 +55,14 @@ export const FavoriteStarButton = memo(function FavoriteStarButton({
     ? t("favorites.removeAria", { name: championName })
     : t("favorites.addAria", { name: championName });
 
+  const handleClick = useCallback(() => {
+    if (onToggleFavoriteChampion && championId !== undefined) {
+      onToggleFavoriteChampion(championId);
+      return;
+    }
+    onToggle?.();
+  }, [championId, onToggle, onToggleFavoriteChampion]);
+
   return (
     <button
       type="button"
@@ -50,7 +70,7 @@ export const FavoriteStarButton = memo(function FavoriteStarButton({
       aria-pressed={isFavorite}
       aria-label={label}
       title={label}
-      onClick={onToggle}
+      onClick={handleClick}
       data-testid={testId}
     >
       <StarIcon filled={isFavorite} size={size === "hero" ? 17 : 14} />

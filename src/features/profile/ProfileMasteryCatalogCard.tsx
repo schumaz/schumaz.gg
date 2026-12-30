@@ -100,7 +100,8 @@ export const ProfileMasteryCatalogCard = memo(function ProfileMasteryCatalogCard
           <FavoriteStarButton
             championName={mastery.champion_name}
             isFavorite={isFavorite}
-            onToggle={() => onToggleFavoriteChampion(mastery.champion_id)}
+            championId={mastery.champion_id}
+            onToggleFavoriteChampion={onToggleFavoriteChampion}
             testId={`mastery-catalog-fav-${mastery.champion_id}`}
           />
         )}

@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { AramAugmentEntry } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -25,22 +25,31 @@ interface AugmentIconProps {
   rarityClassName: string;
 }
 
-function AugmentIcon({ iconUrl, name, rarityClassName }: AugmentIconProps) {
-  const [retryCount, setRetryCount] = useState(0);
-  const [isWaitingRetry, setIsWaitingRetry] = useState(false);
-  const [hasFailed, setHasFailed] = useState(false);
+interface AugmentIconState {
+  forUrl: string;
+  retryCount: number;
+  status: "idle" | "waiting" | "failed";
+}
+
+const AugmentIcon = memo(function AugmentIcon({
+  iconUrl,
+  name,
+  rarityClassName,
+}: AugmentIconProps) {
+  const [state, setState] = useState<AugmentIconState>(() => ({
+    forUrl: iconUrl,
+    retryCount: 0,
+    status: "idle",
+  }));
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const activeState =
+    state.forUrl === iconUrl
+      ? state
+      : { forUrl: iconUrl, retryCount: 0, status: "idle" as const };
   const resolvedUrl = resolveCachedAssetUrl(iconUrl);
 
   useEffect(() => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    setRetryCount(0);
-    setIsWaitingRetry(false);
-    setHasFailed(false);
     return () => {
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
@@ -50,34 +59,38 @@ function AugmentIcon({ iconUrl, name, rarityClassName }: AugmentIconProps) {
   }, [iconUrl]);
 
   const handleError = () => {
-    if (retryCount < MAX_ICON_RETRIES) {
-      const delayMs = ICON_RETRY_DELAYS_MS[retryCount] ?? 1000;
-      setIsWaitingRetry(true);
+    if (activeState.retryCount < MAX_ICON_RETRIES) {
+      const delayMs = ICON_RETRY_DELAYS_MS[activeState.retryCount] ?? 1000;
+      const nextRetry = activeState.retryCount + 1;
+      setState({ forUrl: iconUrl, retryCount: activeState.retryCount, status: "waiting" });
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
       }
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
-        setRetryCount((prev) => prev + 1);
-        setIsWaitingRetry(false);
+        setState((prev) =>
+          prev.forUrl === iconUrl
+            ? { forUrl: iconUrl, retryCount: nextRetry, status: "idle" }
+            : prev
+        );
       }, delayMs);
     } else {
-      setHasFailed(true);
+      setState({ forUrl: iconUrl, retryCount: activeState.retryCount, status: "failed" });
     }
   };
 
   const srcWithRetry =
-    retryCount === 0
+    activeState.retryCount === 0
       ? resolvedUrl
-      : `${resolvedUrl}${resolvedUrl.includes("?") ? "&" : "?"}retry=${retryCount}`;
+      : `${resolvedUrl}${resolvedUrl.includes("?") ? "&" : "?"}retry=${activeState.retryCount}`;
 
   return (
     <div className={`aram-augment-icon-frame ${rarityClassName}`}>
-      {!resolvedUrl || hasFailed ? (
+      {!resolvedUrl || activeState.status === "failed" ? (
         <span className="aram-icon-fallback" data-testid="aram-augment-icon-fallback">
           {getAugmentInitials(name)}
         </span>
-      ) : isWaitingRetry ? (
+      ) : activeState.status === "waiting" ? (
         <span className="aram-icon-fallback" aria-hidden="true" />
       ) : (
         <img
@@ -91,7 +104,81 @@ function AugmentIcon({ iconUrl, name, rarityClassName }: AugmentIconProps) {
       )}
     </div>
   );
+});
+
+interface AramMayhemAugmentsListBodyProps {
+  augmentsLoading: boolean;
+  augmentsError: string | null;
+  currentAugments: AramAugmentEntry[];
+  onRetryAugments: () => void;
 }
+
+const AramMayhemAugmentsListBody = memo(function AramMayhemAugmentsListBody({
+  augmentsLoading,
+  augmentsError,
+  currentAugments,
+  onRetryAugments,
+}: AramMayhemAugmentsListBodyProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="aram-scroll-body" data-testid="aram-augments-list">
+      {augmentsLoading ? (
+        <div className="loading-skeleton-shell" data-testid="aram-augments-loading">
+          <div className="loading-banner">
+            <div className="spinner" />
+            <span>{t("aram.loadingAugments")}</span>
+            <LoadingDots size="sm" testId="aram-augments-loading-dots" />
+          </div>
+          <ListSkeleton rows={5} variant="augments" testId="aram-augments-skeleton" />
+        </div>
+      ) : augmentsError ? (
+        <div className="tierlist-state-box">
+          <span className="tierlist-error-text">{augmentsError}</span>
+          <button type="button" className="tierlist-retry-btn" onClick={onRetryAugments}>
+            {t("common.retry")}
+          </button>
+        </div>
+      ) : currentAugments.length === 0 ? (
+        <div className="tierlist-state-box">
+          <span>{t("aram.noAugmentsFound")}</span>
+        </div>
+      ) : (
+        currentAugments.map((aug) => {
+          const rarityInfo = getAugmentRarityInfo(aug.rarity, t);
+          return (
+            <div key={aug.id} className="aram-augment-row">
+              <AugmentIcon
+                iconUrl={aug.icon_url}
+                name={aug.name}
+                rarityClassName={rarityInfo.className}
+              />
+
+              <span className={`aram-aug-tier-badge ${getAugmentTierClass(aug.tier)}`}>
+                {getAugmentTierLabel(aug.tier)}
+              </span>
+
+              <div className="aram-augment-info">
+                <div className="aram-augment-top">
+                  <strong className="aram-augment-name">{aug.name}</strong>
+                  <span className={`augment-rarity-tag ${rarityInfo.className}`}>
+                    {rarityInfo.label}
+                  </span>
+                  {(aug.popular ?? 0) > 0 && (
+                    <span className="aram-aug-pick">
+                      {t("aram.augmentPickRate", { rate: (aug.popular ?? 0).toFixed(1) })}
+                    </span>
+                  )}
+                </div>
+                {aug.desc && <p className="aram-augment-desc">{aug.desc}</p>}
+              </div>
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+});
 
 interface AramMayhemAugmentsPanelProps {
   rarityFilter: AugmentRarityFilter;
@@ -116,7 +203,7 @@ export const AramMayhemAugmentsPanel = memo(function AramMayhemAugmentsPanel({
 }: AramMayhemAugmentsPanelProps) {
   const { t } = useTranslation();
 
-  const rarityFilterOptions = getAugmentRarityFilterOptions(t, "aram");
+  const rarityFilterOptions = useMemo(() => getAugmentRarityFilterOptions(t, "aram"), [t]);
 
   return (
     <>
@@ -150,61 +237,12 @@ export const AramMayhemAugmentsPanel = memo(function AramMayhemAugmentsPanel({
         />
       </div>
 
-      <div className="aram-scroll-body" data-testid="aram-augments-list">
-        {augmentsLoading ? (
-          <div className="loading-skeleton-shell" data-testid="aram-augments-loading">
-            <div className="loading-banner">
-              <div className="spinner" />
-              <span>{t("aram.loadingAugments")}</span>
-              <LoadingDots size="sm" testId="aram-augments-loading-dots" />
-            </div>
-            <ListSkeleton rows={5} variant="augments" testId="aram-augments-skeleton" />
-          </div>
-        ) : augmentsError ? (
-          <div className="tierlist-state-box">
-            <span className="tierlist-error-text">{augmentsError}</span>
-            <button type="button" className="tierlist-retry-btn" onClick={onRetryAugments}>
-              {t("common.retry")}
-            </button>
-          </div>
-        ) : currentAugments.length === 0 ? (
-          <div className="tierlist-state-box">
-            <span>{t("aram.noAugmentsFound")}</span>
-          </div>
-        ) : (
-          currentAugments.map((aug) => {
-            const rarityInfo = getAugmentRarityInfo(aug.rarity, t);
-            return (
-              <div key={aug.id} className="aram-augment-row">
-                <AugmentIcon
-                  iconUrl={aug.icon_url}
-                  name={aug.name}
-                  rarityClassName={rarityInfo.className}
-                />
-
-                <span className={`aram-aug-tier-badge ${getAugmentTierClass(aug.tier)}`}>
-                  {getAugmentTierLabel(aug.tier)}
-                </span>
-
-                <div className="aram-augment-info">
-                  <div className="aram-augment-top">
-                    <strong className="aram-augment-name">{aug.name}</strong>
-                    <span className={`augment-rarity-tag ${rarityInfo.className}`}>
-                      {rarityInfo.label}
-                    </span>
-                    {(aug.popular ?? 0) > 0 && (
-                      <span className="aram-aug-pick">
-                        {t("aram.augmentPickRate", { rate: (aug.popular ?? 0).toFixed(1) })}
-                      </span>
-                    )}
-                  </div>
-                  {aug.desc && <p className="aram-augment-desc">{aug.desc}</p>}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+      <AramMayhemAugmentsListBody
+        augmentsLoading={augmentsLoading}
+        augmentsError={augmentsError}
+        currentAugments={currentAugments}
+        onRetryAugments={onRetryAugments}
+      />
     </>
   );
 });

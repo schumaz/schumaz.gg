@@ -18,6 +18,18 @@ export interface MasteryFilterSortOptions {
   recentChampionIds?: ReadonlySet<number>;
 }
 
+const collatorCache = new Map<string, Intl.Collator>();
+
+function getCollator(locale: AppLocale): Intl.Collator {
+  const tag = locale === "pt_BR" ? "pt-BR" : "en-US";
+  let collator = collatorCache.get(tag);
+  if (!collator) {
+    collator = new Intl.Collator(tag);
+    collatorCache.set(tag, collator);
+  }
+  return collator;
+}
+
 export function resolveAllMasteries(profile: PlayerProfile | null): ChampionMasteryInfo[] {
   if (!profile) return [];
   if (profile.all_masteries && profile.all_masteries.length > 0) {
@@ -65,32 +77,41 @@ export function filterAndSortMasteries(
     return true;
   });
 
-  const collatorLocale = locale === "pt_BR" ? "pt-BR" : "en-US";
+  const collator = getCollator(locale);
+  const byName = (a: ChampionMasteryInfo, b: ChampionMasteryInfo) =>
+    collator.compare(a.champion_name, b.champion_name);
   const getMetaTier = (id: number) => metaMap?.get(id)?.bestTier ?? 99;
 
   return filtered.sort((a, b) => {
-    const byName = a.champion_name.localeCompare(b.champion_name, collatorLocale);
     if (sortBy === "level") {
-      return b.champion_level - a.champion_level || b.champion_points - a.champion_points || byName;
+      return (
+        b.champion_level - a.champion_level ||
+        b.champion_points - a.champion_points ||
+        byName(a, b)
+      );
     }
     if (sortBy === "recent") {
       return (
         (b.last_play_time_ms ?? 0) - (a.last_play_time_ms ?? 0) ||
         b.champion_points - a.champion_points ||
-        byName
+        byName(a, b)
       );
     }
     if (sortBy === "name") {
-      return byName || b.champion_points - a.champion_points;
+      return byName(a, b) || b.champion_points - a.champion_points;
     }
     if (sortBy === "meta") {
       return (
         getMetaTier(a.champion_id) - getMetaTier(b.champion_id) ||
         b.champion_points - a.champion_points ||
-        byName
+        byName(a, b)
       );
     }
-    return b.champion_points - a.champion_points || b.champion_level - a.champion_level || byName;
+    return (
+      b.champion_points - a.champion_points ||
+      b.champion_level - a.champion_level ||
+      byName(a, b)
+    );
   });
 }
 

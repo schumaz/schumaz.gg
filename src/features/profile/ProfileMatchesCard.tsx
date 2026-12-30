@@ -1,19 +1,14 @@
-import { Suspense, lazy, memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import "./ProfileMatches.css";
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
 import type { ItemMetadataMap } from "../../components/ui/BuildTooltips";
 import type { AugmentMetadataMap, RuneMetadataMap, SpellMetadataMap } from "../../components/ui/MatchTooltips";
-import { LoadingDots } from "../../components/ui/LoadingIndicators";
 import { SearchInput } from "../../components/ui/SearchInput";
-import { MatchRowSummary } from "./MatchRowSummary";
+import { ProfileMatchesListBody } from "./MatchCardItem";
 import { ProfileMatchesFilterSummary } from "./ProfileMatchesFilterSummary";
 import { AvailableModeItem, type ProfileChampionTarget } from "./profileHelpers";
 import { useMatchScoreboard } from "./useMatchScoreboard";
-
-const MatchScoreboardDrawer = lazy(() =>
-  import("./MatchScoreboardDrawer").then((m) => ({ default: m.MatchScoreboardDrawer }))
-);
 
 interface ProfileMatchesCardProps {
   validMatches: RecentMatchInfo[];
@@ -65,7 +60,26 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
   const scoreboard = useMatchScoreboard(isLcuConnected, resetKey, locale);
   const matchCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const lastFocusSeqRef = useRef(0);
-  const trimmedSearch = championSearch.trim();
+  const deferredSearch = useDeferredValue(championSearch);
+
+  const registerCardRef = useCallback((gameId: number, el: HTMLDivElement | null) => {
+    if (el) matchCardRefs.current.set(gameId, el);
+    else matchCardRefs.current.delete(gameId);
+  }, []);
+
+  const handleToggleExpand = useCallback((gameId: number) => {
+    setExpandedGameId((prev) => (prev === gameId ? null : gameId));
+  }, []);
+
+  const handleClearChampionSearch = useMemo(
+    () => (onChampionSearchChange ? () => onChampionSearchChange("") : undefined),
+    [onChampionSearchChange]
+  );
+
+  const expandedScoreboardEntry = useMemo(
+    () => (expandedGameId !== null ? scoreboard.getEntry(expandedGameId) : undefined),
+    [expandedGameId, scoreboard.getEntry]
+  );
 
   useEffect(() => {
     setExpandedGameId(null);
@@ -139,104 +153,32 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
           <ProfileMatchesFilterSummary
             filteredMatches={filteredMatches}
             activeMode={activeMode}
-            championSearch={championSearch}
-            onClearChampionSearch={onChampionSearchChange ? () => onChampionSearchChange("") : undefined}
+            championSearch={deferredSearch}
+            onClearChampionSearch={handleClearChampionSearch}
           />
         </div>
       </div>
 
-        <div className="matches-scroll-list" data-testid="recent-matches-list">
-          {filteredMatches.length > 0 ? (
-            filteredMatches.map((match) => {
-              const isExpanded = expandedGameId === match.game_id;
-              const resultClass = match.remake ? "remake" : match.win ? "win" : "loss";
-
-              return (
-                <div
-                  key={match.game_id}
-                  ref={(el) => {
-                    if (el) matchCardRefs.current.set(match.game_id, el);
-                    else matchCardRefs.current.delete(match.game_id);
-                  }}
-                  className={`match-card ${resultClass} ${isExpanded ? "expanded" : ""}`}
-                  data-testid={`match-item-${match.game_id}`}
-                >
-                  <div
-                    className="match-row"
-                    onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("button")) return;
-                      setExpandedGameId(isExpanded ? null : match.game_id);
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="match-row-btn"
-                      onClick={() => setExpandedGameId(isExpanded ? null : match.game_id)}
-                      aria-expanded={isExpanded}
-                      aria-label={`${match.champion_name} · ${match.game_mode_label}`}
-                    />
-                    <MatchRowSummary
-                      match={match}
-                      itemMetadata={itemMetadata}
-                      runeMetadata={runeMetadata}
-                      spellMetadata={spellMetadata}
-                      augmentMetadata={augmentMetadata}
-                      onOpenChampionBuild={onOpenChampionBuild}
-                    />
-                  </div>
-
-                  {isExpanded && (
-                    <Suspense fallback={null}>
-                      <MatchScoreboardDrawer
-                        match={match}
-                        entry={scoreboard.getEntry(match.game_id)}
-                        isLcuConnected={isLcuConnected}
-                        onRetry={() => scoreboard.retryScoreboard(match.game_id)}
-                        onOpenChampionBuild={onOpenChampionBuild}
-                      />
-                    </Suspense>
-                  )}
-                </div>
-              );
-            })
-          ) : (
-            <div className="matches-empty" data-testid="matches-empty-state">
-              <p className="text-muted">
-                {trimmedSearch
-                  ? t("profile.noMatchesSearch", { query: trimmedSearch })
-                  : t("profile.noMatchesMode")}
-              </p>
-            </div>
-          )}
-
-          {(hasMore || loadMoreError) && (
-            <div className="matches-pagination-footer">
-              {loadMoreError && (
-                <p className="matches-load-more-error" role="alert" data-testid="load-more-matches-error">
-                  {loadMoreError}
-                </p>
-              )}
-              {hasMore && (
-                <button
-                  type="button"
-                  className="matches-load-more-btn"
-                  data-testid="load-more-matches-btn"
-                  disabled={!canLoadMore || isLoadingMore}
-                  onClick={() => onLoadMore?.()}
-                >
-                  {isLoadingMore ? (
-                    <>
-                      <span>{t("profile.loadingMoreMatches")}</span>
-                      <LoadingDots variant="inline" size="sm" testId="load-more-matches-dots" />
-                    </>
-                  ) : (
-                    t("profile.loadMoreMatches")
-                  )}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
+      <ProfileMatchesListBody
+        filteredMatches={filteredMatches}
+        expandedGameId={expandedGameId}
+        expandedScoreboardEntry={expandedScoreboardEntry}
+        deferredSearch={deferredSearch}
+        isLcuConnected={isLcuConnected}
+        itemMetadata={itemMetadata}
+        runeMetadata={runeMetadata}
+        spellMetadata={spellMetadata}
+        augmentMetadata={augmentMetadata}
+        hasMore={hasMore}
+        canLoadMore={canLoadMore}
+        isLoadingMore={isLoadingMore}
+        loadMoreError={loadMoreError}
+        onLoadMore={onLoadMore}
+        registerCardRef={registerCardRef}
+        onToggleExpand={handleToggleExpand}
+        onRetryScoreboard={scoreboard.retryScoreboard}
+        onOpenChampionBuild={onOpenChampionBuild}
+      />
+    </section>
   );
 });

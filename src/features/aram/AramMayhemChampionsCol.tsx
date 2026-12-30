@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { useTranslation } from "../../i18n";
 import { AramChampionRank, AramMode } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
@@ -8,6 +8,132 @@ import { SearchInput } from "../../components/ui/SearchInput";
 import { getChampionTierClass, getChampionTierLabel } from "./aramHelpers";
 
 const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
+
+interface AramMayhemChampionRowProps {
+  champ: AramChampionRank;
+  isSelected: boolean;
+  isFavorite: boolean;
+  onToggleFavoriteChampion?: (championId: number) => void;
+  onSelectChampion: (key: string) => void;
+}
+
+export const AramMayhemChampionRow = memo(function AramMayhemChampionRow({
+  champ,
+  isSelected,
+  isFavorite,
+  onToggleFavoriteChampion,
+  onSelectChampion,
+}: AramMayhemChampionRowProps) {
+  const handleSelect = useCallback(() => {
+    onSelectChampion(champ.key);
+  }, [onSelectChampion, champ.key]);
+
+  return (
+    <div className={`aram-mayhem-champ-row ${isSelected ? "selected" : ""}`}>
+      {onToggleFavoriteChampion && (
+        <FavoriteStarButton
+          championName={champ.name}
+          championId={champ.id}
+          isFavorite={isFavorite}
+          onToggleFavoriteChampion={onToggleFavoriteChampion}
+          testId={`mayhem-fav-${champ.key}`}
+        />
+      )}
+      <button
+        type="button"
+        className={`tierlist-champ-row-main${isSelected ? " selected" : ""}`}
+        onClick={handleSelect}
+        data-testid={`mayhem-champ-${champ.key}`}
+      >
+        <span className="tierlist-rank-num">#{champ.rank}</span>
+        <div className="dd-icon-frame tierlist-champ-frame">
+          <img
+            src={resolveCachedAssetUrl(champ.icon_url)}
+            alt={champ.name}
+            className="tierlist-champ-avatar"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+        <span className="tierlist-champ-name">{champ.name}</span>
+        <span className={`tier-pill ${getChampionTierClass(champ.tier)}`}>
+          {getChampionTierLabel(champ.tier)}
+        </span>
+      </button>
+    </div>
+  );
+});
+
+interface AramMayhemChampionsListBodyProps {
+  hasChampions: boolean;
+  filteredMayhemChampions: AramChampionRank[];
+  isLoadingList: boolean;
+  listError: string | null;
+  favoritesOnly: boolean;
+  favoriteChampionIds: ReadonlySet<number>;
+  selectedChampionKey: string | null;
+  onToggleFavoriteChampion?: (championId: number) => void;
+  onSelectChampion: (key: string) => void;
+  onRetry: () => void;
+}
+
+const AramMayhemChampionsListBody = memo(function AramMayhemChampionsListBody({
+  hasChampions,
+  filteredMayhemChampions,
+  isLoadingList,
+  listError,
+  favoritesOnly,
+  favoriteChampionIds,
+  selectedChampionKey,
+  onToggleFavoriteChampion,
+  onSelectChampion,
+  onRetry,
+}: AramMayhemChampionsListBodyProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="aram-scroll-body" data-testid="aram-mayhem-champions-list">
+      {isLoadingList && !hasChampions ? (
+        <div className="loading-skeleton-shell" data-testid="aram-mayhem-champions-loading">
+          <div className="loading-banner">
+            <div className="spinner" />
+            <span>{t("aram.loadingChampions")}</span>
+            <LoadingDots size="sm" testId="aram-mayhem-champions-loading-dots" />
+          </div>
+          <ListSkeleton rows={7} variant="compact" testId="aram-mayhem-champions-skeleton" />
+        </div>
+      ) : listError && !hasChampions ? (
+        <div className="tierlist-state-box">
+          <span className="tierlist-error-text">{listError}</span>
+          <button type="button" className="tierlist-retry-btn" onClick={onRetry}>
+            {t("common.retry")}
+          </button>
+        </div>
+      ) : filteredMayhemChampions.length === 0 ? (
+        <div className="tierlist-state-box">
+          <span>
+            {favoritesOnly && favoriteChampionIds.size === 0
+              ? t("favorites.emptyList")
+              : favoritesOnly
+              ? t("favorites.emptyFiltered")
+              : t("aram.noChampFound")}
+          </span>
+        </div>
+      ) : (
+        filteredMayhemChampions.map((champ) => (
+          <AramMayhemChampionRow
+            key={champ.id}
+            champ={champ}
+            isSelected={champ.key === selectedChampionKey}
+            isFavorite={favoriteChampionIds.has(champ.id)}
+            onToggleFavoriteChampion={onToggleFavoriteChampion}
+            onSelectChampion={onSelectChampion}
+          />
+        ))
+      )}
+    </div>
+  );
+});
 
 interface AramMayhemChampionsColProps {
   currentChampions: AramChampionRank[];
@@ -41,6 +167,10 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
   onRetryTierList,
 }: AramMayhemChampionsColProps) {
   const { t } = useTranslation();
+  const hasChampions = currentChampions.length > 0;
+  const handleRetry = useCallback(() => {
+    onRetryTierList("aram_mayhem");
+  }, [onRetryTierList]);
 
   return (
     <section className="card aram-mayhem-col aram-mayhem-champions-col">
@@ -62,7 +192,7 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
             <FavoritesFilterPill
               active={favoritesOnly}
               count={favoriteChampionIds.size}
-              disabled={isLoadingList && currentChampions.length === 0}
+              disabled={isLoadingList && !hasChampions}
               onToggle={onToggleFavoritesOnly}
               testId="aram-mayhem-favorites-filter"
               className="is-compact"
@@ -71,66 +201,18 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
         </div>
       </div>
 
-      <div className="aram-scroll-body" data-testid="aram-mayhem-champions-list">
-        {isLoadingList && currentChampions.length === 0 ? (
-          <div className="loading-skeleton-shell" data-testid="aram-mayhem-champions-loading">
-            <div className="loading-banner">
-              <div className="spinner" />
-              <span>{t("aram.loadingChampions")}</span>
-              <LoadingDots size="sm" testId="aram-mayhem-champions-loading-dots" />
-            </div>
-            <ListSkeleton rows={7} variant="compact" testId="aram-mayhem-champions-skeleton" />
-          </div>
-        ) : listError && currentChampions.length === 0 ? (
-          <div className="tierlist-state-box">
-            <span className="tierlist-error-text">{listError}</span>
-            <button type="button" className="tierlist-retry-btn" onClick={() => onRetryTierList("aram_mayhem")}>
-              {t("common.retry")}
-            </button>
-          </div>
-        ) : filteredMayhemChampions.length === 0 ? (
-          <div className="tierlist-state-box">
-            <span>
-              {favoritesOnly && favoriteChampionIds.size === 0
-                ? t("favorites.emptyList")
-                : favoritesOnly
-                ? t("favorites.emptyFiltered")
-                : t("aram.noChampFound")}
-            </span>
-          </div>
-        ) : (
-          filteredMayhemChampions.map((champ) => {
-            const isSelected = champ.key === selectedChampionKey;
-            return (
-              <div key={champ.id} className={`aram-mayhem-champ-row ${isSelected ? "selected" : ""}`}>
-                {onToggleFavoriteChampion && (
-                  <FavoriteStarButton
-                    championName={champ.name}
-                    isFavorite={favoriteChampionIds.has(champ.id)}
-                    onToggle={() => onToggleFavoriteChampion(champ.id)}
-                    testId={`mayhem-fav-${champ.key}`}
-                  />
-                )}
-                <button
-                  type="button"
-                  className={`tierlist-champ-row-main${isSelected ? " selected" : ""}`}
-                  onClick={() => onSelectChampion(champ.key)}
-                  data-testid={`mayhem-champ-${champ.key}`}
-                >
-                  <span className="tierlist-rank-num">#{champ.rank}</span>
-                  <div className="dd-icon-frame tierlist-champ-frame">
-                    <img src={resolveCachedAssetUrl(champ.icon_url)} alt={champ.name} className="tierlist-champ-avatar" loading="lazy" decoding="async" />
-                  </div>
-                  <span className="tierlist-champ-name">{champ.name}</span>
-                  <span className={`tier-pill ${getChampionTierClass(champ.tier)}`}>
-                    {getChampionTierLabel(champ.tier)}
-                  </span>
-                </button>
-              </div>
-            );
-          })
-        )}
-      </div>
+      <AramMayhemChampionsListBody
+        hasChampions={hasChampions}
+        filteredMayhemChampions={filteredMayhemChampions}
+        isLoadingList={isLoadingList}
+        listError={listError}
+        favoritesOnly={favoritesOnly}
+        favoriteChampionIds={favoriteChampionIds}
+        selectedChampionKey={selectedChampionKey}
+        onToggleFavoriteChampion={onToggleFavoriteChampion}
+        onSelectChampion={onSelectChampion}
+        onRetry={handleRetry}
+      />
     </section>
   );
 });

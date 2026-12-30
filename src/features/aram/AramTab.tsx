@@ -113,18 +113,19 @@ export const AramTab = memo(function AramTab({
     return currentChampions.find((c) => c.key === selectedChampionKey) ?? null;
   }, [currentChampions, selectedChampionKey]);
 
-  const currentAugments = useMemo(() => {
+  const sortedAugments = useMemo(() => {
     if (!selectedChampionKey) return [];
-    const raw = augmentsByChampion[selectedChampionKey] ?? [];
-    const sorted = sortAugmentsBestToWorst(raw);
-    const query = normalizeChampionSearch(deferredAugmentSearch);
+    return sortAugmentsBestToWorst(augmentsByChampion[selectedChampionKey] ?? []);
+  }, [selectedChampionKey, augmentsByChampion]);
 
-    return sorted.filter((aug) => {
+  const currentAugments = useMemo(() => {
+    const query = normalizeChampionSearch(deferredAugmentSearch);
+    return sortedAugments.filter((aug) => {
       if (rarityFilter !== "all" && aug.rarity !== rarityFilter) return false;
       if (query && !normalizeChampionSearch(aug.name).includes(query)) return false;
       return true;
     });
-  }, [selectedChampionKey, augmentsByChampion, rarityFilter, deferredAugmentSearch]);
+  }, [sortedAugments, rarityFilter, deferredAugmentSearch]);
 
   const activeMayhemBuild = selectedChampionKey
     ? mayhem?.buildsByChampion?.[selectedChampionKey.trim().toLowerCase()] ?? null

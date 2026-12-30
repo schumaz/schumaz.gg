@@ -1,13 +1,12 @@
 import { memo } from "react";
 import { useTranslation } from "../../i18n";
 import { RankedChampionEntry, RankedLane, RankedTierListResponse } from "../../types";
-import { resolveCachedAssetUrl } from "../../utils/assets";
-import { FavoriteStarButton } from "../../components/ui/FavoriteControls";
 import { buildIconImg } from "../../components/ui/filterOptions";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
 import { getChampionTierClass, getChampionTierLabel } from "../../components/ui/championTier";
 import { RankedLaneFilter } from "./rankedStorage";
 import { LaneMetaItem, RankedSortBy, TierGroup } from "./rankedHelpers";
+import { RankedChampionRow } from "./RankedChampionRow";
 
 const EMPTY_CHAMPIONS: RankedChampionEntry[] = [];
 const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
@@ -53,72 +52,6 @@ export const RankedTierListCard = memo(function RankedTierListCard({
 }: RankedTierListCardProps) {
   const { t } = useTranslation();
 
-  const renderChampionRow = (champ: RankedChampionEntry, displayRank: number) => {
-    const laneInfo = laneMeta[champ.lane];
-    return (
-      <div key={`${champ.lane}-${champ.id}`} className="tierlist-champ-row">
-        {onToggleFavoriteChampion && (
-          <FavoriteStarButton
-            championName={champ.name}
-            isFavorite={favoriteChampionIds.has(champ.id)}
-            onToggle={() => onToggleFavoriteChampion(champ.id)}
-            testId={`ranked-fav-${champ.lane}-${champ.key}`}
-          />
-        )}
-        <button
-          type="button"
-          className="tierlist-champ-row-main"
-          onClick={() => onSelectChampion(champ)}
-          data-testid={`ranked-champ-${champ.lane}-${champ.key}`}
-        >
-          <span className="tierlist-rank-num">{displayRank > 0 ? `#${displayRank}` : "—"}</span>
-          <div className="dd-icon-frame tierlist-champ-frame">
-            <img src={resolveCachedAssetUrl(champ.icon_url)} alt={champ.name} className="tierlist-champ-avatar" loading="lazy" decoding="async" />
-          </div>
-          <span className="tierlist-champ-name">{champ.name}</span>
-
-          <div className="tierlist-row-stats">
-            {isAllLanes && (
-              <span
-                className="ranked-champ-lane-pill"
-                title={champ.rank > 0 ? t("ranked.rankInLaneTitle", { rank: champ.rank, lane: laneInfo.shortLabel }) : laneInfo.shortLabel}
-                data-testid={`ranked-champ-lane-${champ.lane}-${champ.key}`}
-              >
-                <span className="ranked-lane-icon-box" aria-hidden="true">
-                  {buildIconImg(laneInfo.iconUrl, `ranked-champ-lane-icon lane-${champ.lane}`)}
-                </span>
-                <span className="ranked-champ-lane-text">{laneInfo.shortLabel}</span>
-              </span>
-            )}
-            {champ.win_rate !== null && champ.win_rate !== undefined && (
-              <span className={`stat-pill ${sortBy === "win_rate" ? "is-sort-active" : ""}`}>
-                <span className="stat-pill-label">WR</span>
-                <span className={`stat-pill-val ${champ.win_rate >= 52 ? "is-high" : champ.win_rate < 48 ? "is-low" : ""}`}>
-                  {champ.win_rate.toFixed(1)}%
-                </span>
-              </span>
-            )}
-            {champ.pick_rate !== null && champ.pick_rate !== undefined && (
-              <span className={`stat-pill ${sortBy === "pick_rate" ? "is-sort-active" : ""}`}>
-                <span className="stat-pill-label">PR</span>
-                <span className="stat-pill-val">{champ.pick_rate.toFixed(1)}%</span>
-              </span>
-            )}
-            {champ.ban_rate !== null && champ.ban_rate !== undefined && (
-              <span className={`stat-pill ${sortBy === "ban_rate" ? "is-sort-active" : ""}`}>
-                <span className="stat-pill-label">BR</span>
-                <span className="stat-pill-val">{champ.ban_rate.toFixed(1)}%</span>
-              </span>
-            )}
-            <span className={`tier-pill ${getChampionTierClass(champ.tier)}`}>
-              {getChampionTierLabel(champ.tier)}
-            </span>
-          </div>
-        </button>
-      </div>
-    );
-  };
-
   const renderTierGroups = (groups: TierGroup[], scopeKey: string) => {
     let runningGlobalRank = 0;
     return groups.map((group) => (
@@ -145,7 +78,19 @@ export const RankedTierListCard = memo(function RankedTierListCard({
                 ? champ.overall_rank
                 : runningGlobalRank
               : champ.rank;
-            return renderChampionRow(champ, displayRank);
+            return (
+              <RankedChampionRow
+                key={`${champ.lane}-${champ.id}`}
+                champ={champ}
+                displayRank={displayRank}
+                isAllLanes={isAllLanes}
+                laneInfo={laneMeta[champ.lane]}
+                sortBy={sortBy}
+                isFavorite={favoriteChampionIds.has(champ.id)}
+                onToggleFavoriteChampion={onToggleFavoriteChampion}
+                onSelectChampion={onSelectChampion}
+              />
+            );
           })}
         </div>
       </div>
@@ -154,7 +99,19 @@ export const RankedTierListCard = memo(function RankedTierListCard({
 
   const renderFlatRows = () => (
     <div className="tierlist-tier-rows" data-testid="ranked-flat-sorted-list">
-      {sortedChampions.map((champ, index) => renderChampionRow(champ, index + 1))}
+      {sortedChampions.map((champ, index) => (
+        <RankedChampionRow
+          key={`${champ.lane}-${champ.id}`}
+          champ={champ}
+          displayRank={index + 1}
+          isAllLanes={isAllLanes}
+          laneInfo={laneMeta[champ.lane]}
+          sortBy={sortBy}
+          isFavorite={favoriteChampionIds.has(champ.id)}
+          onToggleFavoriteChampion={onToggleFavoriteChampion}
+          onSelectChampion={onSelectChampion}
+        />
+      ))}
     </div>
   );
 

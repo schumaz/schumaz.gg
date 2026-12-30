@@ -128,8 +128,8 @@ export function useRanked(
   );
 
   const selectChampion = useCallback(
-    (entry: RankedChampionEntry) => openChampionWithLane(entry, entry.lane, filters),
-    [filters, openChampionWithLane]
+    (entry: RankedChampionEntry) => openChampionWithLane(entry, entry.lane, latestRef.current.filters),
+    [openChampionWithLane, latestRef]
   );
 
   const openChampionShortcut = useCallback(
