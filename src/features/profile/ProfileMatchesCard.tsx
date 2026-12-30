@@ -83,7 +83,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
 
   useEffect(() => {
     setExpandedGameId(null);
-  }, [resetKey]);
+  }, [resetKey, scoreboard.clearSeq]);
 
   useEffect(() => {
     if (!focusMatchRequest || focusMatchRequest.seq === lastFocusSeqRef.current) return;

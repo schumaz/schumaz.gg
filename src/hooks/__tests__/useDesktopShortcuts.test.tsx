@@ -169,4 +169,43 @@ describe("useDesktopShortcuts & focusActiveSearchInput", () => {
     fireEvent.keyDown(window, { key: "3", ctrlKey: true });
     expect(onSelectTabIndex).not.toHaveBeenCalled();
   });
+
+  it("targets only the visible keep-alive subpanel SearchInput, ignores hidden focused inputs, and blurs search on Mouse Back", () => {
+    const onFocusSearch = vi.fn(() => focusActiveSearchInput());
+    const onBackToTierList = vi.fn(() => true);
+
+    function KeepAliveSubTabHarness() {
+      useDesktopShortcuts({
+        enabled: true,
+        onSelectTabIndex: vi.fn(),
+        onFocusSearch,
+        onBackToTierList,
+      });
+      return (
+        <div className="tab-content active-tab">
+          <div className="profile-subtab-stage" hidden aria-hidden="true">
+            <SearchInput value="" onChange={vi.fn()} placeholder="Hidden subtab" ariaLabel="Hidden subtab" />
+          </div>
+          <div className="profile-subtab-stage">
+            <SearchInput value="zed" onChange={vi.fn()} placeholder="Visible subtab" ariaLabel="Visible subtab" />
+          </div>
+        </div>
+      );
+    }
+
+    render(<KeepAliveSubTabHarness />);
+    const hiddenInput = screen.getByLabelText("Hidden subtab") as HTMLInputElement;
+    const visibleInput = screen.getByLabelText("Visible subtab") as HTMLInputElement;
+
+    // Stale focus inside a hidden keep-alive subpanel must not block `/` from focusing the visible subpanel input
+    hiddenInput.focus();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(onFocusSearch).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(visibleInput);
+
+    // Mouse Back blurs the active search input when navigation back succeeds
+    fireEvent.mouseUp(window, { button: 3 });
+    expect(onBackToTierList).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(visibleInput);
+  });
 });

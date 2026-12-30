@@ -11,8 +11,12 @@ function isBlockingModalOpen(): boolean {
   return typeof document !== "undefined" && Boolean(document.querySelector('[aria-modal="true"]'));
 }
 
+function isHiddenElement(node: Element): boolean {
+  return Boolean(node.closest('[hidden], [aria-hidden="true"], .inactive-tab'));
+}
+
 function isEditableElement(node: EventTarget | null): boolean {
-  if (!(node instanceof Element)) return false;
+  if (!(node instanceof Element) || isHiddenElement(node)) return false;
   const tag = node.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
     return true;
@@ -132,7 +136,13 @@ export function useDesktopShortcuts({
       const current = latestRef.current;
       if (!current.enabled || isBlockingModalOpen()) return;
       event.preventDefault();
-      current.onBackToTierList();
+      if (
+        current.onBackToTierList() &&
+        document.activeElement instanceof HTMLElement &&
+        isSearchInputElement(document.activeElement)
+      ) {
+        document.activeElement.blur();
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);

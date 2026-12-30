@@ -71,10 +71,19 @@
 }
 
 .profile-hero-card,
+.profile-subtab-viewport,
 .profile-subtab-stage,
 .profile-split-grid {
   position: relative;
   z-index: 1;
+}
+
+.profile-subtab-viewport {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .profile-subtab-stage {
@@ -83,6 +92,30 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Keep-alive visited subpanels: preserve DOM, state, and scroll offsets while skipping layout/paint/blur */
+.profile-subtab-stage[hidden] {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+  content-visibility: hidden;
+  contain-intrinsic-block-size: 600px;
+}
+
+.profile-subtab-stage[hidden] *,
+.profile-subtab-stage[hidden] *::before,
+.profile-subtab-stage[hidden] *::after {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+.profile-subtab-stage[hidden] .card::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .profile-subtab-stage > .profile-col {

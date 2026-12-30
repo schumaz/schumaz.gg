@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppLocale, MatchScoreboardDetail } from "../../types";
-import { profileIpc } from "../../services/ipc";
+import { profileIpc, settingsIpc } from "../../services/ipc";
+
+export const MAX_SCOREBOARD_CACHE_ENTRIES = 16;
 
 export type ScoreboardEntryState =
   | { status: "idle" | "loading" | "offline" | "error" }
@@ -15,32 +17,96 @@ function isValidScoreboardDetail(value: unknown): value is MatchScoreboardDetail
   );
 }
 
+function touchLruEntry(
+  cache: Map<number, MatchScoreboardDetail>,
+  gameId: number
+): MatchScoreboardDetail | undefined {
+  const cached = cache.get(gameId);
+  if (cached === undefined) return undefined;
+  cache.delete(gameId);
+  cache.set(gameId, cached);
+  return cached;
+}
+
+function setLruEntry(
+  cache: Map<number, MatchScoreboardDetail>,
+  gameId: number,
+  detail: MatchScoreboardDetail,
+  maxEntries: number
+): number[] {
+  if (cache.has(gameId)) {
+    cache.delete(gameId);
+  }
+  cache.set(gameId, detail);
+
+  const evictedIds: number[] = [];
+  while (cache.size > maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+    evictedIds.push(oldestKey);
+  }
+  return evictedIds;
+}
+
 /**
- * On-demand RAM-cached loader for `/lol-match-history/v1/games/{gameId}` scoreboards.
- * Deduplicates concurrent requests per `gameId` and resets cleanly on summoner/refresh/locale changes.
+ * On-demand LRU-capped RAM loader for `/lol-match-history/v1/games/{gameId}` scoreboards.
+ * Deduplicates concurrent requests per `gameId` and resets cleanly on account/refresh/locale/cache-clear events.
  */
 export function useMatchScoreboard(
   isLcuConnected: boolean,
   resetKey?: unknown,
-  locale?: AppLocale
+  locale?: AppLocale,
+  maxEntries = MAX_SCOREBOARD_CACHE_ENTRIES
 ) {
   const [entries, setEntries] = useState<Record<number, ScoreboardEntryState>>({});
+  const [clearSeq, setClearSeq] = useState(0);
   const cacheRef = useRef<Map<number, MatchScoreboardDetail>>(new Map());
   const inFlightRef = useRef<Map<number, Promise<void>>>(new Map());
   const epochRef = useRef(0);
+  const effectiveMaxEntries = Math.max(1, maxEntries);
 
-  useEffect(() => {
+  const clearCache = useCallback(() => {
     epochRef.current += 1;
     cacheRef.current.clear();
     inFlightRef.current.clear();
     setEntries({});
-  }, [resetKey, locale]);
+  }, []);
+
+  useEffect(() => {
+    clearCache();
+  }, [resetKey, locale, clearCache]);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+
+    void settingsIpc
+      .onCacheCleared((scope) => {
+        if (!active || (scope !== "builds" && scope !== "all")) return;
+        clearCache();
+        setClearSeq((prev) => prev + 1);
+      })
+      .then((dispose) => {
+        if (!active) {
+          dispose();
+          return;
+        }
+        unlisten = dispose;
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [clearCache]);
 
   const loadScoreboard = useCallback(
     async (gameId: number) => {
       if (gameId <= 0) return;
 
-      const cached = cacheRef.current.get(gameId);
+      const cached = touchLruEntry(cacheRef.current, gameId);
       if (cached) {
         setEntries((prev) =>
           prev[gameId]?.status === "ready"
@@ -74,11 +140,15 @@ export function useMatchScoreboard(
             setEntries((prev) => ({ ...prev, [gameId]: { status: "error" } }));
             return;
           }
-          cacheRef.current.set(gameId, detail);
-          setEntries((prev) => ({
-            ...prev,
-            [gameId]: { status: "ready", data: detail },
-          }));
+          const evictedIds = setLruEntry(cacheRef.current, gameId, detail, effectiveMaxEntries);
+          setEntries((prev) => {
+            const next: Record<number, ScoreboardEntryState> = { ...prev };
+            for (const evictedId of evictedIds) {
+              delete next[evictedId];
+            }
+            next[gameId] = { status: "ready", data: detail };
+            return next;
+          });
         } catch {
           if (epochRef.current === reqEpoch) {
             setEntries((prev) => ({ ...prev, [gameId]: { status: "error" } }));
@@ -93,7 +163,7 @@ export function useMatchScoreboard(
       inFlightRef.current.set(gameId, task);
       await task;
     },
-    [isLcuConnected]
+    [isLcuConnected, effectiveMaxEntries]
   );
 
   const retryScoreboard = useCallback(
@@ -122,5 +192,7 @@ export function useMatchScoreboard(
     getEntry,
     loadScoreboard,
     retryScoreboard,
+    clearCache,
+    clearSeq,
   };
 }

@@ -1,7 +1,8 @@
-import { Suspense, lazy, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
+import { FrozenTab } from "../../components/ui/FrozenTab";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { IdleIsland } from "../champ-select/IdleState";
 import {
@@ -46,6 +47,24 @@ const PROFILE_IDLE_ICON = (
   </svg>
 );
 
+function ProfileSubPanel({ id, active, children }: { id: ProfileSubTab; active: boolean; children: ReactNode }) {
+  return (
+    <FrozenTab isActive={active}>
+      <div
+        id={`profile-subpanel-${id}`}
+        role="tabpanel"
+        aria-labelledby={`profile-subtab-${id}`}
+        className="profile-subtab-stage"
+        data-testid={`profile-subpanel-${id}`}
+        hidden={!active}
+        aria-hidden={!active || undefined}
+      >
+        {children}
+      </div>
+    </FrozenTab>
+  );
+}
+
 export const ProfileTab = memo(function ProfileTab({
   summoner, profile, loading, errorMsg, onRefresh, refreshCooldownUntilMs, refreshCooldownSecs,
   isActive = true,
@@ -89,6 +108,26 @@ export const ProfileTab = memo(function ProfileTab({
   const displaySummoner = summoner ?? profile?.summoner ?? null;
   const displaySummonerId = displaySummoner?.summonerId ?? null;
   const allMasteries = useMemo(() => resolveAllMasteries(profile), [profile]);
+  const visitedSubTabsRef = useRef<Set<ProfileSubTab> | null>(null);
+  const prevSummonerIdRef = useRef(displaySummonerId);
+  if (visitedSubTabsRef.current === null) visitedSubTabsRef.current = new Set([activeSubTab]);
+
+  useLayoutEffect(() => {
+    if (prevSummonerIdRef.current !== displaySummonerId) {
+      prevSummonerIdRef.current = displaySummonerId;
+      visitedSubTabsRef.current = new Set([activeSubTab]);
+    } else {
+      visitedSubTabsRef.current?.add(activeSubTab);
+    }
+    if (typeof document !== "undefined") {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && activeEl.closest(".profile-subtab-stage[hidden]")) activeEl.blur();
+    }
+  }, [activeSubTab, displaySummonerId]);
+
+  const sameSummoner = prevSummonerIdRef.current === displaySummonerId;
+  const isSubTabVisited = (tab: ProfileSubTab): boolean =>
+    tab === activeSubTab || (sameSummoner && Boolean(visitedSubTabsRef.current?.has(tab)));
 
   useEffect(() => {
     setChampionSearch("");
@@ -151,64 +190,38 @@ export const ProfileTab = memo(function ProfileTab({
           />
           <InlineErrorAlert message={errorMsg} testId="profile-inline-error" />
 
-          <div
-            id={`profile-subpanel-${activeSubTab}`}
-            role="tabpanel"
-            aria-labelledby={`profile-subtab-${activeSubTab}`}
-            className="profile-subtab-stage"
-            data-testid={`profile-subpanel-${activeSubTab}`}
-          >
-            {activeSubTab === "overview" && (
-              <ProfileOverviewView
-                filteredMatches={filteredMatches}
-                winLossStats={winLossStats}
-                highlightedChampion={highlightedChampion}
-                activeMode={activeMode}
-                itemMetadata={pagination.itemMetadata}
-                runeMetadata={pagination.runeMetadata}
-                spellMetadata={pagination.spellMetadata}
-                augmentMetadata={pagination.augmentMetadata}
-                favoriteChampionIds={favoriteChampionIds}
-                onToggleFavoriteChampion={onToggleFavoriteChampion}
-                championMetaMap={championMetaMap}
-                onGoToMatches={handleGoToMatches}
-                onOpenChampionBuild={onOpenChampionBuild}
-                onSelectStreakMatch={handleSelectStreakMatch}
-              />
+          <div className="profile-subtab-viewport">
+            {isSubTabVisited("overview") && (
+              <ProfileSubPanel id="overview" active={activeSubTab === "overview"}>
+                <ProfileOverviewView
+                  filteredMatches={filteredMatches} winLossStats={winLossStats} highlightedChampion={highlightedChampion} activeMode={activeMode}
+                  itemMetadata={pagination.itemMetadata} runeMetadata={pagination.runeMetadata} spellMetadata={pagination.spellMetadata} augmentMetadata={pagination.augmentMetadata}
+                  favoriteChampionIds={favoriteChampionIds} onToggleFavoriteChampion={onToggleFavoriteChampion} championMetaMap={championMetaMap}
+                  onGoToMatches={handleGoToMatches} onOpenChampionBuild={onOpenChampionBuild} onSelectStreakMatch={handleSelectStreakMatch}
+                />
+              </ProfileSubPanel>
             )}
-            {activeSubTab === "matches" && (
-              <Suspense fallback={null}><ProfileMatchesCard
-                validMatches={validMatches}
-                filteredMatches={filteredMatches}
-                availableModes={availableModes}
-                activeMode={activeMode}
-                onSelectMode={handleSelectMode}
-                championSearch={championSearch}
-                onChampionSearchChange={setChampionSearch}
-                focusMatchRequest={focusMatchRequest}
-                itemMetadata={pagination.itemMetadata}
-                runeMetadata={pagination.runeMetadata}
-                spellMetadata={pagination.spellMetadata}
-                augmentMetadata={pagination.augmentMetadata}
-                isLcuConnected={summoner !== null}
-                hasMore={pagination.hasMore}
-                canLoadMore={pagination.canLoadMore && !loading}
-                isLoadingMore={pagination.isLoadingMore}
-                loadMoreError={pagination.loadMoreError}
-                onLoadMore={pagination.loadMore}
-                onOpenChampionBuild={onOpenChampionBuild}
-                resetKey={matchesResetKey}
-              /></Suspense>
+            {isSubTabVisited("matches") && (
+              <ProfileSubPanel id="matches" active={activeSubTab === "matches"}>
+                <Suspense fallback={null}><ProfileMatchesCard
+                  validMatches={validMatches} filteredMatches={filteredMatches} availableModes={availableModes} activeMode={activeMode} onSelectMode={handleSelectMode}
+                  championSearch={championSearch} onChampionSearchChange={setChampionSearch} focusMatchRequest={focusMatchRequest}
+                  itemMetadata={pagination.itemMetadata} runeMetadata={pagination.runeMetadata} spellMetadata={pagination.spellMetadata} augmentMetadata={pagination.augmentMetadata}
+                  isLcuConnected={summoner !== null} hasMore={pagination.hasMore} canLoadMore={pagination.canLoadMore && !loading}
+                  isLoadingMore={pagination.isLoadingMore} loadMoreError={pagination.loadMoreError} onLoadMore={pagination.loadMore}
+                  onOpenChampionBuild={onOpenChampionBuild} resetKey={matchesResetKey}
+                /></Suspense>
+              </ProfileSubPanel>
             )}
-            {activeSubTab === "masteries" && (
-              <Suspense fallback={null}><ProfileMasteriesView
-                masteries={allMasteries}
-                recentMatches={validMatches}
-                favoriteChampionIds={favoriteChampionIds}
-                onToggleFavoriteChampion={onToggleFavoriteChampion}
-                championMetaMap={championMetaMap}
-                onSelectChampion={onOpenChampionBuild}
-              /></Suspense>
+            {isSubTabVisited("masteries") && (
+              <ProfileSubPanel id="masteries" active={activeSubTab === "masteries"}>
+                <Suspense fallback={null}><ProfileMasteriesView
+                  key={displaySummonerId ?? "none"}
+                  masteries={allMasteries} recentMatches={validMatches}
+                  favoriteChampionIds={favoriteChampionIds} onToggleFavoriteChampion={onToggleFavoriteChampion}
+                  championMetaMap={championMetaMap} onSelectChampion={onOpenChampionBuild}
+                /></Suspense>
+              </ProfileSubPanel>
             )}
           </div>
         </div>
