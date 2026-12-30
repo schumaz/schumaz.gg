@@ -29,7 +29,7 @@ export interface LaneDistributionEntry {
   lane: RankedLane; games: number; wins: number; winRate: number; sharePercent: number;
 }
 export interface MergedProfileChampionMeta {
-  championId: number; isFavorite: boolean;
+  championId: number;
   rankedTier: number | null; rankedRank: number | null; rankedLane: RankedLane | null;
   arenaTier: number | null; arenaRank: number | null;
   aramTier: number | null; aramMayhemTier: number | null;
@@ -41,7 +41,6 @@ export interface ProfileMetaMergeInput {
   rankedTierData?: RankedTierListResponse | null;
   arenaTierData?: ArenaTierListResponse | null;
   aramTierLists?: Partial<Record<AramMode, readonly AramChampionRank[]>> | null;
-  favoriteChampionIds?: ReadonlySet<number> | readonly number[] | null;
 }
 
 function isBetterTierRank(curTier: number | null, curRank: number | null, tier: number, rank: number | null): boolean {
@@ -52,7 +51,7 @@ function isBetterTierRank(curTier: number | null, curRank: number | null, tier: 
 
 function createEmptyMeta(championId: number): MergedProfileChampionMeta {
   return {
-    championId, isFavorite: false, rankedTier: null, rankedRank: null, rankedLane: null,
+    championId, rankedTier: null, rankedRank: null, rankedLane: null,
     arenaTier: null, arenaRank: null, aramTier: null, aramMayhemTier: null, bestTier: null, isInMeta: false,
   };
 }
@@ -205,7 +204,6 @@ export function mergeProfileChampionMeta(input: ProfileMetaMergeInput): Map<numb
   }
   for (const c of input.aramTierLists?.aram ?? []) { if (c.id > 0) ensure(c.id).aramTier = normalizeChampionTier(c.tier); }
   for (const c of input.aramTierLists?.aram_mayhem ?? []) { if (c.id > 0) ensure(c.id).aramMayhemTier = normalizeChampionTier(c.tier); }
-  for (const id of input.favoriteChampionIds ?? []) { if (id > 0) ensure(id).isFavorite = true; }
   for (const e of map.values()) {
     const tiers = [e.rankedTier, e.arenaTier, e.aramTier, e.aramMayhemTier].filter((v): v is number => v !== null);
     e.bestTier = tiers.length > 0 ? Math.min(...tiers) : null;

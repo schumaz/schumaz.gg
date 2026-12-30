@@ -1,10 +1,8 @@
 import { CSSProperties, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import appIconUrl from "./assets/app-icon.png";
 import { ActiveTab, FlashKeyPreference } from "./types";
 import { injectorIpc } from "./services/ipc";
 import { I18nProvider } from "./i18n";
-import { useAppBootstrap } from "./hooks/useAppBootstrap";
 import { useAppUpdater } from "./hooks/useAppUpdater";
 import { useCacheClearInvalidation } from "./hooks/useCacheClearInvalidation";
 import { useWindowControls } from "./hooks/useWindowControls";
@@ -14,7 +12,6 @@ import { computeOrderedSpells } from "./utils/spells";
 import { ErrorBoundary, ShellErrorBoundary } from "./components/ui/ErrorBoundary";
 import { ARAM_DOCK_ICON_URL, NavigationDock } from "./components/ui/NavigationDock";
 import { isArenaBuildContext } from "./components/ui/queueContext";
-import { StartupLoadingScreen } from "./components/ui/StartupLoadingScreen";
 import { StatusDock } from "./components/ui/StatusDock";
 import { TooltipProvider } from "./components/ui/Tooltip";
 import { profileBlurPercentToPx } from "./features/settings/preferencesStorage";
@@ -26,6 +23,7 @@ import { useAram } from "./features/aram/useAram";
 import { useArena } from "./features/arena/useArena";
 import { useRanked } from "./features/ranked/useRanked";
 import { AppTabsViewport } from "./AppTabsViewport";
+import { StartupBootstrapOverlay } from "./StartupBootstrapOverlay";
 import { useAppNavigation } from "./appNavigation";
 import { FlashOnboardingModal, LanguageOnboardingModal, scheduleChampSelectTabPrefetch } from "./lazyTabs";
 
@@ -77,11 +75,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const rootEl = document.documentElement;
-    rootEl.classList.toggle("app-minimized", graphics.shellClassName === "app-minimized");
-    rootEl.classList.toggle("app-unfocused", graphics.shellClassName === "app-unfocused");
     rootEl.classList.toggle("gpu-effects-disabled", isGpuEffectsDisabled);
-    return () => rootEl.classList.remove("app-minimized", "app-unfocused", "gpu-effects-disabled");
-  }, [graphics.shellClassName, isGpuEffectsDisabled]);
+    return () => rootEl.classList.remove("gpu-effects-disabled");
+  }, [isGpuEffectsDisabled]);
 
   const updater = useAppUpdater({
     enabled: import.meta.env.MODE !== "test",
@@ -121,24 +117,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const playerProfile = usePlayerProfile(lcu.summoner, committedLocale);
 
   const startupEnabled = forceStartupLoading ?? import.meta.env.MODE !== "test";
+  const [isBooting, setIsBooting] = useState<boolean>(startupEnabled);
+  const handleBootstrapComplete = useCallback(() => setIsBooting(false), []);
   const prefersReducedMotion = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
-
-  const criticalImageUrls = useMemo(() => {
-    const urls = [appIconUrl, resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)];
-    if (prefs.wallpaperVisible && playerProfile.profile?.background_splash_url) {
-      urls.push(resolveCachedAssetUrl(playerProfile.profile.background_splash_url));
-    }
-    return urls;
-  }, [prefs.wallpaperVisible, playerProfile.profile?.background_splash_url]);
-
-  const boot = useAppBootstrap({
-    enabled: startupEnabled,
-    preferencesReady: prefs.preferencesReady,
-    lcuInitialChecked: lcu.lcuInitialChecked,
-    profileInitialReady: playerProfile.profileInitialReady,
-    criticalImageUrls,
-    reducedMotion: prefersReducedMotion || !prefs.hardwareAcceleration,
-  });
 
   const effectiveProfileUiBlurPx = prefs.wallpaperVisible ? profileBlurPercentToPx(prefs.profileBlur) : 0;
   const profileBlurOff = activeTab === "profile" && effectiveProfileUiBlurPx <= 0;
@@ -157,7 +138,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
     injectorIpc.injectSummonerSpells(ordered[1].id, ordered[0].id, cur.build?.champion_id ?? null).catch(() => {});
   }, [prefs.updatePreference, preferences.flashKey]);
 
-  const hasOnboardingOverlay = !boot.isBooting && prefs.preferencesReady && (prefs.needsLanguageOnboarding || prefs.needsFlashOnboarding);
+  const hasOnboardingOverlay = !isBooting && prefs.preferencesReady && (prefs.needsLanguageOnboarding || prefs.needsFlashOnboarding);
 
   const mainStyle = useMemo(
     () => (activeTab === "profile" ? ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties) : undefined),
@@ -167,7 +148,7 @@ function App({ forceStartupLoading }: AppProps = {}) {
   const nav = useAppNavigation({
     activeTab,
     setActiveTab: handleSelectTab,
-    shortcutsEnabled: !boot.isBooting && prefs.preferencesReady && !hasOnboardingOverlay,
+    shortcutsEnabled: !isBooting && prefs.preferencesReady && !hasOnboardingOverlay,
     ranked,
     arena,
     aram,
@@ -210,9 +191,9 @@ function App({ forceStartupLoading }: AppProps = {}) {
             activeTab={activeTab}
             profileSubTab={nav.profileSubTab}
             onSelectProfileSubTab={nav.setProfileSubTab}
-            isBooting={boot.isBooting}
+            isBooting={isBooting}
             isBlockedByOverlay={hasOnboardingOverlay}
-            disableTabTransitions={boot.isBooting || graphics.isZeroGpu || prefersReducedMotion}
+            disableTabTransitions={isBooting || graphics.isZeroGpu || prefersReducedMotion}
             prefs={prefs} lcu={lcu} playerProfile={playerProfile} ranked={ranked} arena={arena} aram={aram} updater={updater}
             onInvertSpells={handleInvertSpells} onSelectTab={handleSelectTab}
           />
@@ -227,8 +208,16 @@ function App({ forceStartupLoading }: AppProps = {}) {
             aramIconSrc={resolveCachedAssetUrl(ARAM_DOCK_ICON_URL)}
           />
 
-          {boot.isBooting ? (
-            <StartupLoadingScreen progress={boot.progress} stageKey={boot.stageKey} isExiting={boot.isExiting} />
+          {isBooting ? (
+            <StartupBootstrapOverlay
+              preferencesReady={prefs.preferencesReady}
+              lcuInitialChecked={lcu.lcuInitialChecked}
+              profileInitialReady={playerProfile.profileInitialReady}
+              wallpaperVisible={prefs.wallpaperVisible}
+              backgroundSplashUrl={playerProfile.profile?.background_splash_url}
+              reducedMotion={prefersReducedMotion || !prefs.hardwareAcceleration}
+              onComplete={handleBootstrapComplete}
+            />
           ) : !prefs.preferencesReady ? null : prefs.needsLanguageOnboarding ? (
             <Suspense fallback={null}><LanguageOnboardingModal selectedLocale={locale} onSelectLocale={prefs.previewOnboardingLocale} onConfirm={prefs.confirmLanguageOnboarding} /></Suspense>
           ) : prefs.needsFlashOnboarding ? (

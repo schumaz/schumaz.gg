@@ -76,7 +76,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── assets/                          # Ícones locais e bandeiras SVG (`flags/`, `spells/`, `app-icon.png`)
 │   ├── components/
 │   │   ├── index.ts
-│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FallbackImage, FavoriteControls, FilterDropdown*, FiltersHeader, InjectionStatusPills, InlineErrorAlert, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, TooltipProvider, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
+│   │   └── ui/                          # Componentes visuais puros (ArenaAugmentsCard, ArenaSynergiesCard, BuildSelector, BuildTooltips, ChampHeroTop, championTier, ErrorBoundary, ErrorFallbackCard, FallbackImage, FavoriteControls, FilterDropdown*, FiltersHeader, FrozenTab, InjectionStatusPills, InlineErrorAlert, ItemBlocks, LaneMatchups*, LanguageFlag, LoadingIndicators, LobbySlotsBar, MatchTooltips, Modal.css, NavigationDock, PatchProtectionIndicator, RegionFlag, RuneMayhemNotice, RunePagesSelector, RuneTree, SearchInput, SkillOrder*, SpellsBar, StartupLoadingScreen, StatusDock, Tooltip, TooltipProvider, useAnchoredPopover, useDockPillIndicator, winRate, helpers de UI)
 │   ├── features/                        # Domínios isolados (componentes, hooks, helpers, CSS e `__tests__/`)
 │   │   ├── aram/
 │   │   ├── arena/
@@ -96,6 +96,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── appNavigation.ts                 # Orquestração de navegação entre abas e roteamento contextual
 │   ├── appTabsModels.ts                 # Modelos agrupados de props para o `AppTabsViewport`
 │   ├── AppTabsViewport.tsx              # Viewport de abas conectando os domínios do shell
+│   ├── StartupBootstrapOverlay.tsx      # Overlay irmão que isola `useAppBootstrap` e `StartupLoadingScreen` do shell
 │   ├── App.tsx                          # Orquestrador raiz e overlays de inicialização/onboarding
 │   └── main.tsx                         # Entrypoint React
 └── src-tauri/                           # Cargo Workspace raiz (3 crates)

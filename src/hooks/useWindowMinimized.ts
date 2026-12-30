@@ -1,17 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isInGamePhase } from "../features/champ-select/lcuBuildActions";
 import { windowIpc, type UnlistenFn } from "../services/ipc";
 
 export type WindowGraphicsMode = "focused" | "unfocused" | "zero-gpu";
 
 export interface WindowGraphicsState {
-  mode: WindowGraphicsMode;
   isMinimizedOrHidden: boolean;
-  isWindowUnfocused: boolean;
   isInGame: boolean;
   isZeroGpu: boolean;
-  animationsPaused: boolean;
-  shellClassName: string;
+  shellClassName: "" | "app-minimized";
 }
 
 function getDocumentHidden(): boolean {
@@ -48,8 +45,25 @@ export function resolveWindowGraphicsMode(input: {
 
 export function useWindowGraphicsMode(gameflowPhase = ""): WindowGraphicsState {
   const [isDocumentHidden, setIsDocumentHidden] = useState<boolean>(getDocumentHidden);
-  const [isWindowUnfocused, setIsWindowUnfocused] = useState<boolean>(getWindowUnfocused);
   const [isWindowMinimized, setIsWindowMinimized] = useState<boolean>(false);
+
+  const isMinimizedOrHidden = isDocumentHidden || isWindowMinimized;
+  const isInGame = isInGamePhase(gameflowPhase);
+  const isZeroGpu = isMinimizedOrHidden || isInGame;
+
+  // Track focus imperatively so Alt-Tab toggles `.app-unfocused` directly on
+  // `document.documentElement` without triggering a root React re-render.
+  const isWindowUnfocusedRef = useRef<boolean>(false);
+  const isZeroGpuRef = useRef<boolean>(isZeroGpu);
+  isZeroGpuRef.current = isZeroGpu;
+
+  const syncUnfocusedClass = useCallback(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.toggle(
+      "app-unfocused",
+      !isZeroGpuRef.current && isWindowUnfocusedRef.current
+    );
+  }, []);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -71,14 +85,19 @@ export function useWindowGraphicsMode(gameflowPhase = ""): WindowGraphicsState {
     let receivedFocusEvent = false;
     let unlistenFocus: UnlistenFn | undefined;
 
+    isWindowUnfocusedRef.current = getWindowUnfocused();
+    syncUnfocusedClass();
+
     const handleBlur = () => {
       receivedFocusEvent = true;
-      setIsWindowUnfocused(true);
+      isWindowUnfocusedRef.current = true;
+      syncUnfocusedClass();
     };
 
     const handleFocus = () => {
       receivedFocusEvent = true;
-      setIsWindowUnfocused(false);
+      isWindowUnfocusedRef.current = false;
+      syncUnfocusedClass();
     };
 
     window.addEventListener("blur", handleBlur);
@@ -88,7 +107,8 @@ export function useWindowGraphicsMode(gameflowPhase = ""): WindowGraphicsState {
       .isWindowFocused()
       .then((focused) => {
         if (active && !receivedFocusEvent && focused !== null) {
-          setIsWindowUnfocused(!focused);
+          isWindowUnfocusedRef.current = !focused;
+          syncUnfocusedClass();
         }
       })
       .catch(() => {});
@@ -97,7 +117,8 @@ export function useWindowGraphicsMode(gameflowPhase = ""): WindowGraphicsState {
       .onWindowFocusChanged((focused) => {
         receivedFocusEvent = true;
         if (active) {
-          setIsWindowUnfocused(!focused);
+          isWindowUnfocusedRef.current = !focused;
+          syncUnfocusedClass();
         }
       })
       .then((fn) => {
@@ -116,8 +137,21 @@ export function useWindowGraphicsMode(gameflowPhase = ""): WindowGraphicsState {
       if (unlistenFocus) {
         unlistenFocus();
       }
+      if (typeof document !== "undefined") {
+        document.documentElement.classList.remove("app-unfocused");
+      }
     };
-  }, []);
+  }, [syncUnfocusedClass]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const rootEl = document.documentElement;
+    rootEl.classList.toggle("app-minimized", isZeroGpu);
+    syncUnfocusedClass();
+    return () => {
+      rootEl.classList.remove("app-minimized");
+    };
+  }, [isZeroGpu, syncUnfocusedClass]);
 
   useEffect(() => {
     let active = true;
@@ -159,24 +193,11 @@ export function useWindowGraphicsMode(gameflowPhase = ""): WindowGraphicsState {
     };
   }, []);
 
-  const isMinimizedOrHidden = isDocumentHidden || isWindowMinimized;
-  const isInGame = isInGamePhase(gameflowPhase);
-  const mode = resolveWindowGraphicsMode({
-    isDocumentHidden,
-    isWindowMinimized,
-    isWindowUnfocused,
-    gameflowPhase,
-  });
-
   return {
-    mode,
     isMinimizedOrHidden,
-    isWindowUnfocused,
     isInGame,
-    isZeroGpu: mode === "zero-gpu",
-    animationsPaused: mode !== "focused",
-    shellClassName:
-      mode === "zero-gpu" ? "app-minimized" : mode === "unfocused" ? "app-unfocused" : "",
+    isZeroGpu,
+    shellClassName: isZeroGpu ? "app-minimized" : "",
   };
 }
 

@@ -201,4 +201,24 @@ describe("usePreferences (MAX-10.1 StrictMode purity & ref-backed updates)", () 
       expect(onLocaleChange).toHaveBeenCalledWith("en_US");
     });
   });
+
+  it("invokes getHardwareAccelerationStatus in parallel with getAppSettings during init", async () => {
+    let resolveSettings!: (s: AppSettings) => void;
+    vi.mocked(settingsIpc.getAppSettings).mockReturnValueOnce(
+      new Promise<AppSettings>((resolve) => { resolveSettings = resolve; })
+    );
+
+    const { result } = renderHook(() => usePreferences());
+
+    expect(settingsIpc.getAppSettings).toHaveBeenCalledTimes(1);
+    expect(settingsIpc.getHardwareAccelerationStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSettings(makeIniSettings());
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.preferencesReady).toBe(true);
+    });
+  });
 });

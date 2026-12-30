@@ -1,8 +1,7 @@
-import { CSSProperties, Suspense, lazy, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
-import { profileBlurPercentToPx } from "../settings/preferencesStorage";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { IdleIsland } from "../champ-select/IdleState";
 import {
@@ -29,8 +28,6 @@ interface ProfileTabProps {
   onRefresh: () => void;
   refreshCooldownUntilMs?: number;
   refreshCooldownSecs?: number;
-  profileBlur?: number;
-  wallpaperVisible?: boolean;
   isActive?: boolean;
   activeSubTab?: ProfileSubTab;
   onSelectSubTab?: (tab: ProfileSubTab) => void;
@@ -51,7 +48,7 @@ const PROFILE_IDLE_ICON = (
 
 export const ProfileTab = memo(function ProfileTab({
   summoner, profile, loading, errorMsg, onRefresh, refreshCooldownUntilMs, refreshCooldownSecs,
-  profileBlur = 10, wallpaperVisible = true, isActive = true,
+  isActive = true,
   activeSubTab: controlledSubTab, onSelectSubTab: onSelectSubTabProp,
   savedModeFilter, onModeFilterChange, onOpenChampionBuild,
   favoriteChampionIds, onToggleFavoriteChampion, championMetaMap,
@@ -125,17 +122,13 @@ export const ProfileTab = memo(function ProfileTab({
 
   const winLossStats = useMemo(() => computeWinLossStats(filteredMatches), [filteredMatches]);
   const highlightedChampion = useMemo(() => computeHighlightedChampion(filteredMatches), [filteredMatches]);
-  const effectiveProfileUiBlurPx = wallpaperVisible ? profileBlurPercentToPx(profileBlur) : 0;
-  const isBlurOff = effectiveProfileUiBlurPx <= 0;
-  const viewStyle = useMemo(() => ({ "--profile-ui-blur": `${effectiveProfileUiBlurPx}px` } as CSSProperties), [effectiveProfileUiBlurPx]);
 
   return (
     <div
-      className={`tab-content profile-view ${isActive ? "active-tab" : "inactive-tab"}${isBlurOff ? " profile-blur-off" : ""}`}
+      className={`tab-content profile-view ${isActive ? "active-tab" : "inactive-tab"}`}
       data-tab="profile"
       data-testid="view-profile"
       aria-hidden={!isActive}
-      style={viewStyle}
     >
       {!displaySummoner ? (
         <IdleIsland testId="profile-waiting-client" mode="waiting" badge={t("profile.badge")} title={t("profile.waitingTitle")} description={t("profile.waitingDesc")} errorMsg={errorMsg} icon={PROFILE_IDLE_ICON} />

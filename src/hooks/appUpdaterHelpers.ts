@@ -118,8 +118,11 @@ export async function performUpdateCheck(
   refs: UpdaterRefs,
   actions: UpdaterActions
 ): Promise<void> {
-  const fetchedDistInfo = await updaterIpc.getDistributionInfo().catch(() => null);
-  const distInfo = fetchedDistInfo ?? refs.distributionInfoRef.current;
+  const cachedDistInfo = refs.distributionInfoRef.current;
+  const distInfo =
+    !manual && cachedDistInfo
+      ? cachedDistInfo
+      : (await updaterIpc.getDistributionInfo().catch(() => null)) ?? cachedDistInfo;
   if (!distInfo || !refs.isMountedRef.current || refs.checkSeqRef.current !== seq) {
     if (refs.isMountedRef.current && refs.checkSeqRef.current === seq) {
       actions.setUpdateState({ status: "idle" });

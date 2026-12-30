@@ -37,6 +37,10 @@ export function useFavoriteChampions() {
       .then((updated) => {
         if (seqRef.current === seq && isValidAppSettings(updated)) {
           const committed = normalizeFavoriteChampions(updated.navigation.favoriteChampions);
+          const prev = favoritesRef.current;
+          if (committed.length === prev.length && committed.every((id, i) => id === prev[i])) {
+            return;
+          }
           favoritesRef.current = committed;
           setFavoriteChampions(committed);
         }

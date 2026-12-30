@@ -27,6 +27,7 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
   const lastSummonerIdRef = useRef<number | null>(null);
   const isFetchingRef = useRef(false);
   const refreshCooldownUntilMsRef = useRef(0);
+  const initialCacheRef = useRef<{ summonerId: number; isStale: boolean } | null>(null);
   const prevLocaleRef = useRef<AppLocale>(locale);
   const localeRef = useRef<AppLocale>(locale);
   localeRef.current = locale;
@@ -80,12 +81,9 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     profileIpc
       .getCachedPlayerProfile(null)
       .then((cached) => {
-        if (
-          active &&
-          lastSummonerIdRef.current === null &&
-          summonerRef.current === null &&
-          isValidCachedProfileResult(cached)
-        ) {
+        if (active && lastSummonerIdRef.current === null && summonerRef.current === null && isValidCachedProfileResult(cached)) {
+          initialCacheRef.current = { summonerId: cached.profile.summoner.summonerId, isStale: Boolean(cached.isStale) };
+          profileRef.current = cached.profile;
           setProfile(cached.profile);
         }
       })
@@ -93,9 +91,7 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
       .finally(() => {
         if (active) setProfileInitialReady(true);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   const refreshProfile = useCallback(() => {
@@ -107,6 +103,7 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
   useEffect(() => {
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
+    initialCacheRef.current = null;
 
     const localeSeq = ++fetchSeqRef.current;
     isFetchingRef.current = false;
@@ -152,6 +149,7 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     if (summonerId === null) {
       fetchSeqRef.current += 1;
       lastSummonerIdRef.current = null;
+      initialCacheRef.current = null;
       isFetchingRef.current = false;
       refreshCooldownUntilMsRef.current = 0;
       setProfileLoading(false);
@@ -166,6 +164,13 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     setProfileLoading(false);
     setRefreshCooldownUntilMs(0);
 
+    const initialCache = initialCacheRef.current;
+    initialCacheRef.current = null;
+    const hasMatchingInitialCache =
+      initialCache !== null &&
+      initialCache.summonerId === summonerId &&
+      profileRef.current?.summoner.summonerId === summonerId;
+
     if (profileRef.current?.summoner.summonerId !== summonerId) {
       setProfile(null);
       setProfileError(null);
@@ -175,13 +180,19 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     const connectSeq = ++fetchSeqRef.current;
 
     const hydrateAndRevalidate = async () => {
+      if (hasMatchingInitialCache) {
+        setProfileError(null);
+        setProfileInitialReady(true);
+        if (initialCache.isStale && !cancelled && fetchSeqRef.current === connectSeq) {
+          await fetchProfile(false, true, false);
+        }
+        return;
+      }
+
       try {
         const cached = await profileIpc.getCachedPlayerProfile(summonerId);
         if (cancelled || fetchSeqRef.current !== connectSeq) return;
-        if (
-          isValidCachedProfileResult(cached) &&
-          cached.profile.summoner.summonerId === summonerId
-        ) {
+        if (isValidCachedProfileResult(cached) && cached.profile.summoner.summonerId === summonerId) {
           setProfile(cached.profile);
           setProfileError(null);
           setProfileInitialReady(true);
@@ -193,43 +204,31 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
         // Fall through to live fetch
       }
 
-      if (!cancelled && fetchSeqRef.current === connectSeq) {
-        await fetchProfile(false, false, true);
-      }
-      if (!cancelled) {
-        setProfileInitialReady(true);
-      }
+      if (!cancelled && fetchSeqRef.current === connectSeq) await fetchProfile(false, false, true);
+      if (!cancelled) setProfileInitialReady(true);
     };
 
     hydrateAndRevalidate();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [summonerId, fetchProfile]);
 
   // Force refresh on post-match events (`profile-refresh-requested` / `match-ended`)
   useEffect(() => {
     let disposed = false;
     let unlistenRefresh: UnlistenFn | undefined;
-    const setup = async () => {
-      try {
-        const unlisten = await profileIpc.onProfileRefreshRequested(() => {
-          if (!disposed && summonerRef.current) {
-            isFetchingRef.current = false;
-            fetchProfile(false, true, true);
-          }
-        });
-        if (disposed) {
-          unlisten?.();
-          return;
+    profileIpc
+      .onProfileRefreshRequested(() => {
+        if (!disposed && summonerRef.current) {
+          isFetchingRef.current = false;
+          fetchProfile(false, true, true);
         }
-        unlistenRefresh = unlisten;
-      } catch {
-        // Ignore in non-Tauri test environments
-      }
-    };
+      })
+      .then((unlisten) => {
+        if (disposed) unlisten?.();
+        else unlistenRefresh = unlisten;
+      })
+      .catch(() => {});
 
-    setup();
     return () => {
       disposed = true;
       unlistenRefresh?.();
@@ -237,12 +236,5 @@ export function usePlayerProfile(summoner: SummonerInfo | null, locale: AppLocal
     };
   }, [fetchProfile]);
 
-  return {
-    profile,
-    profileLoading,
-    profileError,
-    refreshCooldownUntilMs,
-    refreshProfile,
-    profileInitialReady,
-  };
+  return { profile, profileLoading, profileError, refreshCooldownUntilMs, refreshProfile, profileInitialReady };
 }

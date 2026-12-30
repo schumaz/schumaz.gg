@@ -184,12 +184,11 @@ describe("profileAnalytics", () => {
         aram: [{ id: 81, key: "Ezreal", name: "Ezreal", icon_url: "", tier: 0, rank: 1, win_rate: 54, pick_rate: 12 }],
         aram_mayhem: [{ id: 103, key: "Ahri", name: "Ahri", icon_url: "", tier: 7, rank: 50, win_rate: 47, pick_rate: 4 }],
       },
-      favoriteChampionIds: new Set([103, 999]),
     });
 
     const ahri = merged.get(103)!;
     expect(ahri).toEqual({
-      championId: 103, isFavorite: true, rankedTier: 0, rankedRank: 2, rankedLane: "mid",
+      championId: 103, rankedTier: 0, rankedRank: 2, rankedLane: "mid",
       arenaTier: 1, arenaRank: 4, aramTier: 1, aramMayhemTier: 4, bestTier: 0, isInMeta: true,
     });
     expect(resolveChampionMetaTierForMode(ahri, "ranked_solo")).toBe(0);
@@ -203,10 +202,6 @@ describe("profileAnalytics", () => {
     expect(ezreal.bestTier).toBe(0);
     expect(ezreal.isInMeta).toBe(true);
     expect(resolveChampionMetaTierForMode(ezreal, "aram_mayhem")).toBe(0);
-
-    const favOnly = merged.get(999)!;
-    expect(favOnly.isFavorite).toBe(true);
-    expect(favOnly.bestTier).toBeNull();
-    expect(favOnly.isInMeta).toBe(false);
+    expect(merged.get(999)).toBeUndefined();
   });
 });

@@ -181,4 +181,32 @@ describe("Startup Loading Screen & Bootstrap Gate (Option A)", () => {
     vi.useRealTimers();
     expect(await screen.findByTestId("language-onboarding-modal")).toBeInTheDocument();
   });
+
+  it("isolates bootstrap progress ticks inside the sibling overlay without mutating AppTabsViewport", async () => {
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "get_bootstrap_status") {
+        return Promise.resolve({ stage: "initializing", progress: 10, diskReady: false, networkReady: false });
+      }
+      return defaultAppInvokeMock(cmd, args as Record<string, unknown> | undefined);
+    });
+
+    const { container } = render(<App forceStartupLoading />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const viewportBefore = container.querySelector(".tabs-viewport");
+    expect(eventListeners["bootstrap-progress"]).toBeDefined();
+
+    await act(async () => {
+      eventListeners["bootstrap-progress"]({
+        payload: { stage: "cache", progress: 60, diskReady: false, networkReady: false },
+      });
+    });
+
+    expect(Number(screen.getByTestId("startup-progress-bar").getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(40);
+    expect(container.querySelector(".tabs-viewport")).toBe(viewportBefore);
+  });
 });

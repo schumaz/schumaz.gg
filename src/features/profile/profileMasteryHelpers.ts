@@ -54,7 +54,7 @@ export function filterAndSortMasteries(
       return false;
     }
     if (quickFilter === "favorites") {
-      return Boolean(favs?.has(m.champion_id) || metaMap?.get(m.champion_id)?.isFavorite);
+      return Boolean(favs?.has(m.champion_id));
     }
     if (quickFilter === "meta") {
       return Boolean(metaMap?.get(m.champion_id)?.isInMeta);

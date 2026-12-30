@@ -94,7 +94,7 @@ export const ProfileRecentPoolCard = memo(function ProfileRecentPoolCard({
             const modeForMeta = activeMode && activeMode !== "all" ? activeMode : entry.primaryGameModeKey;
             const metaTier = resolveChampionMetaTierForMode(meta, modeForMeta);
             const showMetaBadge = metaTier !== null && metaTier <= 1;
-            const isFavorite = favoriteChampionIds?.has(entry.championId) ?? meta?.isFavorite ?? false;
+            const isFavorite = favoriteChampionIds?.has(entry.championId) ?? false;
             const target: ProfileChampionTarget = {
               championId: entry.championId,
               championName: entry.championName,

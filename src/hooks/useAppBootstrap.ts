@@ -51,8 +51,8 @@ export function useAppBootstrap({
   const [minDurationElapsed, setMinDurationElapsed] = useState<boolean>(!enabled);
   const [networkGraceElapsed, setNetworkGraceElapsed] = useState<boolean>(!enabled);
   const [hardTimedOut, setHardTimedOut] = useState<boolean>(false);
-  const [maxProgress, setMaxProgress] = useState<number>(enabled ? 8 : 100);
 
+  const maxProgressRef = useRef<number>(enabled ? 8 : 100);
   const completionStartedRef = useRef<boolean>(!enabled);
   const reducedMotionRef = useRef<boolean>(reducedMotion);
   reducedMotionRef.current = reducedMotion;
@@ -106,36 +106,29 @@ export function useAppBootstrap({
     };
   }, [enabled]);
 
-  // 4. Preload critical UI images (re-evaluated once preferences/profile hydrate splash URLs)
+  // 4. Preload static icons immediately on mount; gate assetsReady until profile hydrates splash URLs
   const urlsKey = useMemo(
-    () =>
-      Array.from(new Set(criticalImageUrls.filter((u) => typeof u === "string" && u.length > 0))).join(
-        "|"
-      ),
+    () => Array.from(new Set(criticalImageUrls.filter((u) => typeof u === "string" && u.length > 0))).join("|"),
     [criticalImageUrls]
   );
+  const preloadedRef = useRef<Map<string, Promise<void>>>(new Map());
 
   useEffect(() => {
-    if (!enabled || assetsReady) return;
-    if (!profileInitialReady && !hardTimedOut) return;
+    if (!enabled || !urlsKey) return;
+    for (const url of urlsKey.split("|")) {
+      if (!preloadedRef.current.has(url)) preloadedRef.current.set(url, preloadImage(url));
+    }
+  }, [enabled, urlsKey]);
 
+  useEffect(() => {
+    if (!enabled || assetsReady || (!profileInitialReady && !hardTimedOut)) return;
     let active = true;
-    const finish = () => {
-      if (active) setAssetsReady(true);
-    };
+    const finish = () => { if (active) setAssetsReady(true); };
     const timeout = window.setTimeout(finish, ASSETS_PRELOAD_TIMEOUT_MS);
     const urls = urlsKey ? urlsKey.split("|") : [];
-
-    if (urls.length === 0) {
-      finish();
-    } else {
-      void Promise.all(urls.map(preloadImage)).then(finish, finish);
-    }
-
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
+    if (urls.length === 0) finish();
+    else void Promise.all(urls.map((u) => preloadedRef.current.get(u) ?? preloadImage(u))).then(finish, finish);
+    return () => { active = false; window.clearTimeout(timeout); };
   }, [enabled, assetsReady, profileInitialReady, hardTimedOut, urlsKey]);
 
   const coreReady =
@@ -184,9 +177,11 @@ export function useAppBootstrap({
     ]
   );
 
-  useEffect(() => {
-    setMaxProgress((prev) => Math.max(prev, computedProgress));
-  }, [computedProgress]);
+  const targetProgress = allReady ? 100 : computedProgress;
+  if (targetProgress > maxProgressRef.current) {
+    maxProgressRef.current = targetProgress;
+  }
+  const progress = maxProgressRef.current;
 
   const stageKey: StartupStageKey = useMemo(
     () =>
@@ -216,7 +211,6 @@ export function useAppBootstrap({
   useEffect(() => {
     if (!enabled || !allReady || completionStartedRef.current) return;
     completionStartedRef.current = true;
-    setMaxProgress(100);
 
     let completed = false;
     let unmountTimer: number | undefined;
@@ -238,5 +232,5 @@ export function useAppBootstrap({
     };
   }, [enabled, allReady]);
 
-  return { isBooting, isExiting, progress: allReady ? 100 : maxProgress, stageKey };
+  return { isBooting, isExiting, progress, stageKey };
 }

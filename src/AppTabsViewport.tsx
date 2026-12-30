@@ -3,6 +3,7 @@ import type { ActiveTab } from "./types";
 import type { useAppUpdater } from "./hooks/useAppUpdater";
 import { useTabTransition } from "./hooks/useTabTransition";
 import { TabErrorBoundary } from "./components/ui/ErrorBoundary";
+import { FrozenTab } from "./components/ui/FrozenTab";
 import type { usePreferences } from "./features/settings/usePreferences";
 import { ProfileTab } from "./features/profile/ProfileTab";
 import { useProfileMetaSummary } from "./features/profile/useProfileMetaSummary";
@@ -57,7 +58,7 @@ export function AppTabsViewport({
   const favoritesModel = useFavoritesModel(prefs);
   const settingsModels = useSettingsTabModels(prefs, updater);
   const profileMetaMap = useProfileMetaSummary(
-    activeTab === "profile", committedLocale, ranked.tierData, arena.tierData, aram.tierLists, favoritesModel.favoriteChampionIds
+    activeTab === "profile", committedLocale, ranked.tierData, arena.tierData, aram.tierLists
   );
 
   const handleOpenChampionBuild = useCallback(
@@ -92,7 +93,7 @@ export function AppTabsViewport({
       aria-hidden={isBooting || isBlockedByOverlay || undefined}
     >
       {isTabVisited("profile") && (
-        <TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={profileResetKeys}>
+        <FrozenTab isActive={activeTab === "profile"}><TabErrorBoundary tabId="profile" isActive={activeTab === "profile"} resetKeys={profileResetKeys}>
           <ProfileTab
             summoner={lcu.summoner}
             profile={playerProfile.profile}
@@ -100,8 +101,6 @@ export function AppTabsViewport({
             errorMsg={playerProfile.profileError}
             onRefresh={playerProfile.refreshProfile}
             refreshCooldownUntilMs={playerProfile.refreshCooldownUntilMs}
-            profileBlur={prefs.profileBlur}
-            wallpaperVisible={prefs.wallpaperVisible}
             isActive={activeTab === "profile"}
             activeSubTab={profileSubTab}
             onSelectSubTab={onSelectProfileSubTab}
@@ -112,11 +111,11 @@ export function AppTabsViewport({
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
             championMetaMap={profileMetaMap}
           />
-        </TabErrorBoundary>
+        </TabErrorBoundary></FrozenTab>
       )}
 
       {isTabVisited("runes") && (
-        <TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={runesResetKeys}>
+        <FrozenTab isActive={activeTab === "runes"}><TabErrorBoundary tabId="runes" isActive={activeTab === "runes"} resetKeys={runesResetKeys}>
           <Suspense fallback={null}><ChampSelectTab
             isActive={activeTab === "runes"}
             build={lcu.build}
@@ -144,10 +143,10 @@ export function AppTabsViewport({
             isFavorite={activeChampMeta.isFavorite}
             onToggleFavorite={activeChampMeta.onToggleFavorite}
           /></Suspense>
-        </TabErrorBoundary>
+        </TabErrorBoundary></FrozenTab>
       )}
       {isTabVisited("ranked") && (
-        <TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={rankedResetKeys}>
+        <FrozenTab isActive={activeTab === "ranked"}><TabErrorBoundary tabId="ranked" isActive={activeTab === "ranked"} resetKeys={rankedResetKeys}>
           <Suspense fallback={null}><RankedTab
             isActive={activeTab === "ranked"}
             filters={ranked.filters}
@@ -178,10 +177,10 @@ export function AppTabsViewport({
             favoriteChampionIds={favoritesModel.favoriteChampionIds}
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
           /></Suspense>
-        </TabErrorBoundary>
+        </TabErrorBoundary></FrozenTab>
       )}
       {isTabVisited("arena") && (
-        <TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={arenaResetKeys}>
+        <FrozenTab isActive={activeTab === "arena"}><TabErrorBoundary tabId="arena" isActive={activeTab === "arena"} resetKeys={arenaResetKeys}>
           <Suspense fallback={null}><ArenaTab
             isActive={activeTab === "arena"}
             filters={arena.filters}
@@ -206,10 +205,10 @@ export function AppTabsViewport({
             favoriteChampionIds={favoritesModel.favoriteChampionIds}
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
           /></Suspense>
-        </TabErrorBoundary>
+        </TabErrorBoundary></FrozenTab>
       )}
       {isTabVisited("aram") && (
-        <TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={aramResetKeys}>
+        <FrozenTab isActive={activeTab === "aram"}><TabErrorBoundary tabId="aram" isActive={activeTab === "aram"} resetKeys={aramResetKeys}>
           <Suspense fallback={null}><AramTab
             isActive={activeTab === "aram"}
             flashKey={preferences.flashKey}
@@ -220,10 +219,10 @@ export function AppTabsViewport({
             favoriteChampionIds={favoritesModel.favoriteChampionIds}
             onToggleFavoriteChampion={favoritesModel.onToggleFavoriteChampion}
           /></Suspense>
-        </TabErrorBoundary>
+        </TabErrorBoundary></FrozenTab>
       )}
       {isTabVisited("settings") && (
-        <TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={settingsResetKeys}>
+        <FrozenTab isActive={activeTab === "settings"}><TabErrorBoundary tabId="settings" isActive={activeTab === "settings"} resetKeys={settingsResetKeys}>
           <Suspense fallback={null}><SettingsTab
             isActive={activeTab === "settings"}
             preferences={preferences}
@@ -233,7 +232,7 @@ export function AppTabsViewport({
             updates={settingsModels.updates}
             favorites={settingsModels.favorites}
           /></Suspense>
-        </TabErrorBoundary>
+        </TabErrorBoundary></FrozenTab>
       )}
     </div>
   );

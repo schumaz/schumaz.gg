@@ -57,8 +57,13 @@ export function usePreferences(
     const initFavSeq = getFavoritesSeq();
     const initialize = async () => {
       try {
-        const settings = await fetchInitialIniSettings();
-        if (active && settings) {
+        const [settings, gpuStatus] = await Promise.all([
+          fetchInitialIniSettings(),
+          settingsIpc.getHardwareAccelerationStatus().catch(() => null),
+        ]);
+        if (!active) return;
+
+        if (settings) {
           const hydrated = extractHydratedIniSettings(settings);
           await ensureLocaleLoaded(hydrated.resolvedLocale).catch(() => {});
           if (!active) return;
@@ -82,16 +87,12 @@ export function usePreferences(
           hydrateFromIni(hydrated.hardwareAcceleration, initGpuSeq);
           hydrateFavoritesFromIni(hydrated.navigation.favoriteChampions, initFavSeq);
           if (seqRef.current.navigation === initSeq.navigation) setNavigationState(hydrated.navigation);
-        } else if (active) {
+        } else {
           await ensureLocaleLoaded(localeRef.current).catch(() => {});
+          if (!active) return;
         }
 
-        try {
-          const status = await settingsIpc.getHardwareAccelerationStatus();
-          if (active) applyGpuStatus(status, initGpuSeq);
-        } catch {
-          // Ignore in non-Tauri environments
-        }
+        if (gpuStatus) applyGpuStatus(gpuStatus, initGpuSeq);
       } finally {
         if (active) setPreferencesReady(true);
       }

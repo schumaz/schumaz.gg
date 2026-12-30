@@ -77,11 +77,13 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
       expect(screen.getByTestId("profile-wallpaper")).toBeInTheDocument();
     });
 
+    const mainEl = document.querySelector("main")!;
     const wpImg = screen.getByTestId("profile-wallpaper").querySelector("img")!;
     expect(wpImg).toHaveClass("profile-wallpaper-img");
     expect(wpImg).not.toHaveAttribute("style");
-    expect(screen.getByTestId("view-profile")).not.toHaveClass("profile-blur-off");
-    expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("3.2px");
+    expect(mainEl).not.toHaveClass("profile-blur-off");
+    expect(mainEl.style.getPropertyValue("--profile-ui-blur")).toBe("3.2px");
+    expect(screen.getByTestId("view-profile")).not.toHaveAttribute("style");
     expect(screen.getByTestId("winloss-chart-card")).not.toHaveAttribute("style");
     expect(document.querySelector("main.has-profile-wallpaper")).toBeInTheDocument();
 
@@ -104,8 +106,9 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     expect(wpImgAfter).toBe(wpImg);
     expect(wpImgAfter).toHaveClass("profile-wallpaper-img");
     expect(wpImgAfter).not.toHaveAttribute("style");
-    expect(screen.getByTestId("view-profile")).not.toHaveClass("profile-blur-off");
-    expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("32px");
+    expect(mainEl).not.toHaveClass("profile-blur-off");
+    expect(mainEl.style.getPropertyValue("--profile-ui-blur")).toBe("32px");
+    expect(screen.getByTestId("view-profile")).not.toHaveAttribute("style");
     expect(screen.getByTestId("winloss-chart-card")).not.toHaveAttribute("style");
 
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
@@ -121,9 +124,9 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     fireEvent.change(zeroInput, { target: { value: "0" } });
     fireEvent.keyDown(zeroInput, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: /^perfil$/i }));
-    expect(screen.getByTestId("view-profile")).toHaveClass("profile-blur-off");
-    expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("0px");
-    expect(document.querySelector("main.profile-blur-off")).toBeInTheDocument();
+    expect(mainEl).toHaveClass("profile-blur-off");
+    expect(mainEl.style.getPropertyValue("--profile-ui-blur")).toBe("0px");
+    expect(screen.getByTestId("view-profile")).not.toHaveAttribute("style");
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     fireEvent.click(screen.getByTestId("wallpaper-visible-toggle"));
@@ -131,8 +134,8 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     fireEvent.click(screen.getByRole("button", { name: /^perfil$/i }));
     expect(screen.queryByTestId("profile-wallpaper")).not.toBeInTheDocument();
     expect(document.querySelector("main.has-profile-wallpaper")).not.toBeInTheDocument();
-    expect(screen.getByTestId("view-profile")).toHaveClass("profile-blur-off");
-    expect(screen.getByTestId("view-profile").style.getPropertyValue("--profile-ui-blur")).toBe("0px");
+    expect(mainEl).toHaveClass("profile-blur-off");
+    expect(mainEl.style.getPropertyValue("--profile-ui-blur")).toBe("0px");
 
     const refreshBtn = screen.getByTestId("refresh-profile-btn");
     await act(async () => {

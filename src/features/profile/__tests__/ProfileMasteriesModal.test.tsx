@@ -63,7 +63,6 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
         { champion_id: 103, ranked_tier: 0, ranked_rank: 1, ranked_lane: "mid", arena_tier: null, arena_rank: null, aram_tier: null, aram_mayhem_tier: null },
         { champion_id: 238, ranked_tier: 1, ranked_rank: 4, ranked_lane: "mid", arena_tier: null, arena_rank: null, aram_tier: null, aram_mayhem_tier: null },
       ],
-      favoriteChampionIds: new Set([103, 64]),
     });
 
     render(

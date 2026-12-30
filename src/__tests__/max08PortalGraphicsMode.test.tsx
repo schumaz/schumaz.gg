@@ -88,6 +88,9 @@ describe("MAX-08.1 documentElement graphics class sync and Portal overlay covera
       expect(eventListeners["window-minimized-changed"]).toBeDefined();
     });
 
+    const toggleSpy = vi.spyOn(document.documentElement.classList, "toggle");
+    const removeSpy = vi.spyOn(document.documentElement.classList, "remove");
+
     act(() => {
       window.dispatchEvent(new Event("blur"));
     });
@@ -107,6 +110,12 @@ describe("MAX-08.1 documentElement graphics class sync and Portal overlay covera
     expect(document.documentElement).not.toHaveClass("app-minimized");
     expect(document.documentElement).not.toHaveClass("app-unfocused");
     expect(document.documentElement).toHaveClass("gpu-effects-disabled");
+
+    // Isolating gpu-effects-disabled ensures focus/minimize transitions never toggle or remove it
+    expect(toggleSpy).not.toHaveBeenCalledWith("gpu-effects-disabled", expect.anything());
+    expect(removeSpy.mock.calls.flat()).not.toContain("gpu-effects-disabled");
+    toggleSpy.mockRestore();
+    removeSpy.mockRestore();
 
     unmount();
     expect(document.documentElement).not.toHaveClass("app-minimized");

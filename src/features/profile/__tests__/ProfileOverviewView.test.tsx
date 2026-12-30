@@ -45,7 +45,6 @@ describe("FEAT-05.6 — ProfileOverviewView Executive Bento Dashboard", () => {
         { champion_id: 103, ranked_tier: 0, ranked_rank: 1, ranked_lane: "mid", arena_tier: 1, arena_rank: 5, aram_tier: 1, aram_mayhem_tier: 1 },
         { champion_id: 238, ranked_tier: 1, ranked_rank: 4, ranked_lane: "mid", arena_tier: 2, arena_rank: 20, aram_tier: 2, aram_mayhem_tier: 2 },
       ],
-      favoriteChampionIds: new Set([103]),
     });
 
     render(

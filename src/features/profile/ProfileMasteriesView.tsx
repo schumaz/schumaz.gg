@@ -82,7 +82,7 @@ export const ProfileMasteriesView = memo(function ProfileMasteriesView({
     let favorites = 0; let inMeta = 0; let recent = 0;
     for (const m of masteries) {
       const meta = championMetaMap?.get(m.champion_id);
-      if (favoriteChampionIds?.has(m.champion_id) || meta?.isFavorite) favorites += 1;
+      if (favoriteChampionIds?.has(m.champion_id)) favorites += 1;
       if (meta?.isInMeta) inMeta += 1;
       if (recentChampionIds.has(m.champion_id)) recent += 1;
     }
@@ -172,7 +172,7 @@ export const ProfileMasteriesView = memo(function ProfileMasteriesView({
           <div className="masteries-catalog-grid">
             {visibleMasteries.map((mastery) => {
               const meta = championMetaMap?.get(mastery.champion_id);
-              const isFavorite = favoriteChampionIds?.has(mastery.champion_id) ?? meta?.isFavorite ?? false;
+              const isFavorite = favoriteChampionIds?.has(mastery.champion_id) ?? false;
               return (
                 <ProfileMasteryCatalogCard
                   key={mastery.champion_id}

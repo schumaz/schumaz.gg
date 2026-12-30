@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useAppUpdater } from "../hooks/useAppUpdater";
 import {
+  performUpdateCheck,
   runBackgroundDownload,
   type UpdaterActions,
   type UpdaterRefs,
@@ -185,5 +186,18 @@ describe("useAppUpdater — downloadStartedRef & silent vs manual errors", () =>
     });
     expect(result.current.lastCheckResult).toBe("error");
     expect(result.current.updateState).toEqual({ status: "idle" });
+  });
+
+  it("reuses cached distributionInfoRef on automatic checks and refetches on manual checks", async () => {
+    const distSpy = vi.spyOn(updaterIpc, "getDistributionInfo").mockResolvedValue(makeDistInfo({ currentVersion: "0.9.0" }));
+    vi.spyOn(updaterIpc, "probeForUpdate").mockResolvedValue(makeProbe({ status: "up-to-date", latestVersion: null }));
+    const refs = createRefs(null);
+    const actions = createActions();
+
+    await performUpdateCheck(false, 1, refs, actions);
+    expect(distSpy).not.toHaveBeenCalled();
+
+    await performUpdateCheck(true, 1, refs, actions);
+    expect(distSpy).toHaveBeenCalledTimes(1);
   });
 });

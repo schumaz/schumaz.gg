@@ -63,6 +63,7 @@ describe("useWindowGraphicsMode, useWindowMinimized, and NavigationDock animatio
       get: () => "visible",
     });
     document.hasFocus = vi.fn(() => true);
+    document.documentElement.classList.remove("app-minimized", "app-unfocused");
   });
 
   afterEach(() => {
@@ -73,77 +74,99 @@ describe("useWindowGraphicsMode, useWindowMinimized, and NavigationDock animatio
       delete (document as unknown as Record<string, unknown>).visibilityState;
     }
     document.hasFocus = originalHasFocus;
+    document.documentElement.classList.remove("app-minimized", "app-unfocused");
   });
 
-  it("separates focused, unfocused side-by-side, and zero-gpu states across events and gameflow phases", async () => {
+  it("toggles .app-unfocused directly on documentElement without re-rendering and tracks zero-gpu state", async () => {
+    let renderCount = 0;
     const { result, rerender, unmount } = renderHook(
-      ({ phase }: { phase?: string }) => useWindowGraphicsMode(phase),
+      ({ phase }: { phase?: string }) => {
+        renderCount += 1;
+        return useWindowGraphicsMode(phase);
+      },
       { initialProps: { phase: "Lobby" } }
     );
-    expect(result.current.mode).toBe("focused");
     expect(result.current.isZeroGpu).toBe(false);
-    expect(result.current.animationsPaused).toBe(false);
     expect(result.current.shellClassName).toBe("");
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
+    expect(document.documentElement).not.toHaveClass("app-minimized");
 
     await waitFor(() => {
       expect(listeners["window-minimized-changed"]).toBeDefined();
     });
 
-    // Side-by-side focus loss enters "unfocused" (pauses decorative dock beam, keeps glass/spinners)
+    const rendersBeforeAltTab = renderCount;
+
+    // Alt-Tab focus loss toggles .app-unfocused directly on <html> with zero React re-renders
     act(() => {
       window.dispatchEvent(new Event("blur"));
     });
-    expect(result.current.mode).toBe("unfocused");
+    expect(renderCount).toBe(rendersBeforeAltTab);
     expect(result.current.isZeroGpu).toBe(false);
-    expect(result.current.animationsPaused).toBe(true);
-    expect(result.current.shellClassName).toBe("app-unfocused");
+    expect(result.current.shellClassName).toBe("");
+    expect(document.documentElement).toHaveClass("app-unfocused");
+    expect(document.documentElement).not.toHaveClass("app-minimized");
 
-    // Focused back
+    // Alt-Tab back removes .app-unfocused with zero React re-renders
     act(() => {
       window.dispatchEvent(new Event("focus"));
     });
-    expect(result.current.mode).toBe("focused");
-    expect(result.current.shellClassName).toBe("");
+    expect(renderCount).toBe(rendersBeforeAltTab);
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
 
-    // Minimized via Tauri window event -> zero-gpu
+    // Blur then minimize -> zero-gpu replaces .app-unfocused with .app-minimized
     act(() => {
+      window.dispatchEvent(new Event("blur"));
       listeners["window-minimized-changed"]({ payload: true });
     });
-    expect(result.current.mode).toBe("zero-gpu");
     expect(result.current.isZeroGpu).toBe(true);
     expect(result.current.shellClassName).toBe("app-minimized");
+    expect(document.documentElement).toHaveClass("app-minimized");
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
 
-    // Restored via Tauri window event -> focused
+    // Restored while still unfocused -> restores .app-unfocused until focus returns
     act(() => {
       listeners["window-minimized-changed"]({ payload: false });
     });
-    expect(result.current.mode).toBe("focused");
+    expect(result.current.isZeroGpu).toBe(false);
+    expect(document.documentElement).not.toHaveClass("app-minimized");
+    expect(document.documentElement).toHaveClass("app-unfocused");
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
 
     // Hidden via document visibilitychange -> zero-gpu
     act(() => {
       setDocumentVisibility("hidden");
     });
-    expect(result.current.mode).toBe("zero-gpu");
+    expect(result.current.isZeroGpu).toBe(true);
+    expect(document.documentElement).toHaveClass("app-minimized");
 
     act(() => {
       setDocumentVisibility("visible");
     });
-    expect(result.current.mode).toBe("focused");
+    expect(result.current.isZeroGpu).toBe(false);
+    expect(document.documentElement).not.toHaveClass("app-minimized");
 
     // Active game phases -> zero-gpu even while visible and focused
     for (const phase of ["GameStart", "InProgress", "Reconnect"]) {
       rerender({ phase });
-      expect(result.current.mode).toBe("zero-gpu");
       expect(result.current.isInGame).toBe(true);
       expect(result.current.isZeroGpu).toBe(true);
+      expect(document.documentElement).toHaveClass("app-minimized");
     }
 
     rerender({ phase: "WaitingForStats" });
-    expect(result.current.mode).toBe("focused");
     expect(result.current.isInGame).toBe(false);
+    expect(result.current.isZeroGpu).toBe(false);
+    expect(document.documentElement).not.toHaveClass("app-minimized");
 
     unmount();
     expect(listeners["window-minimized-changed"]).toBeUndefined();
+    expect(document.documentElement).not.toHaveClass("app-minimized");
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
   });
 
   it("keeps useWindowMinimized false when merely unfocused side-by-side", () => {
@@ -153,9 +176,12 @@ describe("useWindowGraphicsMode, useWindowMinimized, and NavigationDock animatio
       { initialProps: { phase: "ChampSelect" } }
     );
     expect(result.current).toBe(false);
+    expect(document.documentElement).toHaveClass("app-unfocused");
 
     rerender({ phase: "InProgress" });
     expect(result.current).toBe(true);
+    expect(document.documentElement).toHaveClass("app-minimized");
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
 
     expect(
       resolveWindowGraphicsMode({
@@ -176,35 +202,39 @@ describe("useWindowGraphicsMode, useWindowMinimized, and NavigationDock animatio
     expect(container.querySelector(".dock-beam-glow")).not.toBeInTheDocument();
   });
 
-  it("syncs unfocused mode from native Tauri onFocusChanged and initial isFocused state", async () => {
+  it("syncs .app-unfocused from native Tauri onFocusChanged and initial isFocused without re-rendering", async () => {
     (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
     mockIsFocused.mockResolvedValueOnce(false);
     mockIsMinimized.mockResolvedValueOnce(false);
 
-    const { result, unmount } = renderHook(() => useWindowGraphicsMode("Lobby"));
+    let renderCount = 0;
+    const { result, unmount } = renderHook(() => {
+      renderCount += 1;
+      return useWindowGraphicsMode("Lobby");
+    });
 
     await waitFor(() => {
-      expect(result.current.mode).toBe("unfocused");
+      expect(document.documentElement).toHaveClass("app-unfocused");
     });
-    expect(result.current.animationsPaused).toBe(true);
-    expect(result.current.shellClassName).toBe("app-unfocused");
+    expect(result.current.isZeroGpu).toBe(false);
+    expect(result.current.shellClassName).toBe("");
     expect(focusChangedHandler).toBeDefined();
+    const rendersAfterMount = renderCount;
 
     act(() => {
       focusChangedHandler?.({ payload: true });
     });
-    expect(result.current.mode).toBe("focused");
-    expect(result.current.animationsPaused).toBe(false);
-    expect(result.current.shellClassName).toBe("");
+    expect(renderCount).toBe(rendersAfterMount);
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
 
     act(() => {
       focusChangedHandler?.({ payload: false });
     });
-    expect(result.current.mode).toBe("unfocused");
-    expect(result.current.animationsPaused).toBe(true);
-    expect(result.current.shellClassName).toBe("app-unfocused");
+    expect(renderCount).toBe(rendersAfterMount);
+    expect(document.documentElement).toHaveClass("app-unfocused");
 
     unmount();
     expect(mockFocusUnlisten).toHaveBeenCalledTimes(1);
+    expect(document.documentElement).not.toHaveClass("app-unfocused");
   });
 });
