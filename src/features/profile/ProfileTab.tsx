@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
 import { PlayerProfile, SummonerInfo } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
@@ -6,20 +6,13 @@ import { FrozenTab } from "../../components/ui/FrozenTab";
 import { InlineErrorAlert } from "../../components/ui/InlineErrorAlert";
 import { IdleIsland } from "../champ-select/IdleState";
 import {
-  computeAvailableModes,
-  computeHighlightedChampion,
-  computeWinLossStats,
-  filterValidMatchList,
-  type MergedProfileChampionMeta,
-  type ProfileChampionTarget,
-  resolveAllMasteries,
+  computeAvailableModes, computeHighlightedChampion, computeWinLossStats,
+  filterValidMatchList, type MergedProfileChampionMeta, type ProfileChampionTarget, resolveAllMasteries,
 } from "./profileHelpers";
 import { ProfileHeroCard, type ProfileSubTab } from "./ProfileHeroCard";
 import { ProfileOverviewView } from "./ProfileOverviewView";
+import { ProfileMatchesCard, ProfileMasteriesView, prefetchProfileSubTab, scheduleProfileSubTabsWarmup } from "./profileSubTabs";
 import { useMatchHistoryPagination } from "./useMatchHistoryPagination";
-
-const ProfileMatchesCard = lazy(() => import("./ProfileMatchesCard").then((m) => ({ default: m.ProfileMatchesCard })));
-const ProfileMasteriesView = lazy(() => import("./ProfileMasteriesView").then((m) => ({ default: m.ProfileMasteriesView })));
 
 interface ProfileTabProps {
   summoner: SummonerInfo | null;
@@ -83,10 +76,8 @@ export const ProfileTab = memo(function ProfileTab({
   const activeSubTab = controlledSubTab ?? internalSubTab;
   const selectSubTab = useCallback(
     (next: ProfileSubTab) => {
-      startTransition(() => {
-        if (onSelectSubTabProp) onSelectSubTabProp(next);
-        else setInternalSubTab(next);
-      });
+      if (onSelectSubTabProp) onSelectSubTabProp(next);
+      else setInternalSubTab(next);
     },
     [onSelectSubTabProp]
   );
@@ -109,6 +100,7 @@ export const ProfileTab = memo(function ProfileTab({
   const displaySummonerId = displaySummoner?.summonerId ?? null;
   const allMasteries = useMemo(() => resolveAllMasteries(profile), [profile]);
   const visitedSubTabsRef = useRef<Set<ProfileSubTab> | null>(null);
+  const [warmedSubTabs, setWarmedSubTabs] = useState<ReadonlySet<ProfileSubTab>>(() => new Set());
   const prevSummonerIdRef = useRef(displaySummonerId);
   if (visitedSubTabsRef.current === null) visitedSubTabsRef.current = new Set([activeSubTab]);
 
@@ -116,6 +108,7 @@ export const ProfileTab = memo(function ProfileTab({
     if (prevSummonerIdRef.current !== displaySummonerId) {
       prevSummonerIdRef.current = displaySummonerId;
       visitedSubTabsRef.current = new Set([activeSubTab]);
+      setWarmedSubTabs(new Set());
     } else {
       visitedSubTabsRef.current?.add(activeSubTab);
     }
@@ -125,9 +118,32 @@ export const ProfileTab = memo(function ProfileTab({
     }
   }, [activeSubTab, displaySummonerId]);
 
+  const handleWarmSubTab = useCallback((tab: ProfileSubTab) => {
+    if (visitedSubTabsRef.current?.has(tab)) return;
+    startTransition(() => {
+      setWarmedSubTabs((prev) => {
+        if (prev.has(tab)) return prev;
+        const next = new Set(prev);
+        next.add(tab);
+        return next;
+      });
+    });
+  }, []);
+
+  const hasProfile = profile !== null;
+  useEffect(
+    () =>
+      scheduleProfileSubTabsWarmup({
+        enabled: isActive && displaySummonerId !== null && hasProfile && !loading,
+        onWarmTab: handleWarmSubTab,
+      }),
+    [isActive, displaySummonerId, hasProfile, loading, handleWarmSubTab]
+  );
+
   const sameSummoner = prevSummonerIdRef.current === displaySummonerId;
   const isSubTabVisited = (tab: ProfileSubTab): boolean =>
-    tab === activeSubTab || (sameSummoner && Boolean(visitedSubTabsRef.current?.has(tab)));
+    tab === activeSubTab ||
+    (sameSummoner && (Boolean(visitedSubTabsRef.current?.has(tab)) || warmedSubTabs.has(tab)));
 
   useEffect(() => {
     setChampionSearch("");
@@ -185,6 +201,7 @@ export const ProfileTab = memo(function ProfileTab({
             onRefresh={handleRefresh}
             activeSubTab={activeSubTab}
             onSelectSubTab={selectSubTab}
+            onPrefetchSubTab={prefetchProfileSubTab}
             matchesCount={validMatches.length}
             masteriesCount={allMasteries.length}
           />

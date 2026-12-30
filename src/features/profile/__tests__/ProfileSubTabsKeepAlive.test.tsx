@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { I18nProvider } from "../../../i18n";
 import { focusActiveSearchInput } from "../../../components/ui/searchInputFocus";
+import { ProfileHeroCard } from "../ProfileHeroCard";
 import { ProfileTab } from "../ProfileTab";
+import { resetProfileSubTabPrefetchCacheForTest } from "../profileSubTabs";
 import profileTabCss from "../ProfileTab.css?raw";
 import { mockProfile, mockSummoner } from "./profileFixtures";
 import { make5v5ScoreboardDetail } from "./scoreboardFixtures";
@@ -131,5 +133,76 @@ describe("MAX-09.1 — Profile sub-tabs lazy-mount keep-alive", () => {
     expect(profileTabCss).toMatch(
       /\.profile-subtab-stage\[hidden\]\s+\.card::before\s*\{[^}]*backdrop-filter:\s*none\s*!important;/
     );
+  });
+
+  it("warms parked matches then masteries panels sequentially during idle time and skips warmup while inactive/loading", async () => {
+    vi.useFakeTimers();
+    resetProfileSubTabPrefetchCacheForTest();
+    try {
+      const baseProps = { summoner: mockSummoner, profile: mockProfile, errorMsg: null, onRefresh: vi.fn() };
+      const renderTab = (isActive: boolean, loading: boolean) => (
+        <I18nProvider locale="pt_BR"><ProfileTab {...baseProps} isActive={isActive} loading={loading} /></I18nProvider>
+      );
+      const { rerender } = render(renderTab(false, false));
+
+      // Inactive or loading Profile tab defers warm-mount
+      await act(async () => { vi.advanceTimersByTime(600); });
+      expect(screen.queryByTestId("profile-subpanel-matches")).not.toBeInTheDocument();
+      rerender(renderTab(true, true));
+      await act(async () => { vi.advanceTimersByTime(600); });
+      expect(screen.queryByTestId("profile-subpanel-matches")).not.toBeInTheDocument();
+
+      // Active & loaded: step 1 warms matches parked hidden; step 2 warms masteries parked hidden
+      rerender(renderTab(true, false));
+      expect(screen.queryByTestId("profile-subpanel-matches")).not.toBeInTheDocument();
+
+      await act(async () => { vi.advanceTimersByTime(250); });
+      const matchesPanel = screen.getByTestId("profile-subpanel-matches");
+      expect(matchesPanel).toHaveAttribute("hidden");
+      expect(matchesPanel).toHaveAttribute("aria-hidden", "true");
+      expect(screen.queryByTestId("profile-subpanel-masteries")).not.toBeInTheDocument();
+
+      await act(async () => { vi.advanceTimersByTime(250); });
+      const masteriesPanel = screen.getByTestId("profile-subpanel-masteries");
+      expect(masteriesPanel).toHaveAttribute("hidden");
+      expect(masteriesPanel).toHaveAttribute("aria-hidden", "true");
+
+      // Clicking sub-tabs reveals the exact warm-mounted DOM nodes without remounting
+      fireEvent.click(screen.getByTestId("profile-subtab-matches"));
+      expect(screen.getByTestId("profile-subpanel-matches")).toBe(matchesPanel);
+      expect(matchesPanel).not.toHaveAttribute("hidden");
+      fireEvent.click(screen.getByTestId("profile-subtab-masteries"));
+      expect(screen.getByTestId("profile-subpanel-masteries")).toBe(masteriesPanel);
+      expect(masteriesPanel).not.toHaveAttribute("hidden");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("triggers onPrefetchSubTab on pointer enter and focus for matches and masteries only", () => {
+    const onPrefetchSubTab = vi.fn();
+    render(
+      <I18nProvider locale="pt_BR">
+        <ProfileHeroCard
+          summoner={mockSummoner}
+          displaySummoner={mockSummoner}
+          profile={mockProfile}
+          loading={false}
+          onRefresh={vi.fn()}
+          activeSubTab="overview"
+          onSelectSubTab={vi.fn()}
+          onPrefetchSubTab={onPrefetchSubTab}
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.pointerEnter(screen.getByTestId("profile-subtab-overview"));
+    fireEvent.focus(screen.getByTestId("profile-subtab-overview"));
+    expect(onPrefetchSubTab).not.toHaveBeenCalled();
+
+    fireEvent.pointerEnter(screen.getByTestId("profile-subtab-matches"));
+    fireEvent.focus(screen.getByTestId("profile-subtab-masteries"));
+    expect(onPrefetchSubTab).toHaveBeenNthCalledWith(1, "matches");
+    expect(onPrefetchSubTab).toHaveBeenNthCalledWith(2, "masteries");
   });
 });

@@ -43,6 +43,7 @@ interface ProfileHeroCardProps {
   onRefresh: () => void;
   activeSubTab?: ProfileSubTab;
   onSelectSubTab?: (tab: ProfileSubTab) => void;
+  onPrefetchSubTab?: (tab: ProfileSubTab) => void;
   matchesCount?: number;
   masteriesCount?: number;
 }
@@ -57,6 +58,7 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
   onRefresh,
   activeSubTab = "overview",
   onSelectSubTab,
+  onPrefetchSubTab,
   matchesCount = 0,
   masteriesCount = 0,
 }: ProfileHeroCardProps) {
@@ -198,6 +200,8 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
                     tabIndex={isSelected ? 0 : -1}
                     className={`profile-subtab-btn${isSelected ? " active" : ""}`}
                     data-testid={`profile-subtab-${tab}`}
+                    onPointerEnter={onPrefetchSubTab && tab !== "overview" ? () => onPrefetchSubTab(tab) : undefined}
+                    onFocus={onPrefetchSubTab && tab !== "overview" ? () => onPrefetchSubTab(tab) : undefined}
                     onClick={() => onSelectSubTab(tab)}
                   >
                     {SUBTAB_ICONS[tab]}
