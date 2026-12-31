@@ -3,6 +3,7 @@ use super::skills::ChampionAbilityMetadata;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// Dynamic item classifications parsed from DataDragon `item.json` for a patch.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -132,6 +133,31 @@ pub struct SpellMetadata {
 /// Incrementing this automatically triggers a background DataDragon refresh for cached patches.
 pub const DDRAGON_ITEM_TOOLTIPS_VERSION: u8 = 2;
 
+mod arc_item_classifications {
+    use super::ItemClassificationCache;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::sync::Arc;
+
+    pub fn serialize<S>(
+        value: &Arc<ItemClassificationCache>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        value.as_ref().serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D>(
+        deserializer: D,
+    ) -> Result<Arc<ItemClassificationCache>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        ItemClassificationCache::deserialize(deserializer).map(Arc::new)
+    }
+}
+
 /// In-memory cache holding champion, rune, spell, item, and Arena augment metadata from DataDragon/CDragon.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct DataDragonCache {
@@ -152,6 +178,6 @@ pub struct DataDragonCache {
     pub champion_profiles: HashMap<i32, ChampionProfile>,
     #[serde(default)]
     pub rune_trees: Vec<RuneTreeCatalog>,
-    #[serde(default)]
-    pub item_classifications: ItemClassificationCache,
+    #[serde(default, with = "arc_item_classifications")]
+    pub item_classifications: Arc<ItemClassificationCache>,
 }

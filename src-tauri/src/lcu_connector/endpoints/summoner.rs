@@ -42,17 +42,10 @@ impl LcuConnection {
     pub async fn get_current_summoner_with_puuid(
         &self,
     ) -> Result<(SummonerInfo, Option<String>), String> {
-        let val = self
-            .get_json_required(CURRENT_SUMMONER_ENDPOINT, "current summoner")
+        let raw: LcuCurrentSummonerRaw = self
+            .get_typed_required(CURRENT_SUMMONER_ENDPOINT, "current summoner")
             .await?;
-
-        let info = parse_summoner_value(&val)?;
-        let puuid = val
-            .get("puuid")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        Ok((info, puuid))
+        Ok(raw.into_summoner_with_puuid())
     }
 
     /// Fetches the current summoner profile (including backgroundSkinId) via GET /lol-summoner/v1/current-summoner/summoner-profile.

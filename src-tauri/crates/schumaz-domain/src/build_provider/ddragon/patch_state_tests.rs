@@ -257,7 +257,9 @@ fn test_needs_ddragon_backfill_detects_outdated_item_tooltips_version() {
             ..Default::default()
         },
     );
-    cache.item_classifications.map11_items.insert(3118);
+    std::sync::Arc::make_mut(&mut cache.item_classifications)
+        .map11_items
+        .insert(3118);
 
     assert!(needs_ddragon_backfill(&cache, false));
     cache.item_tooltips_version = DDRAGON_ITEM_TOOLTIPS_VERSION;

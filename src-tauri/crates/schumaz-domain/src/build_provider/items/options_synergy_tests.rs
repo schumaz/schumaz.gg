@@ -90,6 +90,9 @@ fn test_ezreal_mana_synergy_recognizes_frozen_heart() {
 
 #[test]
 fn test_option_situational_excludes_core_final_boots_components() {
+    let _lock = TEST_CLASSIFICATION_MUTEX.lock().unwrap();
+    clear_dynamic_item_classifications();
+
     let core = vec![3031, 3094, 3036];
     let final_items = vec![3031, 3094, 3036, 3026, 3072, 3139];
     let fourth = vec![ItemStatEntry {

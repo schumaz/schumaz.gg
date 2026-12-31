@@ -73,7 +73,7 @@ fn sample_ddragon_catalog() -> DataDragonCache {
     let mut dd = DataDragonCache {
         version: "16.22.1".to_string(),
         rune_trees: sample_rune_trees(),
-        item_classifications: cls,
+        item_classifications: std::sync::Arc::new(cls),
         ..Default::default()
     };
     dd.champion_profiles.insert(

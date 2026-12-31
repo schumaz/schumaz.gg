@@ -124,7 +124,7 @@ async fn test_get_recommended_build_uses_fallback_when_opgg_returns_500() {
                 slots: vec![vec![8369], vec![8304], vec![8316], vec![8347]],
             },
         ],
-        item_classifications: cls,
+        item_classifications: std::sync::Arc::new(cls),
         runes: HashMap::new(),
         spells: HashMap::new(),
         ..Default::default()

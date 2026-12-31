@@ -95,6 +95,44 @@ fn test_parse_summoner_value_from_json_value() {
 }
 
 #[test]
+fn test_lcu_current_summoner_raw_deserializes_and_normalizes() {
+    let valid_json = r#"{
+        "summonerId": 987654321,
+        "displayName": "Legacy",
+        "gameName": "",
+        "tagLine": "BR1",
+        "summonerLevel": 350,
+        "profileIconId": 548,
+        "percentCompleteForNextLevel": 135,
+        "puuid": "  test-puuid  "
+    }"#;
+    let raw: LcuCurrentSummonerRaw = serde_json::from_str(valid_json).unwrap();
+    let (info, puuid) = raw.into_summoner_with_puuid();
+    assert_eq!(info.summoner_id, 987654321);
+    assert_eq!(info.game_name, "Legacy");
+    assert_eq!(info.tag_line, "BR1");
+    assert_eq!(info.summoner_level, 350);
+    assert_eq!(info.profile_icon_id, 548);
+    assert_eq!(info.percent_complete_for_next_level, 100);
+    assert_eq!(puuid.as_deref(), Some("test-puuid"));
+
+    let blank_puuid_json = r#"{
+        "summonerId": 1,
+        "gameName": "Player",
+        "summonerLevel": 10,
+        "profileIconId": 1,
+        "puuid": "   "
+    }"#;
+    let raw_blank: LcuCurrentSummonerRaw = serde_json::from_str(blank_puuid_json).unwrap();
+    let (info_blank, puuid_blank) = raw_blank.into_summoner_with_puuid();
+    assert_eq!(info_blank.game_name, "Player");
+    assert_eq!(puuid_blank, None);
+
+    let err_json = r#"{"errorCode":"RESOURCE_NOT_FOUND","httpStatus":404}"#;
+    assert!(serde_json::from_str::<LcuCurrentSummonerRaw>(err_json).is_err());
+}
+
+#[test]
 fn test_build_match_history_page_endpoint_builds_inclusive_windows_and_clamps() {
     assert_eq!(
         build_match_history_page_endpoint(0, 9),

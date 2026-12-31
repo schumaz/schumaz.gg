@@ -32,7 +32,7 @@ impl From<DataDragonDiskBundleWire> for DataDragonDiskBundle {
         if let Some(legacy_cls) = wire.item_classifications
             && wire.ddragon.item_classifications.is_empty()
         {
-            wire.ddragon.item_classifications = legacy_cls;
+            wire.ddragon.item_classifications = Arc::new(legacy_cls);
         }
         Self {
             ddragon: wire.ddragon,
@@ -147,19 +147,9 @@ fn heal_dirty_augment_descriptions(bundle: &mut DataDragonDiskBundle, locale: Ap
     healed_dirty_desc
 }
 
-fn extract_hydrated_classifications(
-    ddragon: &DataDragonCache,
-) -> Option<ItemClassificationCache> {
-    (!ddragon.item_classifications.is_empty()).then(|| ddragon.item_classifications.clone())
-}
-
-fn apply_hydrated_to_l1(
-    locale: AppLocale,
-    arc: Arc<DataDragonCache>,
-    classifications: Option<ItemClassificationCache>,
-) {
-    if let Some(cls) = classifications {
-        set_dynamic_item_classifications(cls);
+fn apply_hydrated_to_l1(locale: AppLocale, arc: Arc<DataDragonCache>) {
+    if !arc.item_classifications.is_empty() {
+        set_dynamic_item_classifications(Arc::clone(&arc.item_classifications));
     }
     if let Ok(mut guard) = get_ddragon_cache_store().write() {
         guard.insert(locale, arc);
@@ -174,9 +164,8 @@ pub fn hydrate_ddragon_from_dir(dir: &Path, locale: AppLocale) -> Option<Arc<Dat
     if heal_dirty_augment_descriptions(&mut bundle, locale) {
         let _ = save_ddragon_bundle_to_dir(dir, locale, &bundle);
     }
-    let classifications = extract_hydrated_classifications(&bundle.ddragon);
     let arc = Arc::new(bundle.ddragon);
-    apply_hydrated_to_l1(locale, Arc::clone(&arc), classifications);
+    apply_hydrated_to_l1(locale, Arc::clone(&arc));
     Some(arc)
 }
 
@@ -188,12 +177,11 @@ pub async fn hydrate_ddragon_from_dir_async(
 ) -> Option<Arc<DataDragonCache>> {
     let mut bundle = load_ddragon_bundle_from_dir_async(dir, locale).await?;
     let healed = heal_dirty_augment_descriptions(&mut bundle, locale);
-    let classifications = extract_hydrated_classifications(&bundle.ddragon);
     let arc = Arc::new(bundle.ddragon);
     if healed {
         let _ = save_ddragon_arc_bundle_to_dir_async(dir, locale, Arc::clone(&arc)).await;
     }
-    apply_hydrated_to_l1(locale, Arc::clone(&arc), classifications);
+    apply_hydrated_to_l1(locale, Arc::clone(&arc));
     Some(arc)
 }
 

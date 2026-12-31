@@ -6,6 +6,7 @@ use super::disk::{
 };
 use crate::build_provider::items::{
     TEST_CLASSIFICATION_MUTEX, normalize_tear_item_dynamic, set_dynamic_item_classifications,
+    snapshot_dynamic_item_classifications,
 };
 use crate::build_provider::models::{DataDragonCache, ItemClassificationCache};
 use crate::models::{AppLocale, ArenaAugmentMetadata, ChampionMetadata};
@@ -58,7 +59,7 @@ async fn test_ddragon_async_disk_roundtrip_and_arc_serialization_parity() {
         ddragon: DataDragonCache {
             version: "16.32.1".to_string(),
             champions,
-            item_classifications: classifications,
+            item_classifications: Arc::new(classifications),
             ..Default::default()
         },
     };
@@ -176,6 +177,10 @@ async fn test_legacy_bundle_with_top_level_item_classifications_reconstructs_on_
     );
     assert!(hydrated.item_classifications.completed.contains(&3089));
     assert_eq!(normalize_tear_item_dynamic(9981), 9980);
+    assert!(Arc::ptr_eq(
+        &hydrated.item_classifications,
+        &snapshot_dynamic_item_classifications(),
+    ));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -205,7 +210,7 @@ async fn test_hydrate_ddragon_from_dir_async_heals_markup_and_populates_l1_and_l
         ddragon: DataDragonCache {
             version: "16.33.1".to_string(),
             arena_augments,
-            item_classifications: classifications,
+            item_classifications: Arc::new(classifications),
             ..Default::default()
         },
     };
@@ -228,6 +233,10 @@ async fn test_hydrate_ddragon_from_dir_async_heals_markup_and_populates_l1_and_l
         "Gain Crit Chance and On-Hit effects."
     );
     assert_eq!(normalize_tear_item_dynamic(9971), 9970);
+    assert!(Arc::ptr_eq(
+        &hydrated.item_classifications,
+        &snapshot_dynamic_item_classifications(),
+    ));
 
     let l1_entry = get_ddragon_cache_store()
         .read()

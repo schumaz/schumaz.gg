@@ -128,6 +128,10 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
             .unwrap();
     assert_eq!(loaded.version, "16.30.1");
     assert!(ddragon_metadata_file_path(&dir, AppLocale::EnUs).exists());
+    assert!(Arc::ptr_eq(
+        &loaded.item_classifications,
+        &snapshot_dynamic_item_classifications(),
+    ));
 
     // Clear RAM caches and hydrate from disk (.lz4) -> restores tooltip metadata and classifications
     if let Ok(mut g) = get_ddragon_cache_store().write() {
@@ -140,6 +144,10 @@ async fn test_ddragon_lz4_persistence_hydrates_items_tooltips_and_supports_stale
     assert_eq!(hydrated.version, "16.30.1");
     assert_eq!(hydrated.champions.get(&103).unwrap().display_name, "Ahri");
     assert_eq!(normalize_tear_item_dynamic(9951), 9950);
+    assert!(Arc::ptr_eq(
+        &hydrated.item_classifications,
+        &snapshot_dynamic_item_classifications(),
+    ));
     let item = hydrated.items.get(&9950).expect("Item hydrated from .lz4");
     assert_eq!(item.gold_total, 2800);
     assert_eq!(item.stats, vec!["80 Ability Power"]);

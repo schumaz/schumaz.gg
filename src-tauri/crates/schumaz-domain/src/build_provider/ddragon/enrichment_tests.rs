@@ -36,7 +36,7 @@ fn test_enrich_build_with_ddragon_populates_urls_spells_shards_and_item_metadata
     cls.item_gold.insert(1056, 400);
     cls.map11_items.insert(1056);
     cls.starters.insert(1056);
-    ddragon_cache.item_classifications = cls;
+    ddragon_cache.item_classifications = std::sync::Arc::new(cls);
 
     let mut build = build_fallback_champion_build_with_ddragon(103, "Ahri", 420, Some(&ddragon_cache));
     let sample_item_id = build.item_blocks[0].item_ids[0];

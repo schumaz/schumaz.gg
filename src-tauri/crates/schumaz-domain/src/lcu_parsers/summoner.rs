@@ -29,17 +29,74 @@ pub fn build_match_details_endpoint(game_id: u64) -> String {
     format!("{MATCH_DETAILS_ENDPOINT_PREFIX}/{game_id}")
 }
 
+/// Typed raw payload for `GET /lol-summoner/v1/current-summoner`.
+///
+/// Declares fields explicitly (without `#[serde(flatten)]`) so `serde_json`
+/// deserializes directly from the response stream without building a DOM.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct LcuCurrentSummonerRaw {
+    #[serde(rename = "summonerId")]
+    pub summoner_id: u64,
+    #[serde(rename = "gameName", default)]
+    pub game_name: String,
+    #[serde(rename = "tagLine", default)]
+    pub tag_line: String,
+    #[serde(rename = "displayName", default)]
+    pub display_name: String,
+    #[serde(rename = "summonerLevel")]
+    pub summoner_level: u32,
+    #[serde(rename = "profileIconId")]
+    pub profile_icon_id: u32,
+    #[serde(rename = "percentCompleteForNextLevel", default)]
+    pub percent_complete_for_next_level: u32,
+    #[serde(default)]
+    pub puuid: Option<String>,
+}
+
+impl LcuCurrentSummonerRaw {
+    /// Converts the raw LCU payload into a normalized `(SummonerInfo, Option<String>)` tuple.
+    pub fn into_summoner_with_puuid(self) -> (SummonerInfo, Option<String>) {
+        let mut info = SummonerInfo {
+            summoner_id: self.summoner_id,
+            game_name: self.game_name,
+            tag_line: self.tag_line,
+            display_name: self.display_name,
+            summoner_level: self.summoner_level,
+            profile_icon_id: self.profile_icon_id,
+            percent_complete_for_next_level: self.percent_complete_for_next_level,
+        };
+        normalize_summoner_info(&mut info);
+
+        let puuid = self.puuid.and_then(|s| {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else if trimmed.len() == s.len() {
+                Some(s)
+            } else {
+                Some(trimmed.to_string())
+            }
+        });
+
+        (info, puuid)
+    }
+}
+
+fn normalize_summoner_info(info: &mut SummonerInfo) {
+    // Apply fallback if game_name is empty (legacy accounts or edge-case response)
+    if info.game_name.is_empty() && !info.display_name.is_empty() {
+        info.game_name = info.display_name.clone();
+    }
+    info.percent_complete_for_next_level = info.percent_complete_for_next_level.min(100);
+}
+
 /// Pure parser function to extract summoner information from a raw JSON string.
 /// Falls back to `displayName` if `gameName` is empty.
 pub fn parse_summoner_info(raw_json: &str) -> Result<SummonerInfo, String> {
     let mut info: SummonerInfo = serde_json::from_str(raw_json)
         .map_err(|err| format!("Failed to parse summoner JSON: {}", err))?;
 
-    // Apply fallback if game_name is empty (legacy accounts or edge-case response)
-    if info.game_name.is_empty() && !info.display_name.is_empty() {
-        info.game_name = info.display_name.clone();
-    }
-    info.percent_complete_for_next_level = info.percent_complete_for_next_level.min(100);
+    normalize_summoner_info(&mut info);
 
     Ok(info)
 }
@@ -50,10 +107,7 @@ pub fn parse_summoner_value(value: &serde_json::Value) -> Result<SummonerInfo, S
     let mut info: SummonerInfo = serde_json::from_value(value.clone())
         .map_err(|err| format!("Failed to convert serde value to SummonerInfo: {}", err))?;
 
-    if info.game_name.is_empty() && !info.display_name.is_empty() {
-        info.game_name = info.display_name.clone();
-    }
-    info.percent_complete_for_next_level = info.percent_complete_for_next_level.min(100);
+    normalize_summoner_info(&mut info);
 
     Ok(info)
 }

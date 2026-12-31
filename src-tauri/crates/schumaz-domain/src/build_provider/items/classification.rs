@@ -40,9 +40,9 @@ fn classification_store() -> &'static RwLock<Option<Arc<ItemClassificationCache>
     DYNAMIC_ITEM_CLASSIFICATIONS.get_or_init(|| RwLock::new(None))
 }
 
-pub fn set_dynamic_item_classifications(cache: ItemClassificationCache) {
+pub fn set_dynamic_item_classifications(cache: impl Into<Arc<ItemClassificationCache>>) {
     if let Ok(mut guard) = classification_store().write() {
-        *guard = Some(Arc::new(cache));
+        *guard = Some(cache.into());
     }
 }
 
@@ -53,11 +53,11 @@ pub fn clear_dynamic_item_classifications() {
     }
 }
 
-pub fn get_dynamic_item_classifications() -> Option<ItemClassificationCache> {
+pub fn get_dynamic_item_classifications() -> Option<Arc<ItemClassificationCache>> {
     classification_store()
         .read()
         .ok()
-        .and_then(|g| g.as_ref().map(|arc| (**arc).clone()))
+        .and_then(|g| g.as_ref().map(Arc::clone))
 }
 
 /// Returns an O(1) `Arc` snapshot of the active dynamic item classifications without deep-cloning.
@@ -76,7 +76,7 @@ pub fn resolve_classifications_for_ddragon(
     ddragon: Option<&DataDragonCache>,
 ) -> ClassificationsRef<'_> {
     if let Some(dd) = ddragon {
-        let cls = &dd.item_classifications;
+        let cls = dd.item_classifications.as_ref();
         if !cls.is_empty() {
             return ClassificationsRef::Borrowed(cls);
         }

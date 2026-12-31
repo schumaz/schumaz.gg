@@ -19,7 +19,7 @@ use super::parsers::{
 use super::tooltip_parser::parse_ddragon_items_from_raw;
 use crate::models::AppLocale;
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 const DDRAGON_COOLDOWN_MAX_ENTRIES: usize = 16;
@@ -186,7 +186,7 @@ pub(super) async fn load_ddragon_bundle_for_version(
                     t0.elapsed().as_millis(),
                     &e.to_string(),
                 );
-                return (ItemClassificationCache::default(), HashMap::new());
+                return (Arc::new(ItemClassificationCache::default()), HashMap::new());
             }
         };
         crate::logging::record_http_status_log(
@@ -199,12 +199,13 @@ pub(super) async fn load_ddragon_bundle_for_version(
         {
             let items = parse_ddragon_items_from_raw(&items_raw);
             if !items.is_empty() {
-                let classification = parse_ddragon_item_classifications_from_raw(&items_raw);
-                set_dynamic_item_classifications(classification.clone());
+                let classification =
+                    Arc::new(parse_ddragon_item_classifications_from_raw(&items_raw));
+                set_dynamic_item_classifications(Arc::clone(&classification));
                 return (classification, items);
             }
         }
-        (ItemClassificationCache::default(), HashMap::new())
+        (Arc::new(ItemClassificationCache::default()), HashMap::new())
     };
 
     let summoners_fut = async {
