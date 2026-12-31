@@ -211,4 +211,38 @@ describe("Tooltip component", () => {
     fireEvent.blur(window);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
+
+  it("reads latest props on open after closed re-renders and syncs prop updates only while open", () => {
+    const { rerender } = render(
+      <TooltipProvider>
+        <Tooltip content={<span>Initial</span>} tooltipTestId="tip-v1" ariaLabel="Dynamic tip">
+          <span>Target</span>
+        </Tooltip>
+      </TooltipProvider>
+    );
+
+    rerender(
+      <TooltipProvider>
+        <Tooltip content={<span>Updated while closed</span>} tooltipTestId="tip-v2" ariaLabel="Dynamic tip">
+          <span>Target</span>
+        </Tooltip>
+      </TooltipProvider>
+    );
+
+    const trigger = screen.getByLabelText("Dynamic tip");
+    fireEvent.focus(trigger);
+    expect(screen.getByTestId("tip-v2")).toHaveTextContent("Updated while closed");
+
+    rerender(
+      <TooltipProvider>
+        <Tooltip content={<span>Live update</span>} tooltipTestId="tip-v3" ariaLabel="Dynamic tip">
+          <span>Target</span>
+        </Tooltip>
+      </TooltipProvider>
+    );
+    expect(screen.getByTestId("tip-v3")).toHaveTextContent("Live update");
+
+    fireEvent.blur(trigger);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
 });

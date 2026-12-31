@@ -166,4 +166,53 @@ describe("NavigationDock unified static amethyst stylesheet", () => {
     rerender(<NavigationDock activeTab="profile" onTabChange={vi.fn()} hasActiveChampSelect={false} />);
     expect(container.querySelector('[data-testid="dock-runes-champ-select-dot"]')).toBeNull();
   });
+
+  it("coalesces ResizeObserver updates via requestAnimationFrame and cancels pending frame on unmount", () => {
+    const originalResizeObserver = globalThis.ResizeObserver;
+    const observerState: { callback: ResizeObserverCallback | null } = { callback: null };
+    globalThis.ResizeObserver = class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        observerState.callback = cb;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const requestSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    let currentLeft = 8;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(110);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(36);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(() => currentLeft);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(5);
+
+    try {
+      const { container, unmount } = render(
+        <NavigationDock activeTab="profile" onTabChange={vi.fn()} />
+      );
+
+      currentLeft = 64;
+      observerState.callback?.([], {} as ResizeObserver);
+      observerState.callback?.([], {} as ResizeObserver);
+      expect(requestSpy).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        rafCallbacks.shift()?.(performance.now());
+      });
+      const pill = container.querySelector(".dock-active-pill") as HTMLElement;
+      expect(pill.style.transform).toContain("64px");
+
+      observerState.callback?.([], {} as ResizeObserver);
+      unmount();
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
+  });
 });

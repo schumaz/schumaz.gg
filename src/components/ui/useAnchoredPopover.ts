@@ -127,12 +127,21 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
         triggerRef.current?.focus();
       }
     };
+    let rafId: number | null = null;
+    const scheduleUpdatePosition = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        updatePosition();
+      });
+    };
+
     const handleScroll = (event: Event) => {
       const target = event.target;
       if (target instanceof Node && panelRef.current?.contains(target)) {
         return;
       }
-      updatePosition();
+      scheduleUpdatePosition();
     };
     const handleVisibilityChange = () => {
       if (document.hidden) {
@@ -142,7 +151,7 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => updatePosition());
+      resizeObserver = new ResizeObserver(scheduleUpdatePosition);
       if (triggerRef.current) resizeObserver.observe(triggerRef.current);
       if (panelRef.current) resizeObserver.observe(panelRef.current);
     }
@@ -150,15 +159,18 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", scheduleUpdatePosition);
+    window.addEventListener("scroll", handleScroll, { capture: true, passive: true });
     return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
       resizeObserver?.disconnect();
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", scheduleUpdatePosition);
+      window.removeEventListener("scroll", handleScroll, { capture: true });
     };
   }, [open, updatePosition]);
 

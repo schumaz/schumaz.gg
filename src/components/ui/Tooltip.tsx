@@ -1,6 +1,9 @@
 import {
   AriaRole,
+  Dispatch,
   ReactNode,
+  RefObject,
+  SetStateAction,
   useCallback,
   useContext,
   useEffect,
@@ -50,6 +53,89 @@ export interface TooltipProps {
   tooltipTestId?: string;
 }
 
+interface SyncedTooltipProps {
+  content: TooltipContent;
+  preferredPlacement: TooltipPlacement;
+  tooltipTestId: string | undefined;
+}
+
+interface LatestTooltipProps extends SyncedTooltipProps {
+  hasContextStore: boolean;
+}
+
+function createTooltipEntry(
+  tooltipId: string,
+  triggerRef: RefObject<HTMLSpanElement | null>,
+  latestPropsRef: RefObject<LatestTooltipProps>,
+  setHasLocalPortal: Dispatch<SetStateAction<boolean>>,
+  setIsOpen: Dispatch<SetStateAction<boolean>>
+): TooltipEntry | null {
+  const triggerEl = triggerRef.current;
+  if (!triggerEl) return null;
+  const { preferredPlacement, tooltipTestId } = latestPropsRef.current;
+  return {
+    id: tooltipId,
+    triggerEl,
+    getContent: () => latestPropsRef.current.content,
+    preferredPlacement,
+    tooltipTestId,
+    onActiveChange: (active: boolean) => {
+      if (active && !latestPropsRef.current.hasContextStore) {
+        setHasLocalPortal(true);
+      }
+      setIsOpen(active);
+    },
+  };
+}
+
+interface ActiveTooltipSyncProps extends SyncedTooltipProps {
+  tooltipId: string;
+  store: TooltipStore;
+  triggerRef: RefObject<HTMLSpanElement | null>;
+  latestPropsRef: RefObject<LatestTooltipProps>;
+  setHasLocalPortal: Dispatch<SetStateAction<boolean>>;
+  setIsOpen: Dispatch<SetStateAction<boolean>>;
+}
+
+/**
+ * Mounted only while its parent `Tooltip` is open so closed tooltips never
+ * schedule or re-run content-sync effects on parent re-renders.
+ */
+function ActiveTooltipSync({
+  tooltipId,
+  store,
+  content,
+  preferredPlacement,
+  tooltipTestId,
+  triggerRef,
+  latestPropsRef,
+  setHasLocalPortal,
+  setIsOpen,
+}: ActiveTooltipSyncProps) {
+  const lastSyncedRef = useRef<SyncedTooltipProps | null>(null);
+
+  useEffect(() => {
+    const prev = lastSyncedRef.current;
+    lastSyncedRef.current = { content, preferredPlacement, tooltipTestId };
+    if (
+      prev &&
+      (prev.content !== content ||
+        prev.preferredPlacement !== preferredPlacement ||
+        prev.tooltipTestId !== tooltipTestId)
+    ) {
+      const entry = createTooltipEntry(
+        tooltipId, triggerRef, latestPropsRef, setHasLocalPortal, setIsOpen
+      );
+      if (entry) store.refresh(tooltipId, entry);
+    }
+  }, [
+    content, preferredPlacement, tooltipTestId,
+    tooltipId, store, triggerRef, latestPropsRef, setHasLocalPortal, setIsOpen,
+  ]);
+
+  return null;
+}
+
 /**
  * Pure visual portal tooltip with hover-intent delay, warm handoff via singleton
  * `TooltipProvider`, lazy content rendering, viewport-lock clamping (`100vw × 100vh`),
@@ -78,91 +164,38 @@ export function Tooltip({
   const [isOpen, setIsOpen] = useState(false);
   const [hasLocalPortal, setHasLocalPortal] = useState(false);
 
-  const latestPropsRef = useRef({ content, preferredPlacement, tooltipTestId });
-  latestPropsRef.current = { content, preferredPlacement, tooltipTestId };
+  const latestProps: LatestTooltipProps = {
+    content,
+    preferredPlacement,
+    tooltipTestId,
+    hasContextStore: contextStore !== null,
+  };
+  const latestPropsRef = useRef(latestProps);
+  latestPropsRef.current = latestProps;
 
   const hasContent = content !== null && content !== undefined && content !== false;
 
-  const getContent = useCallback(() => latestPropsRef.current.content, []);
-
-  const handleActiveChange = useCallback(
-    (active: boolean) => {
-      if (active && !contextStore) {
-        setHasLocalPortal(true);
-      }
-      setIsOpen(active);
-    },
-    [contextStore]
-  );
-
-  const buildEntry = useCallback((): TooltipEntry | null => {
-    const triggerEl = triggerRef.current;
-    if (!triggerEl) return null;
-    return {
-      id: tooltipId,
-      triggerEl,
-      getContent,
-      preferredPlacement: latestPropsRef.current.preferredPlacement,
-      tooltipTestId: latestPropsRef.current.tooltipTestId,
-      onActiveChange: handleActiveChange,
-    };
-  }, [tooltipId, getContent, handleActiveChange]);
-
-  const lastSyncedRef = useRef<{
-    content: TooltipContent;
-    preferredPlacement: TooltipPlacement;
-    tooltipTestId: string | undefined;
-  } | null>(null);
-
   useEffect(() => {
-    if (!hasContent) {
-      store.close(tooltipId);
-    }
+    if (!hasContent) store.close(tooltipId);
   }, [hasContent, store, tooltipId]);
 
-  useEffect(() => {
-    if (!isOpen) {
-      lastSyncedRef.current = null;
-      return;
-    }
-    const prev = lastSyncedRef.current;
-    lastSyncedRef.current = { content, preferredPlacement, tooltipTestId };
-    if (
-      prev &&
-      (prev.content !== content ||
-        prev.preferredPlacement !== preferredPlacement ||
-        prev.tooltipTestId !== tooltipTestId)
-    ) {
-      const entry = buildEntry();
-      if (entry) {
-        store.refresh(tooltipId, entry);
-      }
-    }
-  }, [isOpen, content, preferredPlacement, tooltipTestId, buildEntry, store, tooltipId]);
-
-  useEffect(() => {
-    return () => {
-      store.close(tooltipId);
-    };
-  }, [store, tooltipId]);
+  useEffect(() => () => store.close(tooltipId), [store, tooltipId]);
 
   const handleMouseEnter = useCallback(() => {
-    const entry = buildEntry();
-    if (entry) {
-      store.open(entry, { immediate: false });
-    }
-  }, [buildEntry, store]);
+    const entry = createTooltipEntry(
+      tooltipId, triggerRef, latestPropsRef, setHasLocalPortal, setIsOpen
+    );
+    if (entry) store.open(entry, { immediate: false });
+  }, [tooltipId, store]);
 
   const handleFocus = useCallback(() => {
-    const entry = buildEntry();
-    if (entry) {
-      store.open(entry, { immediate: true });
-    }
-  }, [buildEntry, store]);
+    const entry = createTooltipEntry(
+      tooltipId, triggerRef, latestPropsRef, setHasLocalPortal, setIsOpen
+    );
+    if (entry) store.open(entry, { immediate: true });
+  }, [tooltipId, store]);
 
-  const handleClose = useCallback(() => {
-    store.close(tooltipId);
-  }, [store, tooltipId]);
+  const handleClose = useCallback(() => store.close(tooltipId), [tooltipId, store]);
 
   if (!hasContent) {
     return <>{children}</>;
@@ -185,6 +218,20 @@ export function Tooltip({
       >
         {children}
       </span>
+
+      {isOpen && (
+        <ActiveTooltipSync
+          tooltipId={tooltipId}
+          store={store}
+          content={content}
+          preferredPlacement={preferredPlacement}
+          tooltipTestId={tooltipTestId}
+          triggerRef={triggerRef}
+          latestPropsRef={latestPropsRef}
+          setHasLocalPortal={setHasLocalPortal}
+          setIsOpen={setIsOpen}
+        />
+      )}
 
       {!contextStore && hasLocalPortal && <TooltipPortalHost store={store} />}
     </>

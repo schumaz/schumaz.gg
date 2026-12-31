@@ -74,24 +74,32 @@ export function TooltipPortalHost({ store }: { store: TooltipStore }) {
         store.dismiss();
       }
     };
+    let resizeRafId: number | null = null;
     const handleResize = () => {
-      const current = store.getSnapshot();
-      const tooltipEl = tooltipRef.current;
-      if (!current || !tooltipEl) return;
-      applyTooltipPosition(
-        current.entry.triggerEl,
-        tooltipEl,
-        current.entry.preferredPlacement,
-        true
-      );
+      if (resizeRafId !== null) return;
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = null;
+        const current = store.getSnapshot();
+        const tooltipEl = tooltipRef.current;
+        if (!current || !tooltipEl) return;
+        applyTooltipPosition(
+          current.entry.triggerEl,
+          tooltipEl,
+          current.entry.preferredPlacement,
+          true
+        );
+      });
     };
 
-    window.addEventListener("scroll", handleDismiss, true);
+    window.addEventListener("scroll", handleDismiss, { capture: true, passive: true });
     window.addEventListener("resize", handleResize);
     window.addEventListener("blur", handleDismiss);
     window.addEventListener("keydown", handleKeyDown, true);
     return () => {
-      window.removeEventListener("scroll", handleDismiss, true);
+      if (resizeRafId !== null) {
+        window.cancelAnimationFrame(resizeRafId);
+      }
+      window.removeEventListener("scroll", handleDismiss, { capture: true });
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("blur", handleDismiss);
       window.removeEventListener("keydown", handleKeyDown, true);

@@ -80,7 +80,8 @@ export function computeAnchoredPopoverPosition(
 }
 
 /**
- * Returns `true` when the anchor trigger is detached, hidden (`display: none` / `visibility: hidden`),
+ * Returns `true` when the anchor trigger is detached, hidden (`display: none` / `visibility: hidden`
+ * when collapsed on either axis; skips `getComputedStyle` when `width > 0 && height > 0`),
  * collapsed to `0x0` after previously having layout geometry, or scrolled completely out of the viewport.
  */
 export function isTriggerUnavailable(
@@ -93,7 +94,12 @@ export function isTriggerUnavailable(
     return true;
   }
 
-  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+  const hasPositiveArea = triggerRect.width > 0 && triggerRect.height > 0;
+  if (
+    !hasPositiveArea &&
+    typeof window !== "undefined" &&
+    typeof window.getComputedStyle === "function"
+  ) {
     const style = window.getComputedStyle(triggerEl);
     if (style.display === "none" || style.visibility === "hidden") {
       return true;

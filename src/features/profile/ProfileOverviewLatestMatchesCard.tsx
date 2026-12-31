@@ -44,16 +44,14 @@ export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLat
   const [maxVisible, setMaxVisible] = useState(MAX_OVERVIEW_LATEST_MATCHES);
   const hasMatches = recentMatches.length > 0;
 
-  const measureCapacity = useCallback(() => {
-    const listEl = listRef.current;
-    if (!listEl) return;
-
-    const availableHeight = listEl.clientHeight;
+  const measureCapacity = useCallback((observedHeight?: number) => {
+    const availableHeight =
+      typeof observedHeight === "number" ? observedHeight : (listRef.current?.clientHeight ?? 0);
     if (availableHeight <= 0) return;
 
-    const computedGap = Number.parseFloat(window.getComputedStyle(listEl).rowGap);
-    const rowGap = Number.isFinite(computedGap) ? computedGap : DEFAULT_ROW_GAP_PX;
-    const fitCount = Math.floor((availableHeight + rowGap) / (MIN_ROW_HEIGHT_PX + rowGap));
+    const fitCount = Math.floor(
+      (availableHeight + DEFAULT_ROW_GAP_PX) / (MIN_ROW_HEIGHT_PX + DEFAULT_ROW_GAP_PX)
+    );
     const nextMax = Math.max(1, Math.min(MAX_OVERVIEW_LATEST_MATCHES, fitCount));
     setMaxVisible((prev) => (prev === nextMax ? prev : nextMax));
   }, []);
@@ -63,7 +61,9 @@ export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLat
     const listEl = listRef.current;
     if (!listEl || typeof ResizeObserver === "undefined") return;
 
-    const observer = new ResizeObserver(measureCapacity);
+    const observer = new ResizeObserver((entries) => {
+      measureCapacity(entries[0]?.contentRect.height);
+    });
     observer.observe(listEl);
     return () => observer.disconnect();
   }, [measureCapacity, hasMatches]);

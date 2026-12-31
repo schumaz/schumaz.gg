@@ -52,6 +52,27 @@ function makeRect(top: number, left: number, width: number, height: number): DOM
   };
 }
 
+function mockAnimationFrames() {
+  let nextId = 1;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  const requestSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    const id = nextId++;
+    callbacks.set(id, cb);
+    return id;
+  });
+  const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    callbacks.delete(id);
+  });
+  const flush = () => {
+    const batch = Array.from(callbacks.values());
+    callbacks.clear();
+    act(() => {
+      for (const cb of batch) cb(performance.now());
+    });
+  };
+  return { requestSpy, cancelSpy, flush };
+}
+
 describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
   const originalInnerWidth = window.innerWidth;
   const originalInnerHeight = window.innerHeight;
@@ -65,17 +86,21 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     vi.restoreAllMocks();
   });
 
-  it("repositions via ResizeObserver when panel or trigger dimensions change and disconnects on close", () => {
+  it("repositions via rAF-coalesced ResizeObserver, registers passive capture scroll listener, skips getComputedStyle when sized, and cleans up on close", () => {
     Object.defineProperty(window, "innerWidth", { value: 840, configurable: true });
     Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
 
+    const raf = mockAnimationFrames();
+    const addListenerSpy = vi.spyOn(window, "addEventListener");
+    const getComputedStyleSpy = vi.spyOn(window, "getComputedStyle");
+
     const observed: Element[] = [];
     const disconnectSpy = vi.fn();
-    let observerCallback: ResizeObserverCallback | null = null;
+    const observerState: { callback: ResizeObserverCallback | null } = { callback: null };
 
     globalThis.ResizeObserver = class MockResizeObserver {
       constructor(cb: ResizeObserverCallback) {
-        observerCallback = cb;
+        observerState.callback = cb;
       }
       observe(target: Element) {
         observed.push(target);
@@ -96,6 +121,12 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     const panel = screen.getByTestId("popover-panel");
     expect(observed).toContain(trigger);
     expect(observed).toContain(panel);
+    expect(addListenerSpy).toHaveBeenCalledWith(
+      "scroll",
+      expect.any(Function),
+      { capture: true, passive: true }
+    );
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
     // Initial: fallbackHeight=160 fits below (360 + 32 + 8 = 400, spaceBelow = 184)
     expect(panel.style.top).toBe("400px");
     expect(panel.style.minWidth).toBe("120px");
@@ -104,15 +135,23 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(makeRect(400, 40, 320, 260));
     triggerRect = makeRect(360, 40, 180, 32);
 
-    act(() => {
-      observerCallback?.([], {} as ResizeObserver);
-    });
+    observerState.callback?.([], {} as ResizeObserver);
+    observerState.callback?.([], {} as ResizeObserver);
+    fireEvent.resize(window);
+    expect(raf.requestSpy).toHaveBeenCalledTimes(1);
+    expect(panel.style.top).toBe("400px");
+
+    raf.flush();
 
     // Flips above trigger: 360 - 8 - 260 = 92
     expect(panel.style.top).toBe("92px");
     expect(panel.style.minWidth).toBe("180px");
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
 
+    // Closing while a frame is queued cancels the pending rAF
+    fireEvent.resize(window);
     fireEvent.click(trigger);
+    expect(raf.cancelSpy).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("popover-panel")).not.toBeInTheDocument();
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
   });
@@ -121,10 +160,11 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     Object.defineProperty(window, "innerWidth", { value: 840, configurable: true });
     Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
 
-    let observerCallback: ResizeObserverCallback | null = null;
+    const raf = mockAnimationFrames();
+    const observerState: { callback: ResizeObserverCallback | null } = { callback: null };
     globalThis.ResizeObserver = class MockResizeObserver {
       constructor(cb: ResizeObserverCallback) {
-        observerCallback = cb;
+        observerState.callback = cb;
       }
       observe() {}
       unobserve() {}
@@ -136,15 +176,17 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     let triggerRect = makeRect(120, 40, 120, 32);
     vi.spyOn(trigger, "getBoundingClientRect").mockImplementation(() => triggerRect);
 
-    // Open and verify scrolling inside the panel does NOT close or reposition away
+    // Open and verify scrolling inside the panel does NOT close or schedule a reposition
     fireEvent.click(trigger);
     expect(screen.getByTestId("popover-panel")).toBeInTheDocument();
     fireEvent.scroll(screen.getByTestId("popover-scroll-inner"));
+    expect(raf.requestSpy).not.toHaveBeenCalled();
     expect(screen.getByTestId("popover-panel")).toBeInTheDocument();
 
-    // Scrolling the trigger completely above viewport auto-closes
+    // Scrolling the trigger completely above viewport auto-closes on next animation frame
     triggerRect = makeRect(-40, 40, 120, 32);
     fireEvent.scroll(window);
+    raf.flush();
     expect(screen.queryByTestId("popover-panel")).not.toBeInTheDocument();
 
     // Reopen with normal geometry, then collapse trigger to 0x0 via ResizeObserver
@@ -153,9 +195,8 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     expect(screen.getByTestId("popover-panel")).toBeInTheDocument();
 
     triggerRect = makeRect(0, 0, 0, 0);
-    act(() => {
-      observerCallback?.([], {} as ResizeObserver);
-    });
+    observerState.callback?.([], {} as ResizeObserver);
+    raf.flush();
     expect(screen.queryByTestId("popover-panel")).not.toBeInTheDocument();
 
     // Reopen, then simulate window hidden (visibilitychange)

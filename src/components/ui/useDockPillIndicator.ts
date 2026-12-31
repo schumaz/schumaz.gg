@@ -92,7 +92,8 @@ export function useDockPillIndicator(
       return;
     }
 
-    const observer = new ResizeObserver(() => {
+    let rafId: number | null = null;
+    const measureAndUpdate = () => {
       const measured = readActiveButtonRect(navRef.current);
       if (!measured) {
         setRect((prev) => (prev.visible ? HIDDEN_PILL_RECT : prev));
@@ -110,10 +111,23 @@ export function useDockPillIndicator(
           ? prev
           : { ...measured, visible: true, animated: false }
       );
+    };
+
+    const observer = new ResizeObserver(() => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        measureAndUpdate();
+      });
     });
 
     observer.observe(nav);
-    return () => observer.disconnect();
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      observer.disconnect();
+    };
   }, [navRef]);
 
   useEffect(() => {
