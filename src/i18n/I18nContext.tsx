@@ -23,20 +23,39 @@ export type TranslationKey = LeafKeys<TranslationDictionary>;
 
 export type TranslationParams = Record<string, string | number>;
 
-function resolveNestedKey(dict: unknown, key: string): string | null {
-  const parts = key.split(".");
-  let current: unknown = dict;
-  for (const part of parts) {
-    if (current && typeof current === "object" && part in current) {
-      current = (current as Record<string, unknown>)[part];
-    } else {
-      return null;
+const FLATTENED_DICT_CACHE = new WeakMap<object, Map<string, string>>();
+
+function flattenDictionary(
+  obj: object,
+  prefix: string,
+  target: Map<string, string>
+): void {
+  for (const [key, value] of Object.entries(obj)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === "string") {
+      target.set(path, value);
+    } else if (value !== null && typeof value === "object") {
+      flattenDictionary(value, path, target);
     }
   }
-  return typeof current === "string" ? current : null;
+}
+
+function getFlattenedDictionary(dict: object): Map<string, string> {
+  let flattened = FLATTENED_DICT_CACHE.get(dict);
+  if (!flattened) {
+    flattened = new Map<string, string>();
+    flattenDictionary(dict, "", flattened);
+    FLATTENED_DICT_CACHE.set(dict, flattened);
+  }
+  return flattened;
 }
 
 const PLACEHOLDER_PATTERN = /\{([^{}]+)\}/g;
+
+const NUMBER_FORMATTERS: Record<AppLocale, Intl.NumberFormat> = {
+  pt_BR: new Intl.NumberFormat("pt-BR"),
+  en_US: new Intl.NumberFormat("en-US"),
+};
 
 export function translate(
   locale: AppLocale,
@@ -44,14 +63,14 @@ export function translate(
   params?: TranslationParams
 ): string {
   const dict = LOADED_LOCALES[locale];
-  let template = dict ? resolveNestedKey(dict, key) : null;
-  if (template === null && key.startsWith("startup.")) {
+  let template = dict ? getFlattenedDictionary(dict).get(key) : undefined;
+  if (template === undefined && key.startsWith("startup.")) {
     const micro = STARTUP_MICRO_DICTIONARIES[locale] ?? STARTUP_MICRO_DICTIONARIES.en_US;
-    template = resolveNestedKey(micro, key);
+    template = getFlattenedDictionary(micro).get(key);
   }
-  if (template === null) {
+  if (template === undefined) {
     const fallback = LOADED_LOCALES.en_US ?? LOADED_LOCALES.pt_BR;
-    template = fallback ? resolveNestedKey(fallback, key) : null;
+    template = fallback ? getFlattenedDictionary(fallback).get(key) : undefined;
   }
   const resolved = template ?? key;
   if (!params) {
@@ -89,7 +108,7 @@ export function formatCompactNumberForLocale(val: number, locale: AppLocale): st
 }
 
 export function formatNumberForLocale(val: number, locale: AppLocale): string {
-  return val.toLocaleString(locale === "pt_BR" ? "pt-BR" : "en-US");
+  return NUMBER_FORMATTERS[locale].format(val);
 }
 
 export interface I18nContextValue {
