@@ -36,7 +36,7 @@ async fn test_safety_reinject_skip_runes_leaves_runes_untouched_and_preserves_ap
     let sink = MockInjectionSink::default();
 
     let (report, applied) =
-        safety_reinject_build_with_sink_options(&sink, 999, 420, &build, &prefs, true).await;
+        safety_reinject_build_with_sink_options(&sink, 999, 420, &build, &prefs, true, false).await;
 
     assert!(!report.runes_injected);
     assert!(report.spells_injected);
@@ -83,9 +83,16 @@ async fn test_safety_reinject_rune_failure_keeps_runes_injected_false_and_allows
     let sink = MockInjectionSink::default();
     sink.fail_runes.store(true, Ordering::SeqCst);
 
-    let (failed_report, failed_applied) =
-        safety_reinject_build_with_sink_options(&sink, 999, QUEUE_SOLO_DUO, &build, &prefs, false)
-            .await;
+    let (failed_report, failed_applied) = safety_reinject_build_with_sink_options(
+        &sink,
+        999,
+        QUEUE_SOLO_DUO,
+        &build,
+        &prefs,
+        false,
+        false,
+    )
+    .await;
 
     assert!(!failed_report.runes_injected);
     assert!(failed_report.spells_injected);
@@ -107,13 +114,21 @@ async fn test_safety_reinject_rune_failure_keeps_runes_injected_false_and_allows
         ReconciliationDecision::SafetyReinject {
             need_build_fetch: false,
             skip_runes: false,
+            skip_spells: true,
         }
     );
 
     sink.fail_runes.store(false, Ordering::SeqCst);
-    let (retry_report, retry_applied) =
-        safety_reinject_build_with_sink_options(&sink, 999, QUEUE_SOLO_DUO, &build, &prefs, false)
-            .await;
+    let (retry_report, retry_applied) = safety_reinject_build_with_sink_options(
+        &sink,
+        999,
+        QUEUE_SOLO_DUO,
+        &build,
+        &prefs,
+        false,
+        false,
+    )
+    .await;
 
     assert!(retry_report.runes_injected);
     assert!(retry_applied.runes_injected);
@@ -125,4 +140,54 @@ async fn test_safety_reinject_rune_failure_keeps_runes_injected_false_and_allows
         evaluate_reconciliation_decision(&session_state, &payload, &prefs, QUEUE_SOLO_DUO),
         ReconciliationDecision::AlreadyReconciled
     );
+}
+
+#[tokio::test]
+async fn test_safety_reinject_skip_spells_leaves_spells_untouched_and_preserves_applied_state() {
+    let _test_guard = TEST_SELECTIONS_LOCK.lock().await;
+    clear_champion_selections();
+
+    let mayhem_build = ChampionBuild {
+        champion_id: 103,
+        champion_name: "Ahri".to_string(),
+        spell1_id: 4,
+        spell2_id: 32,
+        item_blocks: vec![ItemBlock {
+            kind: ItemBlockKind::Core,
+            title: "Core".to_string(),
+            item_ids: vec![6655, 3020, 4645],
+            ..Default::default()
+        }],
+        supports_runes: false,
+        supports_spells: true,
+        ..Default::default()
+    };
+    let prefs = UserPreferences::default();
+    let sink = MockInjectionSink::default();
+
+    let (report, applied) = safety_reinject_build_with_sink_options(
+        &sink,
+        999,
+        crate::models::QUEUE_ARAM_MAYHEM,
+        &mayhem_build,
+        &prefs,
+        false,
+        true,
+    )
+    .await;
+
+    assert!(!report.runes_injected);
+    assert!(!report.spells_injected);
+    assert!(report.items_injected);
+    assert!(sink.rune_payloads.lock().unwrap().is_empty());
+    assert!(sink.spell_pairs.lock().unwrap().is_empty());
+    assert_eq!(sink.item_payloads.lock().unwrap().len(), 1);
+    assert!(!applied.runes_injected);
+    assert!(applied.spells_injected);
+    assert!(applied.matches_expected(
+        103,
+        crate::models::QUEUE_ARAM_MAYHEM,
+        &mayhem_build,
+        &prefs,
+    ));
 }

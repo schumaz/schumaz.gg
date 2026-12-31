@@ -240,30 +240,39 @@ pub async fn inject_champion_build_with_options(
     .await
 }
 
-/// Performs a safety re-injection into the live LCU before match load without skipping spells,
-/// respecting mode rune/spell support, preserving manual ChampionSelections, and optionally skipping
-/// rune re-application when runes were already applied.
+/// Performs a safety re-injection into the live LCU before match load, respecting mode rune/spell
+/// support, preserving manual ChampionSelections, and optionally skipping rune and/or spell
+/// re-application when already applied.
 pub async fn safety_reinject_build_with_options(
     conn: &LcuConnection,
     summoner_id: u64,
     queue_id: i32,
     build: &ChampionBuild,
     skip_runes: bool,
+    skip_spells: bool,
 ) -> (InjectionReport, AppliedInjectionState) {
     let prefs = get_user_preferences();
-    safety_reinject_build_with_sink_options(conn, summoner_id, queue_id, build, &prefs, skip_runes)
-        .await
+    safety_reinject_build_with_sink_options(
+        conn,
+        summoner_id,
+        queue_id,
+        build,
+        &prefs,
+        skip_runes,
+        skip_spells,
+    )
+    .await
 }
 
-/// Performs a full safety re-injection into the live LCU before match load without skipping spells,
-/// respecting mode rune/spell support and preserving manual ChampionSelections.
+/// Performs a full safety re-injection into the live LCU before match load without skipping runes or
+/// spells, respecting mode rune/spell support and preserving manual ChampionSelections.
 pub async fn safety_reinject_build(
     conn: &LcuConnection,
     summoner_id: u64,
     queue_id: i32,
     build: &ChampionBuild,
 ) -> (InjectionReport, AppliedInjectionState) {
-    safety_reinject_build_with_options(conn, summoner_id, queue_id, build, false).await
+    safety_reinject_build_with_options(conn, summoner_id, queue_id, build, false, false).await
 }
 
 /// High-level orchestrator injecting runes, summoner spells, and item sets respecting user preferences.

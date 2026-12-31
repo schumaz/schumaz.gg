@@ -207,6 +207,7 @@ fn test_reconciliation_diverges_and_invalidates_on_role_swap_or_queue_change() {
             clear_previous_selections: true,
             need_build_fetch: true,
             skip_runes: false,
+            skip_spells: false,
         }
     );
 
@@ -225,6 +226,7 @@ fn test_reconciliation_diverges_and_invalidates_on_role_swap_or_queue_change() {
             clear_previous_selections: true,
             need_build_fetch: true,
             skip_runes: false,
+            skip_spells: false,
         }
     );
 
@@ -242,6 +244,7 @@ fn test_reconciliation_diverges_and_invalidates_on_role_swap_or_queue_change() {
             clear_previous_selections: true,
             need_build_fetch: true,
             skip_runes: false,
+            skip_spells: false,
         }
     );
 

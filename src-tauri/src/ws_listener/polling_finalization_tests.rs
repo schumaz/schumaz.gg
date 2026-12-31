@@ -33,6 +33,7 @@ impl FinalReconcileGateway for SingleFetchReconcileGateway {
         queue_id: i32,
         build: &ChampionBuild,
         _: bool,
+        _: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
         self.reinjects.fetch_add(1, Ordering::SeqCst);
         let report = InjectionReport {

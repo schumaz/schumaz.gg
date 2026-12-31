@@ -52,6 +52,7 @@ impl FinalReconcileGateway for ScopeSpyGateway {
         queue_id: i32,
         build: &ChampionBuild,
         _: bool,
+        _: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
         self.reinject_calls.fetch_add(1, Ordering::SeqCst);
         self.injected_summoner_ids.lock().await.push(summoner_id);

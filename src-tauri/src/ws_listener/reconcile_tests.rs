@@ -35,6 +35,7 @@ impl FinalReconcileGateway for MockGateway {
         queue_id: i32,
         build: &ChampionBuild,
         _skip_runes: bool,
+        _skip_spells: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
         self.reinject_calls
             .lock()

@@ -231,11 +231,13 @@ pub enum ReconciliationDecision {
         clear_previous_selections: bool,
         need_build_fetch: bool,
         skip_runes: bool,
+        skip_spells: bool,
     },
     /// Same champion across backend and UI, but safety re-injection is required before match load.
     SafetyReinject {
         need_build_fetch: bool,
         skip_runes: bool,
+        skip_spells: bool,
     },
     /// Already reconciled for this exact champion and applied state in the current FINALIZATION window.
     AlreadyReconciled,
@@ -272,14 +274,16 @@ pub fn evaluate_reconciliation_decision(
         _ => false,
     };
 
-    let skip_runes = match (matching_build, &state.last_applied) {
-        (Some(b), Some(a)) => {
-            a.champion_id == actual.champion_id
-                && a.queue_id == build_queue_id
-                && a.supports_runes == b.supports_runes
-                && a.runes_injected
+    let (skip_runes, skip_spells) = match (matching_build, &state.last_applied) {
+        (Some(b), Some(a))
+            if a.champion_id == actual.champion_id && a.queue_id == build_queue_id =>
+        {
+            (
+                a.supports_runes == b.supports_runes && a.runes_injected,
+                a.supports_spells == b.supports_spells && a.spells_injected,
+            )
         }
-        _ => false,
+        _ => (false, false),
     };
 
     if backend_champ_diverged || ui_champ_diverged {
@@ -287,12 +291,13 @@ pub fn evaluate_reconciliation_decision(
             clear_previous_selections: prev_scope_changed,
             need_build_fetch: !has_matching_build,
             skip_runes,
+            skip_spells,
         };
     }
 
     let has_remaining_reinject_targets =
         (!skip_runes && prefs.auto_inject_runes && queue_supports_runes(build_queue_id))
-            || (prefs.auto_inject_spells && queue_supports_spells(build_queue_id))
+            || (!skip_spells && prefs.auto_inject_spells && queue_supports_spells(build_queue_id))
             || prefs.auto_inject_items;
 
     if (state.reconciled_champion_id == Some(actual.champion_id) || !has_remaining_reinject_targets)
@@ -304,6 +309,7 @@ pub fn evaluate_reconciliation_decision(
     ReconciliationDecision::SafetyReinject {
         need_build_fetch: !has_matching_build,
         skip_runes,
+        skip_spells,
     }
 }
 

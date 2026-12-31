@@ -108,9 +108,9 @@ pub async fn inject_champion_build_with_sink(
     .await
 }
 
-/// Performs a full safety re-injection before match load using an injectable sink,
-/// forcing spell re-patching (`spells_already_injected = false`) while preserving manual selections
-/// and optionally skipping rune re-application when runes were already applied.
+/// Performs a safety re-injection before match load using an injectable sink,
+/// preserving manual selections and optionally skipping rune and/or spell re-application
+/// when those categories were already applied.
 pub async fn safety_reinject_build_with_sink_options(
     sink: &impl SafetyInjectionSink,
     summoner_id: u64,
@@ -118,23 +118,30 @@ pub async fn safety_reinject_build_with_sink_options(
     build: &ChampionBuild,
     prefs: &UserPreferences,
     skip_runes: bool,
+    skip_spells: bool,
 ) -> (InjectionReport, AppliedInjectionState) {
     let mut effective_prefs = prefs.clone();
     if skip_runes {
         effective_prefs.auto_inject_runes = false;
+    }
+    if skip_spells {
+        effective_prefs.auto_inject_spells = false;
     }
     let report = inject_champion_build_with_sink_for_queue(
         sink,
         summoner_id,
         Some(queue_id),
         build,
-        false,
+        skip_spells,
         &effective_prefs,
     )
     .await;
     let mut applied = AppliedInjectionState::from_report(queue_id, build, &report);
     if skip_runes && build.supports_runes {
         applied.runes_injected = true;
+    }
+    if skip_spells && build.supports_spells {
+        applied.spells_injected = true;
     }
     (report, applied)
 }
@@ -148,7 +155,16 @@ pub async fn safety_reinject_build_with_sink(
     build: &ChampionBuild,
     prefs: &UserPreferences,
 ) -> (InjectionReport, AppliedInjectionState) {
-    safety_reinject_build_with_sink_options(sink, summoner_id, queue_id, build, prefs, false).await
+    safety_reinject_build_with_sink_options(
+        sink,
+        summoner_id,
+        queue_id,
+        build,
+        prefs,
+        false,
+        false,
+    )
+    .await
 }
 
 #[cfg(test)]

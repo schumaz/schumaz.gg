@@ -113,6 +113,7 @@ fn test_finalization_never_reapplies_runes_when_already_applied_for_same_champio
         ReconciliationDecision::SafetyReinject {
             need_build_fetch: false,
             skip_runes: true,
+            skip_spells: true,
         }
     );
 
@@ -145,6 +146,7 @@ fn test_finalization_never_reapplies_runes_when_already_applied_for_same_champio
         ReconciliationDecision::SafetyReinject {
             need_build_fetch: false,
             skip_runes: false,
+            skip_spells: true,
         }
     );
 
@@ -159,6 +161,7 @@ fn test_finalization_never_reapplies_runes_when_already_applied_for_same_champio
             clear_previous_selections: true,
             need_build_fetch: true,
             skip_runes: false,
+            skip_spells: false,
         }
     );
 }
@@ -208,6 +211,7 @@ fn test_rune_injection_failure_enables_retry_even_after_reconciled_round() {
         ReconciliationDecision::SafetyReinject {
             need_build_fetch: false,
             skip_runes: false,
+            skip_spells: true,
         }
     );
 
@@ -227,6 +231,7 @@ fn test_rune_injection_failure_enables_retry_even_after_reconciled_round() {
         ReconciliationDecision::SafetyReinject {
             need_build_fetch: false,
             skip_runes: false,
+            skip_spells: true,
         }
     );
 }
@@ -291,4 +296,40 @@ fn test_collect_sorted_lobby_builds_orders_by_slot_index() {
         .map(|b| b.champion_id)
         .collect();
     assert_eq!(ordered_ids, vec![103, 99, 238]);
+}
+
+#[test]
+fn test_aram_mayhem_finalization_skips_spells_when_applied_and_retries_otherwise() {
+    use crate::models::QUEUE_ARAM_MAYHEM;
+    let payload = ChampSelectedPayload { champion_id: 103, queue_id: QUEUE_ARAM_MAYHEM, queue_mode: QueueMode::AramMayhem, locked_in: true, ..Default::default() };
+    let build = ChampionBuild { champion_id: 103, champion_name: "Ahri".to_string(), supports_runes: false, supports_spells: true, ..Default::default() };
+    let applied = AppliedInjectionState { champion_id: 103, queue_id: QUEUE_ARAM_MAYHEM, supports_runes: false, supports_spells: true, runes_injected: false, spells_injected: true, items_injected: true };
+    let state_applied = ChampSelectSessionState {
+        last_payload: Some(payload.clone()), last_build: Some(build),
+        last_applied: Some(applied.clone()), ui_displayed_champion_id: Some(103), ..Default::default()
+    };
+    let prefs_no_items = UserPreferences { auto_inject_items: false, ..Default::default() };
+    let prefs_all = UserPreferences::default();
+    assert_eq!(evaluate_reconciliation_decision(&state_applied, &payload, &prefs_no_items, QUEUE_ARAM_MAYHEM), ReconciliationDecision::AlreadyReconciled);
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_applied, &payload, &prefs_all, QUEUE_ARAM_MAYHEM),
+        ReconciliationDecision::SafetyReinject { need_build_fetch: false, skip_runes: false, skip_spells: true }
+    );
+    let state_spell_fail = ChampSelectSessionState {
+        last_applied: Some(AppliedInjectionState { spells_injected: false, ..applied }),
+        reconciled_champion_id: Some(103), ..state_applied.clone()
+    };
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_spell_fail, &payload, &prefs_no_items, QUEUE_ARAM_MAYHEM),
+        ReconciliationDecision::SafetyReinject { need_build_fetch: false, skip_runes: false, skip_spells: false }
+    );
+    assert_eq!(
+        evaluate_reconciliation_decision(&ChampSelectSessionState::default(), &payload, &prefs_all, QUEUE_ARAM_MAYHEM),
+        ReconciliationDecision::Diverged { clear_previous_selections: false, need_build_fetch: true, skip_runes: false, skip_spells: false }
+    );
+    let swapped = ChampSelectedPayload { champion_id: 222, ..payload };
+    assert_eq!(
+        evaluate_reconciliation_decision(&state_applied, &swapped, &prefs_all, QUEUE_ARAM_MAYHEM),
+        ReconciliationDecision::Diverged { clear_previous_selections: true, need_build_fetch: true, skip_runes: false, skip_spells: false }
+    );
 }

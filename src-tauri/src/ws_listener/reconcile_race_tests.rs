@@ -40,6 +40,7 @@ impl FinalReconcileGateway for RaceGateway {
         queue_id: i32,
         build: &ChampionBuild,
         _skip_runes: bool,
+        _skip_spells: bool,
     ) -> (InjectionReport, AppliedInjectionState) {
         self.reinject_calls.fetch_add(1, Ordering::SeqCst);
         let report = InjectionReport {
