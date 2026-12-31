@@ -380,22 +380,22 @@
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
 }
 
-.block-kind-prismatic {
+.block-item.block-kind-prismatic {
   grid-column: 1 / 2;
   grid-row: 1;
   background: linear-gradient(135deg, rgba(192, 132, 252, 0.11), rgba(19, 20, 26, 0.94));
   border-color: rgba(192, 132, 252, 0.34);
 }
 
-.block-kind-prismatic:hover {
+.block-item.block-kind-prismatic:hover {
   border-color: rgba(192, 132, 252, 0.56);
 }
 
-.block-kind-prismatic.block-span-full {
+.block-item.block-kind-prismatic.block-span-full {
   grid-column: 1 / -1;
 }
 
-.block-badge-prismatic {
+.block-badge.block-badge-prismatic {
   color: #e9d5ff;
   background: rgba(168, 85, 247, 0.2);
   border-color: rgba(192, 132, 252, 0.45);
@@ -410,7 +410,7 @@
     grid-template-columns: 1fr;
   }
 
-  .block-kind-prismatic {
+  .block-item.block-kind-prismatic {
     grid-column: 1 / -1;
     grid-row: auto;
   }

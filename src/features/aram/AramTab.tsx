@@ -1,6 +1,7 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import "../../styles/TierListShared.css";
 import "../../styles/TierListPillsStates.css";
+import "../champ-select/ChampSelect.css";
 import "./AramTab.css";
 import "./AramMayhem.css";
 import { useTranslation } from "../../i18n";

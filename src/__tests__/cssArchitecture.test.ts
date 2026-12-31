@@ -64,6 +64,16 @@ describe("MED-01 Modular CSS Architecture & Tokenization", () => {
     const uniqueImported = Array.from(new Set([...appImported, ...lazyImported])).sort();
     expect(uniqueImported).toEqual(collectFiles("src", (p) => p.endsWith(".css") && p !== "src/App.css").sort());
     expect(appImported[appImported.length - 1]).toBe("src/styles/navigation-dock.css");
+    for (const tabFile of [
+      "src/features/champ-select/ChampSelectTab.tsx", "src/features/ranked/RankedTab.tsx",
+      "src/features/arena/ArenaTab.tsx", "src/features/aram/AramTab.tsx",
+    ]) {
+      expect(readFileSync(tabFile, "utf8") as string, `${tabFile} must import ChampSelect.css for .dashboard-layout`).toContain("ChampSelect.css");
+    }
+    expect(readFileSync("src/features/profile/ProfileTab.css", "utf8") as string).toContain(".mode-chip");
+    const arenaPanelCss = readFileSync("src/components/ui/ArenaPanel.css", "utf8") as string;
+    expect(arenaPanelCss).toContain(".block-item.block-kind-prismatic");
+    expect(arenaPanelCss).toContain(".block-badge.block-badge-prismatic");
   });
 
   it("removes all [data-testid] selectors from CSS and :nth-child(5) coupling from MatchScoreboard.css", () => {

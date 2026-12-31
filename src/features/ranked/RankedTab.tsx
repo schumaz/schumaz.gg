@@ -1,6 +1,7 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import "../../styles/TierListShared.css";
 import "../../styles/TierListPillsStates.css";
+import "../champ-select/ChampSelect.css";
 import "./RankedTab.css";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
@@ -33,14 +34,8 @@ interface RankedTabProps {
   selectedSpellPairIndex?: number;
   selectedRunePageIndex: number;
   selectedBuildIndex: number;
-  onTierListFilterChange: (
-    filterType: "position" | "tier" | "region" | "patch",
-    value: string
-  ) => void;
-  onDetailFilterChange: (
-    filterType: "position" | "tier" | "region" | "patch",
-    value: string
-  ) => void;
+  onTierListFilterChange: (filterType: "position" | "tier" | "region" | "patch", value: string) => void;
+  onDetailFilterChange: (filterType: "position" | "tier" | "region" | "patch", value: string) => void;
   onSelectChampion: (entry: RankedChampionEntry) => void;
   onBackToTierList: () => void;
   onRetryTierList: () => void;
