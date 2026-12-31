@@ -85,9 +85,22 @@
   .modal-backdrop, .modal-dialog, .language-onboarding-backdrop,
   .language-onboarding-card, .language-flag-card, .language-continue-btn,
   .idle-spinner-ring, .idle-spinner-trail, .idle-spinner-beam,
-  .spinner, .loading-dot, .loading-bar-fill, .skeleton-block::after {
+  .idle-card .loading-dot, .loading-bar-fill {
     transition: none !important;
     animation: none !important;
+  }
+
+  /* Keep active loading feedback visibly alive with calm, low-motion cues */
+  html:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .loading-skeleton-shell .spinner {
+    animation: spin 1.6s linear infinite !important;
+  }
+
+  html:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .loading-skeleton-shell .loading-dot {
+    animation: loadingDotPulse 1.6s ease-in-out infinite !important;
+  }
+
+  html:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .skeleton-block::after {
+    animation: skeletonPulse 1.8s ease-in-out infinite !important;
   }
 }
 
@@ -99,6 +112,19 @@
 .app-unfocused .startup-icon-halo, .app-unfocused .startup-progress-fill::after {
   animation: none !important;
   will-change: auto !important;
+}
+
+/* Keep transient active loading shells visibly alive when side-by-side with the game client */
+html.app-unfocused:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .loading-skeleton-shell .spinner {
+  animation: spin 1.1s linear infinite !important;
+}
+
+html.app-unfocused:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .loading-skeleton-shell .loading-dot {
+  animation: loadingDotPulse 1.5s ease-in-out infinite !important;
+}
+
+html.app-unfocused:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .loading-skeleton-shell .skeleton-block::after {
+  animation: skeletonPulse 1.8s ease-in-out infinite !important;
 }
 
 .app-unfocused .startup-icon-halo {
@@ -145,9 +171,13 @@
 
 .gpu-effects-disabled .idle-spinner-ring, .gpu-effects-disabled .idle-spinner-trail,
 .gpu-effects-disabled .idle-spinner-beam, .gpu-effects-disabled .loading-bar-fill,
-.gpu-effects-disabled .skeleton-block::after, .gpu-effects-disabled .startup-icon-halo,
-.gpu-effects-disabled .startup-progress-fill::after {
+.gpu-effects-disabled .startup-icon-halo, .gpu-effects-disabled .startup-progress-fill::after {
   animation: none !important;
+}
+
+/* Lightweight opacity-only pulse for active skeletons when hardware acceleration is disabled */
+html.gpu-effects-disabled:not(.app-minimized) .container:not(.app-minimized) .tab-content.active-tab .skeleton-block::after {
+  animation: skeletonPulse 1.8s ease-in-out infinite !important;
 }
 
 .gpu-effects-disabled .idle-spinner-beam {
