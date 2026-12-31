@@ -102,3 +102,21 @@ fn test_redacts_external_provider_domains_without_affecting_official_cdns() {
     let allowed = "app=schumaz.gg ddragon=https://ddragon.leagueoflegends.com/cdn/16.22.1/img/champion/Ahri.png cdr=https://raw.communitydragon.org/latest/augments.json other=shop.gg";
     assert_eq!(sanitize_log_message(allowed), allowed);
 }
+
+#[test]
+fn test_sanitize_into_preserves_prefix_and_handles_exact_truncation_boundaries() {
+    // Exact limit with trailing dropped control char must not trigger ellipsis truncation.
+    let mut exact = String::from("PREFIX:");
+    sanitize_into("abcde\x07", &mut exact, 5);
+    assert_eq!(exact, "PREFIX:abcde");
+
+    // Overflowing into a redacted replacement keeps prefix and caps at max_bytes with "...".
+    let mut mid_redaction = String::from("PREFIX:");
+    sanitize_into("ok Authorization: Bearer secret123", &mut mid_redaction, 12);
+    assert_eq!(mid_redaction, "PREFIX:ok Author...");
+
+    // Tiny max_bytes <= 3 still preserves prefix and caps suffix length.
+    let mut tiny = String::from("PREFIX:");
+    sanitize_into("abcdef", &mut tiny, 2);
+    assert_eq!(tiny, "PREFIX:..");
+}

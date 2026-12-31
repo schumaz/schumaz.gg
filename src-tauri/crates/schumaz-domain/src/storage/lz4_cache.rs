@@ -12,6 +12,7 @@ pub const LZ4_ENVELOPE_HEADER_LEN: usize = 64;
 const LZ4_HEADER_MAGIC: [u8; 4] = *b"SLZ4";
 const LZ4_MAX_PATCH_BYTES: usize = 47;
 const MAX_LZ4_UNCOMPRESSED_BYTES: usize = 64 * 1024 * 1024;
+const MSGPACK_INITIAL_CAPACITY: usize = 4096;
 pub const OPGG_CACHE_TTL_SECS: u64 = 48 * 3600;
 /// Fallback disk TTL (1h) when `patch_fallback_applied == true` without an explicit 48h window
 /// timestamp (e.g. Arena or low-sample fallback without trend dates).
@@ -112,7 +113,8 @@ pub(super) fn encode_lz4_envelope_at<T: Serialize>(
     payload: &T,
     created_at_unix: u64,
 ) -> Result<Vec<u8>, String> {
-    let encoded = rmp_serde::to_vec_named(payload)
+    let mut encoded = Vec::with_capacity(MSGPACK_INITIAL_CAPACITY);
+    rmp_serde::encode::write_named(&mut encoded, payload)
         .map_err(|e| format!("Failed to serialize MessagePack payload: {e}"))?;
     if encoded.is_empty() || encoded.len() > MAX_LZ4_UNCOMPRESSED_BYTES {
         return Err(format!(
@@ -121,17 +123,15 @@ pub(super) fn encode_lz4_envelope_at<T: Serialize>(
         ));
     }
 
-    let max_compressed = lz4_flex::block::get_maximum_output_size(encoded.len());
-    let mut out = vec![0u8; LZ4_ENVELOPE_HEADER_LEN + 4 + max_compressed];
-    let header = encode_lz4_header(CACHE_SCHEMA_VERSION, created_at_unix, patch);
-    out[..LZ4_ENVELOPE_HEADER_LEN].copy_from_slice(&header);
-    out[LZ4_ENVELOPE_HEADER_LEN..LZ4_ENVELOPE_HEADER_LEN + 4]
-        .copy_from_slice(&(encoded.len() as u32).to_le_bytes());
+    let compressed = lz4_flex::block::compress_prepend_size(&encoded);
+    debug_assert!(compressed.len() >= 5);
+    debug_assert_eq!(&compressed[..4], &(encoded.len() as u32).to_le_bytes());
+    drop(encoded);
 
-    let written =
-        lz4_flex::block::compress_into(&encoded, &mut out[LZ4_ENVELOPE_HEADER_LEN + 4..])
-            .map_err(|e| format!("Failed to LZ4-compress payload: {e}"))?;
-    out.truncate(LZ4_ENVELOPE_HEADER_LEN + 4 + written);
+    let header = encode_lz4_header(CACHE_SCHEMA_VERSION, created_at_unix, patch);
+    let mut out = Vec::with_capacity(LZ4_ENVELOPE_HEADER_LEN + compressed.len());
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&compressed);
     Ok(out)
 }
 
@@ -264,85 +264,5 @@ pub fn read_lz4_envelope_meta(path: &Path) -> Option<(u64, String)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::storage::paths::{AppPaths, next_test_seq};
-
-    fn temp_test_paths(suffix: &str) -> AppPaths {
-        let dir = std::env::temp_dir().join(format!(
-            "schumazgg_lz4_test_{}_{}_{}",
-            std::process::id(),
-            suffix,
-            next_test_seq()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        let paths = AppPaths::from_root(dir);
-        paths.ensure_dirs().unwrap();
-        paths
-    }
-
-    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-    struct DummyPayload {
-        name: String,
-        values: Vec<i32>,
-    }
-
-    #[test]
-    fn test_lz4_envelope_roundtrip_and_corrupt_or_old_schema_discard() {
-        let paths = temp_test_paths("envelope");
-        let file_path = paths.opgg_builds_dir.join("ahri.lz4");
-
-        let payload = DummyPayload {
-            name: "Ahri".to_string(),
-            values: vec![1, 2, 3, 4],
-        };
-        write_lz4_envelope_at(&file_path, "16.22", &payload, 1_700_000_000).unwrap();
-
-        let loaded: CacheEnvelope<DummyPayload> = read_lz4_envelope(&file_path).unwrap();
-        assert_eq!(loaded.schema_version, CACHE_SCHEMA_VERSION);
-        assert_eq!(loaded.created_at_unix, 1_700_000_000);
-        assert_eq!(loaded.patch, "16.22");
-        assert_eq!(loaded.payload, payload);
-
-        let header = read_lz4_envelope_header(&file_path).unwrap();
-        assert_eq!(header.schema_version, CACHE_SCHEMA_VERSION);
-        assert_eq!(header.patch, "16.22");
-        assert_eq!(
-            read_lz4_envelope_meta(&file_path),
-            Some((1_700_000_000, "16.22".to_string()))
-        );
-
-        // O(1) header reader works without decompressing the LZ4 payload body.
-        let header_only_path = paths.opgg_builds_dir.join("header_only.lz4");
-        let mut fake_file = vec![0u8; LZ4_ENVELOPE_HEADER_LEN + 10];
-        fake_file[..LZ4_ENVELOPE_HEADER_LEN].copy_from_slice(&encode_lz4_header(
-            CACHE_SCHEMA_VERSION,
-            1_700_000_123,
-            "16.23",
-        ));
-        fake_file[64..68].copy_from_slice(&128u32.to_le_bytes());
-        atomic_write(&header_only_path, &fake_file).unwrap();
-        assert_eq!(
-            read_lz4_envelope_meta(&header_only_path),
-            Some((1_700_000_123, "16.23".to_string()))
-        );
-
-        // Old schema version in header is silently discarded without decompressing
-        let mut old_bytes = fs::read(&file_path).unwrap();
-        old_bytes[..LZ4_ENVELOPE_HEADER_LEN].copy_from_slice(&encode_lz4_header(
-            CACHE_SCHEMA_VERSION + 99,
-            1_700_000_000,
-            "16.22",
-        ));
-        atomic_write(&file_path, &old_bytes).unwrap();
-        assert!(read_lz4_envelope::<DummyPayload>(&file_path).is_none());
-        assert!(!file_path.exists());
-
-        // Legacy headerless or corrupt bytes are silently discarded
-        atomic_write(&file_path, b"not-valid-lz4-data").unwrap();
-        assert!(read_lz4_envelope::<DummyPayload>(&file_path).is_none());
-        assert!(!file_path.exists());
-
-        let _ = fs::remove_dir_all(&paths.root);
-    }
-}
+#[path = "lz4_cache_tests.rs"]
+mod tests;

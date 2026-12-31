@@ -3,13 +3,16 @@ pub mod metrics;
 pub mod sanitizer;
 pub mod writer;
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use self::metrics::{push_recent_issue, record_dropped_event};
-use self::sanitizer::sanitize_log_message;
+use self::sanitizer::{MAX_LOG_MESSAGE_BYTES, sanitize_into};
 use self::writer::{LogWriterHandle, write_panic_sync};
+
+const ISO8601_MILLIS_LEN: usize = 24;
 
 static GLOBAL_LOGGER: OnceLock<LogWriterHandle> = OnceLock::new();
 static PANIC_HOOK_INSTALLED: OnceLock<()> = OnceLock::new();
@@ -49,8 +52,7 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
     (year, m as u32, d as u32)
 }
 
-/// Formats a `SystemTime` as compact UTC ISO-8601 with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
-pub fn format_utc_iso8601_millis(time: SystemTime) -> String {
+fn write_utc_iso8601_millis_into(time: SystemTime, out: &mut String) {
     let dur = time.duration_since(UNIX_EPOCH).unwrap_or_default();
     let total_secs = dur.as_secs();
     let millis = dur.subsec_millis();
@@ -60,7 +62,17 @@ pub fn format_utc_iso8601_millis(time: SystemTime) -> String {
     let minute = (sec_of_day % 3_600) / 60;
     let second = sec_of_day % 60;
     let (year, month, day) = civil_from_days(days);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
+    let _ = write!(
+        out,
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z"
+    );
+}
+
+/// Formats a `SystemTime` as compact UTC ISO-8601 with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
+pub fn format_utc_iso8601_millis(time: SystemTime) -> String {
+    let mut out = String::with_capacity(ISO8601_MILLIS_LEN);
+    write_utc_iso8601_millis_into(time, &mut out);
+    out
 }
 
 /// Formats a single-line sanitized `logfmt` record (`<iso> <LEVEL> [<target>] <sanitized_msg>`).
@@ -70,10 +82,20 @@ pub fn format_log_line_at(
     target: &str,
     message: &str,
 ) -> String {
-    let ts = format_utc_iso8601_millis(time);
-    let clean_target = sanitize_log_message(target);
-    let clean_msg = sanitize_log_message(message);
-    format!("{ts} {} [{clean_target}] {clean_msg}", level.as_str())
+    let level_str = level.as_str();
+    let target_est = target.len().min(MAX_LOG_MESSAGE_BYTES);
+    let msg_est = message.len().min(MAX_LOG_MESSAGE_BYTES);
+    let mut out = String::with_capacity(
+        ISO8601_MILLIS_LEN + level_str.len() + target_est + msg_est + 16,
+    );
+    write_utc_iso8601_millis_into(time, &mut out);
+    out.push(' ');
+    out.push_str(level_str);
+    out.push_str(" [");
+    sanitize_into(target, &mut out, MAX_LOG_MESSAGE_BYTES);
+    out.push_str("] ");
+    sanitize_into(message, &mut out, MAX_LOG_MESSAGE_BYTES);
+    out
 }
 
 /// Initializes the global background logger and installs the synchronous panic hook once.
