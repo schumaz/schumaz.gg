@@ -1,5 +1,5 @@
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 use tauri_specta::Event;
 use tokio::sync::watch;
@@ -19,6 +19,7 @@ pub const IN_PROGRESS_POLL_INTERVAL_SECS: u64 = 20;
 struct LcuConnectionSignal {
     connected: AtomicBool,
     summoner_id: AtomicU64,
+    identity: RwLock<Option<(u64, Option<String>)>>,
     tx: watch::Sender<bool>,
 }
 
@@ -30,6 +31,7 @@ fn connection_signal() -> &'static LcuConnectionSignal {
         LcuConnectionSignal {
             connected: AtomicBool::new(false),
             summoner_id: AtomicU64::new(0),
+            identity: RwLock::new(None),
             tx,
         }
     })
@@ -46,6 +48,16 @@ pub fn current_connected_summoner_id() -> Option<u64> {
     (id != 0).then_some(id)
 }
 
+/// Returns the currently connected `(summoner_id, puuid)` pair observed by the LCU monitor, if any.
+pub fn current_connected_summoner_identity() -> Option<(u64, Option<String>)> {
+    connection_signal()
+        .identity
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())
+        .filter(|(id, _)| *id != 0)
+}
+
 /// Subscribes to real-time LCU connection state changes published by `start_lcu_monitor`.
 pub fn subscribe_lcu_connection() -> watch::Receiver<bool> {
     connection_signal().tx.subscribe()
@@ -55,6 +67,9 @@ pub(crate) fn set_lcu_connected(connected: bool) {
     let signal = connection_signal();
     if !connected {
         signal.summoner_id.store(0, Ordering::Release);
+        if let Ok(mut guard) = signal.identity.write() {
+            *guard = None;
+        }
     }
     let prev = signal.connected.swap(connected, Ordering::SeqCst);
     if prev != connected {
@@ -62,10 +77,21 @@ pub(crate) fn set_lcu_connected(connected: bool) {
     }
 }
 
-fn set_connected_summoner_id(summoner_id: u64) {
-    connection_signal()
-        .summoner_id
-        .store(summoner_id, Ordering::Release);
+fn set_connected_summoner_identity(summoner_id: u64, puuid: Option<String>) {
+    let signal = connection_signal();
+    signal.summoner_id.store(summoner_id, Ordering::Release);
+    let next = (summoner_id != 0).then_some((summoner_id, puuid));
+    if signal
+        .identity
+        .read()
+        .ok()
+        .is_some_and(|current| *current == next)
+    {
+        return;
+    }
+    if let Ok(mut guard) = signal.identity.write() {
+        *guard = next;
+    }
 }
 
 /// Calculates the reconnection backoff duration in seconds.
@@ -119,6 +145,8 @@ pub fn should_use_lightweight_summoner_id_probe(
     }
 }
 
+type SummonerWithPuuid = (SummonerInfo, Option<String>);
+
 enum MonitorPollOutcome {
     Connected,
     Disconnected(Duration),
@@ -155,7 +183,7 @@ pub async fn start_lcu_monitor(app_handle: tauri::AppHandle) {
         let outcome = match LcuConnection::connect_async().await {
             Ok(conn) => {
                 let in_progress = *in_progress_rx.borrow_and_update();
-                let mut probe_result: Option<Result<Option<SummonerInfo>, String>> = None;
+                let mut probe_result: Option<Result<Option<SummonerWithPuuid>, String>> = None;
 
                 if let Some(expected_id) =
                     should_use_lightweight_summoner_id_probe(&current_status, in_progress)
@@ -177,13 +205,13 @@ pub async fn start_lcu_monitor(app_handle: tauri::AppHandle) {
 
                 let resolved = match probe_result {
                     Some(res) => res,
-                    None => conn.get_current_summoner().await.map(Some),
+                    None => conn.get_current_summoner_with_puuid().await.map(Some),
                 };
 
                 match resolved {
-                    Ok(Some(summoner)) => {
+                    Ok(Some((summoner, puuid))) => {
                         let new_status = LcuStatus::Connected(summoner.clone());
-                        set_connected_summoner_id(summoner.summoner_id);
+                        set_connected_summoner_identity(summoner.summoner_id, puuid);
                         set_lcu_connected(true);
                         if should_emit_status_change(&current_status, &new_status) {
                             let restart_missions =

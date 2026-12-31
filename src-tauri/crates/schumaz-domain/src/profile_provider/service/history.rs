@@ -5,6 +5,9 @@ use crate::build_provider;
 use crate::lcu_parsers::{DEFAULT_MATCH_HISTORY_PAGE_SIZE, MAX_MATCH_HISTORY_PAGE_SIZE};
 use crate::models::{AppLocale, DataDragonCache, MatchHistoryPage, MatchScoreboardDetail};
 
+use super::super::cache::{
+    ScoreboardRamCache, global_scoreboard_ram_cache, lookup_cached_scoreboard_ram,
+};
 use super::super::match_metadata::{
     collect_matches_augment_metadata, collect_matches_item_metadata, collect_matches_rune_metadata,
     collect_matches_spell_metadata,
@@ -62,15 +65,22 @@ where
         .clamp(1, MAX_MATCH_HISTORY_PAGE_SIZE);
     let end_index = beg_index.saturating_add(page_size - 1);
 
-    let (summoner, history_json, cache) = tokio::try_join!(
-        conn.get_current_summoner(),
+    let summoner_id_fut = async {
+        if let Some((summoner_id, _)) = conn.cached_summoner_identity() {
+            return Ok(summoner_id);
+        }
+        conn.get_current_summoner().await.map(|s| s.summoner_id)
+    };
+
+    let (summoner_id, history_json, cache) = tokio::try_join!(
+        summoner_id_fut,
         conn.get_match_history_page(beg_index, end_index),
         async { Ok::<_, String>(ddragon_fut.await) }
     )?;
 
     Ok(build_match_history_page_response(
         &history_json,
-        summoner.summoner_id,
+        summoner_id,
         &cache,
         beg_index,
         page_size,
@@ -96,6 +106,49 @@ pub async fn load_match_history_page(
     .await
 }
 
+pub(super) async fn load_match_scoreboard_detail_with_cache<DFut>(
+    scoreboard_cache: &ScoreboardRamCache,
+    conn: &impl ProfileLcuClient,
+    game_id: u64,
+    locale: AppLocale,
+    ddragon_fut: DFut,
+) -> Result<MatchScoreboardDetail, String>
+where
+    DFut: Future<Output = Arc<DataDragonCache>>,
+{
+    if let Some(cached) = scoreboard_cache.get(game_id, locale) {
+        return Ok((*cached).clone());
+    }
+
+    let identity_fut = async {
+        if let Some(identity) = conn.cached_summoner_identity() {
+            return Ok(identity);
+        }
+        let (summoner, puuid) = conn.get_current_summoner_with_puuid().await?;
+        Ok((summoner.summoner_id, puuid))
+    };
+
+    let ((summoner_id, puuid), game_json, cache) = tokio::try_join!(
+        identity_fut,
+        conn.get_match_details(game_id),
+        async { Ok::<_, String>(ddragon_fut.await) }
+    )?;
+
+    let detail = parse_match_scoreboard_detail_for_locale(
+        &game_json,
+        summoner_id,
+        puuid.as_deref(),
+        &cache,
+        locale,
+    )?;
+
+    if game_id > 0 && !cache.champions.is_empty() {
+        scoreboard_cache.insert(game_id, locale, Arc::new(detail.clone()));
+    }
+    Ok(detail)
+}
+
+#[cfg(test)]
 pub(super) async fn load_match_scoreboard_detail_with_ddragon<DFut>(
     conn: &impl ProfileLcuClient,
     game_id: u64,
@@ -105,29 +158,23 @@ pub(super) async fn load_match_scoreboard_detail_with_ddragon<DFut>(
 where
     DFut: Future<Output = Arc<DataDragonCache>>,
 {
-    let ((summoner, puuid), game_json, cache) = tokio::try_join!(
-        conn.get_current_summoner_with_puuid(),
-        conn.get_match_details(game_id),
-        async { Ok::<_, String>(ddragon_fut.await) }
-    )?;
-
-    parse_match_scoreboard_detail_for_locale(
-        &game_json,
-        summoner.summoner_id,
-        puuid.as_deref(),
-        &cache,
-        locale,
-    )
+    let uncached = ScoreboardRamCache::with_max_entries(0);
+    load_match_scoreboard_detail_with_cache(&uncached, conn, game_id, locale, ddragon_fut).await
 }
 
-/// Fetches and parses full match scoreboard details (`/lol-match-history/v1/games/{gameId}`) from LCU.
+/// Fetches and parses full match scoreboard details (`/lol-match-history/v1/games/{gameId}`) from LCU,
+/// serving immutable completed scoreboards from the bounded L1 LRU cache `(game_id, locale)`.
 pub async fn load_match_scoreboard_detail(
     conn: &impl ProfileLcuClient,
     game_id: u64,
 ) -> Result<MatchScoreboardDetail, String> {
     let locale = crate::lcu_injector::get_active_locale();
+    if let Some(cached) = lookup_cached_scoreboard_ram(game_id, locale) {
+        return Ok((*cached).clone());
+    }
     let http_client = build_provider::shared_http_client();
-    load_match_scoreboard_detail_with_ddragon(
+    load_match_scoreboard_detail_with_cache(
+        global_scoreboard_ram_cache(),
         conn,
         game_id,
         locale,
@@ -135,3 +182,7 @@ pub async fn load_match_scoreboard_detail(
     )
     .await
 }
+
+#[cfg(test)]
+#[path = "history_tests.rs"]
+mod tests;

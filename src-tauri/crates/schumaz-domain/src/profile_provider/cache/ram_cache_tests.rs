@@ -184,15 +184,25 @@ fn test_profile_ram_cache_enforces_bounded_lru_capacity_and_trim() {
     let ram_cache = ProfileRamCache::with_max_entries(2);
     let now = 1_700_000_000;
 
-    ram_cache.insert(make_profile(1), now, AppLocale::PtBr, "16.24.1", now);
-    ram_cache.insert(make_profile(2), now, AppLocale::PtBr, "16.24.1", now);
+    let arc1 = Arc::new(make_profile(1));
+    ram_cache.insert(Arc::clone(&arc1), now, AppLocale::PtBr, "16.24.1", now);
+    ram_cache.insert(Arc::new(make_profile(2)), now, AppLocale::PtBr, "16.24.1", now);
     assert_eq!(ram_cache.len(), 2);
 
-    // Touch summoner 1 so summoner 2 becomes least recently used
-    assert!(ram_cache.get_raw(1, now).is_some());
+    // Touch summoner 1 so summoner 2 becomes least recently used, and verify Arc sharing (zero deep clone)
+    let hit1 = ram_cache.get_raw(1, now).expect("summoner 1 should be in RAM");
+    assert!(Arc::ptr_eq(&hit1.profile, &arc1));
+
+    // Rejected get_if predicate must not bump LRU order or clone the Arc
+    let rejected = ram_cache.get_if(2, now, |entry, is_stale| {
+        assert_eq!(entry.locale, AppLocale::PtBr);
+        assert!(!is_stale);
+        false
+    });
+    assert!(rejected.is_none());
 
     // Inserting summoner 3 must evict summoner 2 and keep summoners 1 and 3
-    ram_cache.insert(make_profile(3), now, AppLocale::PtBr, "16.24.1", now);
+    ram_cache.insert(Arc::new(make_profile(3)), now, AppLocale::PtBr, "16.24.1", now);
     assert_eq!(ram_cache.len(), 2);
     assert!(ram_cache.get_raw(1, now).is_some());
     assert!(ram_cache.get_raw(2, now).is_none());
@@ -201,4 +211,135 @@ fn test_profile_ram_cache_enforces_bounded_lru_capacity_and_trim() {
     // Trim evicts all entries and returns exact count
     assert_eq!(ram_cache.trim(), 2);
     assert_eq!(ram_cache.len(), 0);
+}
+
+#[test]
+fn test_profile_ram_cache_get_if_filters_stale_locale_version_and_skin_before_cloning() {
+    let _skin_guard = crate::profile_provider::skins::TEST_SKIN_CACHE_LOCK.blocking_lock();
+    crate::profile_provider::skins::clear_skins_ram_cache();
+
+    let ram_cache = ProfileRamCache::new();
+    let dd_v1 = make_ddragon("16.24.1", "Ahri");
+    let dd_v2 = make_ddragon("16.25.1", "Ahri Nova");
+    let now = 1_700_000_000;
+
+    let profile_arc = Arc::new(make_profile(88801));
+    ram_cache.insert(Arc::clone(&profile_arc), now, AppLocale::PtBr, "16.24.1", now);
+
+    // Fresh + matching locale/version -> Fresh hit sharing the cached Arc
+    match lookup_fresh_profile_ram_only(&ram_cache, 88801, AppLocale::PtBr, now + 60, Some(&dd_v1)) {
+        FreshProfileRamLookup::Fresh(p) => {
+            assert!(Arc::ptr_eq(&p, &profile_arc));
+            assert_eq!(p.summoner.summoner_id, 88801);
+        }
+        _ => panic!("expected Fresh RAM hit"),
+    }
+
+    // Stale (>= 5m) -> Stale without cloning or needing disk check (even if locale differs)
+    assert!(matches!(
+        lookup_fresh_profile_ram_only(
+            &ram_cache,
+            88801,
+            AppLocale::EnUs,
+            now + crate::storage::PROFILE_SWR_SECS + 10,
+            Some(&dd_v1),
+        ),
+        FreshProfileRamLookup::Stale
+    ));
+
+    // Fresh but locale or DataDragon version mismatch -> Miss (triggers relocalization)
+    assert!(matches!(
+        lookup_fresh_profile_ram_only(&ram_cache, 88801, AppLocale::EnUs, now + 60, Some(&dd_v1)),
+        FreshProfileRamLookup::Miss
+    ));
+    assert!(matches!(
+        lookup_fresh_profile_ram_only(&ram_cache, 88801, AppLocale::PtBr, now + 60, Some(&dd_v2)),
+        FreshProfileRamLookup::Miss
+    ));
+
+    // Fresh but cached skin name differs from entry -> Miss (triggers relocalization)
+    let dir = std::env::temp_dir().join(format!(
+        "schumazgg_profile_get_if_skin_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut skins = HashMap::new();
+    skins.insert(103000, "Ahri Clássica Atualizada".to_string());
+    crate::storage::write_lz4_envelope(
+        &crate::profile_provider::skins::skins_file_path(&dir, AppLocale::PtBr),
+        "16.24.1",
+        &skins,
+    )
+    .unwrap();
+    crate::profile_provider::skins::prewarm_skins_from_dir(&dir, AppLocale::PtBr);
+
+    assert!(matches!(
+        lookup_fresh_profile_ram_only(&ram_cache, 88801, AppLocale::PtBr, now + 60, Some(&dd_v1)),
+        FreshProfileRamLookup::Miss
+    ));
+
+    // Expired (> 48h TTL) -> Miss and evicted
+    assert!(matches!(
+        lookup_fresh_profile_ram_only(
+            &ram_cache,
+            88801,
+            AppLocale::PtBr,
+            now + crate::storage::PROFILE_CACHE_TTL_SECS + 10,
+            Some(&dd_v1),
+        ),
+        FreshProfileRamLookup::Miss
+    ));
+    assert_eq!(ram_cache.len(), 0);
+
+    crate::profile_provider::skins::clear_skins_ram_cache();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn test_background_lz4_save_shares_arc_with_ram_and_persists_valid_envelope() {
+    let dir = std::env::temp_dir().join(format!(
+        "schumazgg_profile_bg_save_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let ram_cache = ProfileRamCache::new();
+    let now = crate::storage::now_unix_secs();
+    let profile = make_profile(99201);
+    let profile_arc = Arc::new(profile.clone());
+
+    ram_cache.insert(Arc::clone(&profile_arc), now, AppLocale::PtBr, "16.24.1", now);
+    let save_handle = spawn_save_profile_to_dir(
+        dir.clone(),
+        Arc::clone(&profile_arc),
+        "16.24.1".to_string(),
+    );
+
+    // RAM cache already serves the shared Arc immediately without waiting for disk I/O
+    let ram_hit = ram_cache
+        .get_raw(99201, now)
+        .expect("RAM entry must be visible immediately");
+    assert!(Arc::ptr_eq(&ram_hit.profile, &profile_arc));
+
+    // Background async .lz4 write finishes cleanly and round-trips to disk
+    save_handle
+        .await
+        .expect("background task must not panic")
+        .expect("async .lz4 write must succeed");
+    let loaded = load_profile_from_dir(&dir, 99201, crate::storage::now_unix_secs())
+        .expect("persisted .lz4 profile must deserialize cleanly");
+    assert_eq!(loaded.profile.summoner.summoner_id, profile.summoner.summoner_id);
+    assert_eq!(loaded.profile.summoner.game_name, profile.summoner.game_name);
+    assert_eq!(loaded.profile.ranked_stats.len(), profile.ranked_stats.len());
+
+    // summoner_id == 0 is a no-op
+    let zero_profile = Arc::new(make_profile(0));
+    save_profile_to_dir_async(&dir, zero_profile, "16.24.1")
+        .await
+        .expect("zero summoner_id should be ignored");
+    assert!(!profile_cache_file_path(&dir, 0).exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

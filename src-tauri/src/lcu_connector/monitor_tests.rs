@@ -121,3 +121,31 @@ fn test_should_use_lightweight_summoner_id_probe_only_when_connected_in_progress
         None
     );
 }
+
+#[test]
+fn test_connected_summoner_identity_caches_switches_and_clears_on_disconnect() {
+    set_lcu_connected(false);
+    assert_eq!(current_connected_summoner_id(), None);
+    assert_eq!(current_connected_summoner_identity(), None);
+
+    set_connected_summoner_identity(1001, Some("puuid-a".to_string()));
+    set_lcu_connected(true);
+    assert_eq!(current_connected_summoner_id(), Some(1001));
+    assert_eq!(
+        current_connected_summoner_identity(),
+        Some((1001, Some("puuid-a".to_string())))
+    );
+
+    // Account switch updates both summoner_id and puuid atomically
+    set_connected_summoner_identity(2002, Some("puuid-b".to_string()));
+    assert_eq!(current_connected_summoner_id(), Some(2002));
+    assert_eq!(
+        current_connected_summoner_identity(),
+        Some((2002, Some("puuid-b".to_string())))
+    );
+
+    // Disconnect clears both cached summoner_id and puuid
+    set_lcu_connected(false);
+    assert_eq!(current_connected_summoner_id(), None);
+    assert_eq!(current_connected_summoner_identity(), None);
+}

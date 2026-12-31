@@ -1,16 +1,28 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use crate::models::{AppLocale, CachedProfileResult, DataDragonCache, PlayerProfile};
 use crate::storage::{PROFILE_CACHE_TTL_SECS, PROFILE_SWR_SECS, is_envelope_fresh};
 
+use super::super::skins::lookup_cached_skin_name;
+
 /// Maximum number of `PlayerProfile` snapshots kept simultaneously in L1 RAM.
 pub const MAX_PROFILE_RAM_ENTRIES: usize = 8;
 
+/// Outcome of a pure-RAM fresh-profile probe used by the live profile loader.
+pub(in crate::profile_provider) enum FreshProfileRamLookup {
+    /// Entry in RAM is fresh (`!is_stale`) and localized for the requested locale/version/skin.
+    Fresh(Arc<PlayerProfile>),
+    /// Entry in RAM is within the 48h TTL but already stale (`>= PROFILE_SWR_SECS`).
+    Stale,
+    /// Entry is absent/expired in RAM, or is fresh but needs disk-backed relocalization.
+    Miss,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ProfileRamEntry {
-    pub profile: PlayerProfile,
+    pub profile: Arc<PlayerProfile>,
     pub created_at_unix: u64,
     pub locale: AppLocale,
     pub ddragon_version: String,
@@ -64,7 +76,17 @@ impl ProfileRamCache {
         });
     }
 
-    pub(super) fn get_raw(&self, summoner_id: u64, now_unix: u64) -> Option<ProfileRamEntry> {
+    /// Looks up a non-expired entry under a read lock and evaluates `predicate(entry, is_stale)`
+    /// before cloning the entry (`Arc::clone`) or updating its LRU access timestamp.
+    pub(super) fn get_if<F>(
+        &self,
+        summoner_id: u64,
+        now_unix: u64,
+        predicate: F,
+    ) -> Option<ProfileRamEntry>
+    where
+        F: FnOnce(&ProfileRamEntry, bool) -> bool,
+    {
         if summoner_id == 0 {
             return None;
         }
@@ -79,6 +101,14 @@ impl ProfileRamCache {
             ) {
                 Some(stored.last_access_seq.load(Ordering::Relaxed))
             } else {
+                let is_stale = !is_envelope_fresh(
+                    stored.entry.created_at_unix,
+                    PROFILE_SWR_SECS,
+                    now_unix,
+                );
+                if !predicate(&stored.entry, is_stale) {
+                    return None;
+                }
                 stored
                     .last_access_seq
                     .store(self.next_access_seq(), Ordering::Relaxed);
@@ -104,9 +134,13 @@ impl ProfileRamCache {
         None
     }
 
+    pub(super) fn get_raw(&self, summoner_id: u64, now_unix: u64) -> Option<ProfileRamEntry> {
+        self.get_if(summoner_id, now_unix, |_, _| true)
+    }
+
     pub(super) fn insert(
         &self,
-        profile: PlayerProfile,
+        profile: Arc<PlayerProfile>,
         created_at_unix: u64,
         locale: AppLocale,
         ddragon_version: &str,
@@ -188,26 +222,67 @@ pub(super) fn to_cached_profile_result(
     }
 }
 
-pub(super) fn entry_needs_relocalization(
+pub(super) fn entry_is_localized_for(
     entry: &ProfileRamEntry,
     locale: AppLocale,
     ddragon: Option<&DataDragonCache>,
-    cached_skin_name: Option<&str>,
 ) -> bool {
+    if entry.ddragon_version.is_empty() && ddragon.is_none() {
+        return false;
+    }
     if entry.locale != locale {
-        return true;
+        return false;
     }
     if let Some(dd) = ddragon
         && !dd.version.is_empty()
         && entry.ddragon_version != dd.version
     {
-        return true;
+        return false;
     }
     if entry.profile.background_skin_id > 0
-        && let Some(skin_name) = cached_skin_name
+        && let Some(skin_name) = lookup_cached_skin_name(locale, entry.profile.background_skin_id)
         && entry.profile.background_skin_name != skin_name
     {
-        return true;
+        return false;
     }
-    false
+    true
+}
+
+pub(super) fn lookup_profile_ram_only(
+    ram_cache: &ProfileRamCache,
+    summoner_id: u64,
+    locale: AppLocale,
+    now_unix: u64,
+    dd_ram: Option<&DataDragonCache>,
+) -> Option<CachedProfileResult> {
+    let entry = ram_cache.get_if(summoner_id, now_unix, |entry, _is_stale| {
+        entry_is_localized_for(entry, locale, dd_ram)
+    })?;
+    Some(to_cached_profile_result(
+        (*entry.profile).clone(),
+        entry.created_at_unix,
+        now_unix,
+    ))
+}
+
+pub(super) fn lookup_fresh_profile_ram_only(
+    ram_cache: &ProfileRamCache,
+    summoner_id: u64,
+    locale: AppLocale,
+    now_unix: u64,
+    dd_ram: Option<&DataDragonCache>,
+) -> FreshProfileRamLookup {
+    let mut saw_stale = false;
+    let entry = ram_cache.get_if(summoner_id, now_unix, |entry, is_stale| {
+        if is_stale {
+            saw_stale = true;
+            return false;
+        }
+        entry_is_localized_for(entry, locale, dd_ram)
+    });
+    match entry {
+        Some(entry) => FreshProfileRamLookup::Fresh(entry.profile),
+        None if saw_stale => FreshProfileRamLookup::Stale,
+        None => FreshProfileRamLookup::Miss,
+    }
 }

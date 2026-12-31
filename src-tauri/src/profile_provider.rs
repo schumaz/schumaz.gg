@@ -4,6 +4,10 @@ use crate::models::{MatchHistoryPage, MatchScoreboardDetail, PlayerProfile, Summ
 pub use schumaz_domain::profile_provider::*;
 
 impl ProfileLcuClient for LcuConnection {
+    fn cached_summoner_identity(&self) -> Option<(u64, Option<String>)> {
+        crate::lcu_connector::current_connected_summoner_identity()
+    }
+
     async fn get_current_summoner_with_puuid(&self) -> Result<(SummonerInfo, Option<String>), String> {
         LcuConnection::get_current_summoner_with_puuid(self).await
     }
@@ -66,10 +70,14 @@ pub async fn fetch_live_match_history_page(
     load_match_history_page(&conn, beg_index, count).await
 }
 
-/// Connects to the local LCU and returns the full match scoreboard for `game_id`.
+/// Connects to the local LCU and returns the full match scoreboard for `game_id`,
+/// serving cached immutable scoreboards directly from L1 RAM without reconnecting to LCU.
 pub async fn fetch_live_match_scoreboard_detail(
     game_id: u64,
 ) -> Result<MatchScoreboardDetail, String> {
+    if let Some(cached) = lookup_cached_scoreboard_ram_for_active_locale(game_id) {
+        return Ok(cached);
+    }
     let conn = LcuConnection::connect_async().await?;
     load_match_scoreboard_detail(&conn, game_id).await
 }
