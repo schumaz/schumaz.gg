@@ -3,6 +3,7 @@ mod cache;
 pub mod html_extract;
 pub mod mcp_augments;
 pub mod meta_catalog;
+mod next_f_stream;
 mod parsers;
 mod tooltip_clean;
 

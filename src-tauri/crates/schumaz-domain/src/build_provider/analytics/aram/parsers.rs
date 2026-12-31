@@ -1,8 +1,8 @@
-use super::html_extract::{
-    decode_next_f_stream, extract_balanced_json_array, is_internal_augment_key,
-    normalize_opgg_champion_key, round_pct,
-};
+use super::html_extract::{is_internal_augment_key, normalize_opgg_champion_key, round_pct};
 use super::meta_catalog::{MayhemAugmentMetaMap, resolve_mayhem_augment_desc};
+use super::next_f_stream::{
+    ArraySearch, NextFArrayResult, extract_balanced_json_array, find_next_f_json_array,
+};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{AppLocale, AramAugmentEntry, AramChampionRank};
 use serde::Deserialize;
@@ -69,6 +69,18 @@ pub(crate) struct RawMayhemAugmentStat {
     pub desc: Option<String>,
     #[serde(default)]
     pub tooltip: Option<String>,
+}
+
+fn sort_aram_champions(champions: &mut [AramChampionRank]) {
+    champions.sort_by(|a, b| {
+        let a_valid = if a.rank > 0 { 0 } else { 1 };
+        let b_valid = if b.rank > 0 { 0 } else { 1 };
+        a_valid
+            .cmp(&b_valid)
+            .then_with(|| a.rank.cmp(&b.rank))
+            .then_with(|| a.tier.cmp(&b.tier))
+            .then_with(|| a.name.cmp(&b.name))
+    });
 }
 
 pub(crate) fn sort_mayhem_augments(augments: &mut [AramAugmentEntry]) {
@@ -191,16 +203,7 @@ pub(super) fn parse_classic_aram_champions_from_resp(
         })
         .collect();
 
-    champions.sort_by(|a, b| {
-        let a_valid = if a.rank > 0 { 0 } else { 1 };
-        let b_valid = if b.rank > 0 { 0 } else { 1 };
-        a_valid
-            .cmp(&b_valid)
-            .then_with(|| a.rank.cmp(&b.rank))
-            .then_with(|| a.tier.cmp(&b.tier))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-
+    sort_aram_champions(&mut champions);
     champions
 }
 
@@ -217,18 +220,35 @@ pub fn parse_aram_mayhem_champions_html(
     html: &str,
     ddragon: &DataDragonCache,
 ) -> Result<Vec<AramChampionRank>, String> {
-    let rsc = decode_next_f_stream(html);
-    let source = if rsc.is_empty() { html } else { &rsc };
+    const MARKER: &str = "\"champions\":[{\"key\":";
+    const ESCAPED_MARKER: &str = r#"\"champions\":[{\"key\":"#;
 
-    let marker = "\"champions\":[{\"key\":";
-    let marker_idx = source
-        .find(marker)
-        .ok_or_else(|| "ARAM Mayhem champions payload not found in HTML".to_string())?;
-    let array_start = marker_idx + "\"champions\":".len();
-    let array_json = extract_balanced_json_array(source, array_start)
-        .ok_or_else(|| "Malformed ARAM Mayhem champions array".to_string())?;
+    let array_json = match find_next_f_json_array(
+        html,
+        MARKER,
+        ESCAPED_MARKER,
+        "champions",
+        |source| {
+            let Some(marker_idx) = source.find(MARKER) else {
+                return ArraySearch::NotFound;
+            };
+            let array_start = marker_idx + "\"champions\":".len();
+            match extract_balanced_json_array(source, array_start) {
+                Some(slice) => ArraySearch::Found(slice),
+                None => ArraySearch::Incomplete(marker_idx),
+            }
+        },
+    ) {
+        NextFArrayResult::Found(json) => json,
+        NextFArrayResult::Malformed => {
+            return Err("Malformed ARAM Mayhem champions array".to_string());
+        }
+        NextFArrayResult::NotFound => {
+            return Err("ARAM Mayhem champions payload not found in HTML".to_string());
+        }
+    };
 
-    let raw_items: Vec<WebMayhemChampionItem> = serde_json::from_str(array_json)
+    let raw_items: Vec<WebMayhemChampionItem> = serde_json::from_str(&array_json)
         .map_err(|e| format!("Failed to deserialize ARAM Mayhem champions: {}", e))?;
 
     let mut champions: Vec<AramChampionRank> = raw_items
@@ -266,16 +286,7 @@ pub fn parse_aram_mayhem_champions_html(
         })
         .collect();
 
-    champions.sort_by(|a, b| {
-        let a_valid = if a.rank > 0 { 0 } else { 1 };
-        let b_valid = if b.rank > 0 { 0 } else { 1 };
-        a_valid
-            .cmp(&b_valid)
-            .then_with(|| a.rank.cmp(&b.rank))
-            .then_with(|| a.tier.cmp(&b.tier))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-
+    sort_aram_champions(&mut champions);
     Ok(champions)
 }
 
@@ -285,29 +296,34 @@ pub(crate) fn parse_aram_mayhem_augments_html_with_meta(
     locale: AppLocale,
     meta_catalog: Option<&MayhemAugmentMetaMap>,
 ) -> Result<Vec<AramAugmentEntry>, String> {
-    let rsc = decode_next_f_stream(html);
-    let source = if rsc.is_empty() { html } else { &rsc };
+    const MARKER: &str = "\"data\":[{\"id\":";
+    const ESCAPED_MARKER: &str = r#"\"data\":[{\"id\":"#;
 
-    let mut search_from = 0usize;
-    let mut matched_array: Option<&str> = None;
-
-    while let Some(rel_idx) = source[search_from..].find("\"data\":[{\"id\":") {
-        let abs_idx = search_from + rel_idx;
-        let array_start = abs_idx + "\"data\":".len();
-        if let Some(candidate) = extract_balanced_json_array(source, array_start)
-            && candidate.contains("\"performance\":")
-            && candidate.contains("\"popular\":")
-        {
-            matched_array = Some(candidate);
-            break;
+    let array_json = match find_next_f_json_array(html, MARKER, ESCAPED_MARKER, "data", |source| {
+        let mut search_from = 0usize;
+        while let Some(rel_idx) = source[search_from..].find(MARKER) {
+            let abs_idx = search_from + rel_idx;
+            let array_start = abs_idx + "\"data\":".len();
+            match extract_balanced_json_array(source, array_start) {
+                Some(candidate) => {
+                    if candidate.contains("\"performance\":") && candidate.contains("\"popular\":")
+                    {
+                        return ArraySearch::Found(candidate);
+                    }
+                    search_from = abs_idx + 8;
+                }
+                None => return ArraySearch::Incomplete(abs_idx),
+            }
         }
-        search_from = abs_idx + 8;
-    }
+        ArraySearch::NotFound
+    }) {
+        NextFArrayResult::Found(json) => json,
+        NextFArrayResult::Malformed | NextFArrayResult::NotFound => {
+            return Err("ARAM Mayhem augments payload not found in HTML".to_string());
+        }
+    };
 
-    let array_json = matched_array
-        .ok_or_else(|| "ARAM Mayhem augments payload not found in HTML".to_string())?;
-
-    let raw_items: Vec<RawMayhemAugmentStat> = serde_json::from_str(array_json)
+    let raw_items: Vec<RawMayhemAugmentStat> = serde_json::from_str(&array_json)
         .map_err(|e| format!("Failed to deserialize ARAM Mayhem augments: {}", e))?;
 
     Ok(hydrate_mayhem_augments_with_meta(raw_items, ddragon, locale, meta_catalog))

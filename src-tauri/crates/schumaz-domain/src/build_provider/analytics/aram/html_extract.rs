@@ -1,7 +1,22 @@
-use crate::build_provider::ddragon::strip_riot_inline_markup;
+use crate::build_provider::ddragon::{has_raw_riot_augment_markup, strip_riot_inline_markup};
 use crate::models::AppLocale;
+use std::borrow::Cow;
 
 const ABILITY_SLOT_MARKER: &str = "__ABILITY_SLOT__";
+
+const EN_SLOT_REPLACEMENTS: &[(&str, &str)] = &[
+    ("Your __ABILITY_SLOT__", "Your Ability"),
+    ("your __ABILITY_SLOT__", "your Ability"),
+    ("Empowered __ABILITY_SLOT__", "Empowered Ability"),
+    ("empowered __ABILITY_SLOT__", "empowered Ability"),
+    (". __ABILITY_SLOT__", ". An Ability"),
+    ("! __ABILITY_SLOT__", "! An Ability"),
+];
+
+const PT_SLOT_REPLACEMENTS: &[(&str, &str)] = &[
+    (". __ABILITY_SLOT__", ". Uma habilidade"),
+    ("! __ABILITY_SLOT__", "! Uma habilidade"),
+];
 
 pub fn normalize_opgg_champion_key(raw: &str) -> String {
     raw.chars()
@@ -49,60 +64,61 @@ pub fn has_unresolved_augment_placeholder(desc: &str) -> bool {
 }
 
 /// Replaces OP.GG ability-slot tags (`<font color='#F0C200'>?</font>`) before HTML stripping.
-fn replace_ability_slot_font_tags(raw: &str, ability_slot: Option<&str>) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
+fn replace_ability_slot_font_tags<'a>(raw: &'a str, ability_slot: Option<&str>) -> Cow<'a, str> {
+    if !raw.contains("<font") {
+        return Cow::Borrowed(raw);
+    }
     let replacement = ability_slot
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(ABILITY_SLOT_MARKER);
+    let (mut cursor, mut copy_from, mut out) = (0usize, 0usize, None::<String>);
 
-    while let Some(font_pos) = rest.find("<font") {
-        let after_font = &rest[font_pos..];
+    while let Some(rel) = raw[cursor..].find("<font") {
+        let font_pos = cursor + rel;
+        let after_font = &raw[font_pos..];
         let Some(gt_rel) = after_font.find('>') else {
             break;
         };
-        let after_gt = &after_font[gt_rel + 1..];
-        if let Some(close_rel) = after_gt.find("</font>") {
-            let inner = after_gt[..close_rel].trim();
-            if inner == "?" {
-                out.push_str(&rest[..font_pos]);
-                out.push_str(replacement);
-                rest = &after_gt[close_rel + "</font>".len()..];
-                continue;
-            }
+        let after_gt_pos = font_pos + gt_rel + 1;
+        let after_gt = &raw[after_gt_pos..];
+        if let Some(close_rel) = after_gt.find("</font>")
+            && after_gt[..close_rel].trim() == "?"
+        {
+            let buf = out.get_or_insert_with(|| String::with_capacity(raw.len()));
+            buf.push_str(&raw[copy_from..font_pos]);
+            buf.push_str(replacement);
+            cursor = after_gt_pos + close_rel + "</font>".len();
+            copy_from = cursor;
+            continue;
         }
-        out.push_str(&rest[..font_pos + gt_rel + 1]);
-        rest = after_gt;
+        cursor = after_gt_pos;
     }
 
-    out.push_str(rest);
-    out
+    match out {
+        Some(mut buf) => {
+            buf.push_str(&raw[copy_from..]);
+            Cow::Owned(buf)
+        }
+        None => Cow::Borrowed(raw),
+    }
 }
 
-fn resolve_ability_slot_markers(text: &str, locale: AppLocale) -> String {
+fn resolve_ability_slot_markers(text: String, locale: AppLocale) -> String {
     if !text.contains(ABILITY_SLOT_MARKER) {
-        return text.to_string();
+        return text;
     }
 
-    let mut s = match locale {
-        AppLocale::EnUs => text
-            .replace(&format!("Your {ABILITY_SLOT_MARKER}"), "Your Ability")
-            .replace(&format!("your {ABILITY_SLOT_MARKER}"), "your Ability")
-            .replace(
-                &format!("Empowered {ABILITY_SLOT_MARKER}"),
-                "Empowered Ability",
-            )
-            .replace(
-                &format!("empowered {ABILITY_SLOT_MARKER}"),
-                "empowered Ability",
-            )
-            .replace(&format!(". {ABILITY_SLOT_MARKER}"), ". An Ability")
-            .replace(&format!("! {ABILITY_SLOT_MARKER}"), "! An Ability"),
-        AppLocale::PtBr => text
-            .replace(&format!(". {ABILITY_SLOT_MARKER}"), ". Uma habilidade")
-            .replace(&format!("! {ABILITY_SLOT_MARKER}"), "! Uma habilidade"),
+    let replacements = match locale {
+        AppLocale::EnUs => EN_SLOT_REPLACEMENTS,
+        AppLocale::PtBr => PT_SLOT_REPLACEMENTS,
     };
+    let mut s = text;
+    for &(needle, replacement) in replacements {
+        if s.contains(needle) {
+            s = s.replace(needle, replacement);
+        }
+    }
 
     if s.starts_with(ABILITY_SLOT_MARKER) {
         let start_phrase = match locale {
@@ -116,7 +132,62 @@ fn resolve_ability_slot_markers(text: &str, locale: AppLocale) -> String {
         AppLocale::EnUs => "an Ability",
         AppLocale::PtBr => "uma habilidade",
     };
-    s.replace(ABILITY_SLOT_MARKER, fallback_phrase)
+    if s.contains(ABILITY_SLOT_MARKER) {
+        s.replace(ABILITY_SLOT_MARKER, fallback_phrase)
+    } else {
+        s
+    }
+}
+
+/// Normalizes whitespace and removes spaces before `, . ! : ;` in a single O(N) pass,
+/// intentionally preserving spaces before `?` for downstream placeholder sanitization.
+fn normalize_inline_spacing(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pending_space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            if !out.is_empty() {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            if !matches!(ch, ',' | '.' | '!' | ':' | ';') {
+                out.push(' ');
+            }
+            pending_space = false;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Strips HTML/XML tags in a single pass, converting `<br>` / `<br/>` / `<br />` (ASCII CI)
+/// into spaces without intermediate string allocations.
+fn strip_html_tags_with_breaks(raw: &str) -> Cow<'_, str> {
+    if !raw.contains('<') {
+        return Cow::Borrowed(raw);
+    }
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after_lt = &rest[lt + 1..];
+        let Some(gt) = after_lt.find('>') else {
+            return Cow::Owned(out);
+        };
+        let tag_inner = after_lt[..gt].trim();
+        if tag_inner
+            .trim_end_matches('/')
+            .trim_end()
+            .eq_ignore_ascii_case("br")
+        {
+            out.push(' ');
+        }
+        rest = &after_lt[gt + 1..];
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
 }
 
 /// Cleans unresolved numeric or residual `?` placeholders in plain text without inventing numbers.
@@ -193,45 +264,21 @@ pub fn sanitize_augment_placeholders(text: &str, locale: AppLocale) -> String {
         s = stripped.to_string();
     }
 
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace(" ,", ",")
-        .replace(" .", ".")
-        .replace(" !", "!")
-        .replace(" :", ":")
+    normalize_inline_spacing(&s)
+}
+
+fn clean_augment_description_inner(raw: &str, locale: Option<AppLocale>) -> String {
+    let stripped = strip_html_tags_with_breaks(raw);
+    let without_riot_tokens: Cow<'_, str> = if has_raw_riot_augment_markup(&stripped) {
+        Cow::Owned(strip_riot_inline_markup(&stripped, locale))
+    } else {
+        stripped
+    };
+    normalize_inline_spacing(&without_riot_tokens)
 }
 
 pub fn clean_augment_description(raw: &str) -> String {
-    let normalized_breaks = raw
-        .replace("<br />", " ")
-        .replace("<br/>", " ")
-        .replace("<br>", " ")
-        .replace("<BR />", " ")
-        .replace("<BR/>", " ")
-        .replace("<BR>", " ");
-
-    let mut out = String::with_capacity(normalized_breaks.len());
-    let mut in_tag = false;
-    for ch in normalized_breaks.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-
-    let without_riot_tokens = strip_riot_inline_markup(&out, None);
-    without_riot_tokens
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace(" ,", ",")
-        .replace(" .", ".")
-        .replace(" !", "!")
-        .replace(" :", ":")
-        .replace(" ;", ";")
+    clean_augment_description_inner(raw, None)
 }
 
 /// Cleans HTML augment descriptions while resolving `<font color='#F0C200'>?</font>` ability-slot
@@ -242,95 +289,18 @@ pub fn clean_augment_description_with_context(
     ability_slot: Option<&str>,
 ) -> String {
     let pre = replace_ability_slot_font_tags(raw, ability_slot);
-    let localized = strip_riot_inline_markup(&pre, Some(locale));
-    let stripped = clean_augment_description(&localized);
-    let with_slots = resolve_ability_slot_markers(&stripped, locale);
-    sanitize_augment_placeholders(&with_slots, locale)
+    let stripped = clean_augment_description_inner(&pre, Some(locale));
+    let with_slots = resolve_ability_slot_markers(stripped, locale);
+    if has_unresolved_augment_placeholder(&with_slots) {
+        sanitize_augment_placeholders(&with_slots, locale)
+    } else {
+        with_slots
+    }
 }
 
 pub(crate) fn round_pct(val: f64) -> f64 {
     let pct = if val <= 1.0 { val * 100.0 } else { val };
     (pct * 10.0).round() / 10.0
-}
-
-/// Decodes all `self.__next_f.push([1,"..."])` string payloads in Next.js App Router HTML.
-pub(crate) fn decode_next_f_stream(html: &str) -> String {
-    const PREFIX: &str = "self.__next_f.push([1,";
-    let mut combined = String::new();
-    let mut cursor = 0;
-
-    while let Some(rel_idx) = html[cursor..].find(PREFIX) {
-        let start = cursor + rel_idx + PREFIX.len();
-        let bytes = html.as_bytes();
-        if start >= bytes.len() || bytes[start] != b'"' {
-            cursor = start;
-            continue;
-        }
-
-        let mut i = start + 1;
-        let mut escaped = false;
-        while i < bytes.len() {
-            let b = bytes[i];
-            if escaped {
-                escaped = false;
-            } else if b == b'\\' {
-                escaped = true;
-            } else if b == b'"' {
-                break;
-            }
-            i += 1;
-        }
-
-        if i < bytes.len() && bytes[i] == b'"' {
-            let literal = &html[start..=i];
-            if let Ok(decoded) = serde_json::from_str::<String>(literal) {
-                combined.push_str(&decoded);
-            }
-            cursor = i + 1;
-        } else {
-            break;
-        }
-    }
-
-    combined
-}
-
-/// Extracts a balanced JSON `[...]` slice starting at `array_start_idx`.
-pub(crate) fn extract_balanced_json_array(source: &str, array_start_idx: usize) -> Option<&str> {
-    let bytes = source.as_bytes();
-    if bytes.get(array_start_idx) != Some(&b'[') {
-        return None;
-    }
-
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-
-    for (offset, &b) in bytes[array_start_idx..].iter().enumerate() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if b == b'\\' {
-                escaped = true;
-            } else if b == b'"' {
-                in_string = false;
-            }
-        } else {
-            match b {
-                b'"' => in_string = true,
-                b'[' => depth += 1,
-                b']' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return Some(&source[array_start_idx..=array_start_idx + offset]);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    None
 }
 
 #[cfg(test)]
