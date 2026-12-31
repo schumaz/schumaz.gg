@@ -325,13 +325,18 @@ pub fn handle_window_event(
             state.window_save_seq.fetch_add(1, Ordering::SeqCst);
             let snapshot = capture_window_settings(window, &state.window_tracker)
                 .or_else(|| state.window_tracker.lock().ok().map(|g| g.clone()));
-            if let Some(snapshot) = snapshot {
-                let _ = storage::update_window_settings_if_changed(snapshot);
-            }
             let close_to_tray = storage::get_global_settings().general.close_to_tray;
             if should_allow_exit_on_window_close(close_to_tray) {
+                if let Some(snapshot) = snapshot {
+                    let _ = storage::update_window_settings_if_changed(snapshot);
+                }
                 super::window_factory::allow_app_exit(window.app_handle());
             } else {
+                if let Some(snapshot) = snapshot {
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let _ = storage::update_window_settings_if_changed(snapshot);
+                    });
+                }
                 crate::trim_idle_memory_caches_for("close_to_tray");
             }
         }
