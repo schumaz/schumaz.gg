@@ -251,6 +251,19 @@ where
         payload: V,
         max_ttl: Option<Duration>,
     ) -> bool {
+        self.promote_ram_with_ttl_and_stamp(key, read_ttl, patch, payload, max_ttl, String::new())
+    }
+
+    /// Promotes a stamped entry into L1 RAM only if `key` is absent or expired under `read_ttl`.
+    pub fn promote_ram_with_ttl_and_stamp(
+        &self,
+        key: K,
+        read_ttl: Option<Duration>,
+        patch: impl Into<String>,
+        payload: V,
+        max_ttl: Option<Duration>,
+        stamp: impl Into<String>,
+    ) -> bool {
         if self.max_entries == 0 {
             return false;
         }
@@ -265,7 +278,11 @@ where
             }
         }
         let entry = RamCacheEntry {
-            cached_at: now, max_ttl, patch: patch.into(), stamp: String::new(), payload,
+            cached_at: now,
+            max_ttl,
+            patch: patch.into(),
+            stamp: stamp.into(),
+            payload,
         };
         self.insert_ram_locked(&mut guard, key, entry);
         true

@@ -1,5 +1,6 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "../../i18n";
+import { useHoverBuildPrewarm } from "../../hooks/useHoverBuildPrewarm";
 import { AramChampionRank, AramMode } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
 import { normalizeChampionSearch } from "../../utils/championSearch";
@@ -16,18 +17,19 @@ interface AramMayhemChampionRowProps {
   isFavorite: boolean;
   onToggleFavoriteChampion?: (championId: number) => void;
   onSelectChampion: (key: string) => void;
+  onHoverChampion?: (champ: AramChampionRank) => void;
+  onLeaveChampion?: () => void;
 }
 
 export const AramMayhemChampionRow = memo(function AramMayhemChampionRow({
-  champ,
-  isSelected,
-  isFavorite,
-  onToggleFavoriteChampion,
-  onSelectChampion,
+  champ, isSelected, isFavorite, onToggleFavoriteChampion, onSelectChampion, onHoverChampion, onLeaveChampion,
 }: AramMayhemChampionRowProps) {
   const handleSelect = useCallback(() => {
     onSelectChampion(champ.key);
   }, [onSelectChampion, champ.key]);
+  const handleMouseEnter = useCallback(() => {
+    onHoverChampion?.(champ);
+  }, [onHoverChampion, champ]);
 
   return (
     <div className={`aram-mayhem-champ-row ${isSelected ? "selected" : ""}`}>
@@ -44,6 +46,8 @@ export const AramMayhemChampionRow = memo(function AramMayhemChampionRow({
         type="button"
         className={`tierlist-champ-row-main${isSelected ? " selected" : ""}`}
         onClick={handleSelect}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={onLeaveChampion}
         data-testid={`mayhem-champ-${champ.key}`}
       >
         <span className="tierlist-rank-num">#{champ.rank}</span>
@@ -75,25 +79,21 @@ interface AramMayhemChampionsListBodyProps {
   selectedChampionKey: string | null;
   onToggleFavoriteChampion?: (championId: number) => void;
   onSelectChampion: (key: string) => void;
+  onHoverChampion: (champ: AramChampionRank) => void;
+  onLeaveChampion: () => void;
+  onListScroll: () => void;
   onRetry: () => void;
 }
 
 const AramMayhemChampionsListBody = memo(function AramMayhemChampionsListBody({
-  hasChampions,
-  filteredMayhemChampions,
-  isLoadingList,
-  listError,
-  favoritesOnly,
-  favoriteChampionIds,
-  selectedChampionKey,
-  onToggleFavoriteChampion,
-  onSelectChampion,
-  onRetry,
+  hasChampions, filteredMayhemChampions, isLoadingList, listError, favoritesOnly,
+  favoriteChampionIds, selectedChampionKey, onToggleFavoriteChampion, onSelectChampion,
+  onHoverChampion, onLeaveChampion, onListScroll, onRetry,
 }: AramMayhemChampionsListBodyProps) {
   const { t } = useTranslation();
 
   return (
-    <div className="aram-scroll-body" data-testid="aram-mayhem-champions-list">
+    <div className="aram-scroll-body" onScroll={onListScroll} data-testid="aram-mayhem-champions-list">
       {isLoadingList && !hasChampions ? (
         <div className="loading-skeleton-shell" data-testid="aram-mayhem-champions-loading">
           <div className="loading-banner">
@@ -129,6 +129,8 @@ const AramMayhemChampionsListBody = memo(function AramMayhemChampionsListBody({
             isFavorite={favoriteChampionIds.has(champ.id)}
             onToggleFavoriteChampion={onToggleFavoriteChampion}
             onSelectChampion={onSelectChampion}
+            onHoverChampion={onHoverChampion}
+            onLeaveChampion={onLeaveChampion}
           />
         ))
       )}
@@ -169,6 +171,13 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
 }: AramMayhemChampionsColProps) {
   const { t } = useTranslation();
   const hasChampions = currentChampions.length > 0;
+  const { schedulePrewarm, cancelPrewarm, handleScroll } = useHoverBuildPrewarm();
+  const handleHoverChampion = useCallback(
+    (champ: AramChampionRank) => {
+      schedulePrewarm({ championId: champ.id, queueId: 2400, position: null, tier: null, region: "global", patch: null });
+    },
+    [schedulePrewarm]
+  );
   const handleRetry = useCallback(() => {
     onRetryTierList("aram_mayhem");
   }, [onRetryTierList]);
@@ -223,6 +232,9 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
         selectedChampionKey={selectedChampionKey}
         onToggleFavoriteChampion={onToggleFavoriteChampion}
         onSelectChampion={onSelectChampion}
+        onHoverChampion={handleHoverChampion}
+        onLeaveChampion={cancelPrewarm}
+        onListScroll={handleScroll}
         onRetry={handleRetry}
       />
     </section>

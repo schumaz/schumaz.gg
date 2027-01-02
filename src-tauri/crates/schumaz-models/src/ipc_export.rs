@@ -97,6 +97,7 @@ fn collect_ipc_surface() -> (Types, Vec<Function>, Vec<IpcEventSpec>) {
     let functions = collect_functions![
         crate::ipc_commands::get_recommended_build_for_champion,
         crate::ipc_commands::update_build_filters,
+        crate::ipc_commands::prewarm_cached_build_from_disk,
         crate::ipc_commands::get_summoner_status,
         crate::ipc_commands::get_gameflow_phase,
         crate::ipc_commands::get_active_champ_select_snapshot,

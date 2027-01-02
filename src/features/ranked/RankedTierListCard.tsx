@@ -1,5 +1,6 @@
-import { memo } from "react";
+import { memo, useCallback, useRef } from "react";
 import { useTranslation } from "../../i18n";
+import { useHoverBuildPrewarm } from "../../hooks/useHoverBuildPrewarm";
 import { RankedChampionEntry, RankedLane, RankedTierListResponse } from "../../types";
 import { buildIconImg } from "../../components/ui/filterOptions";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
@@ -27,6 +28,9 @@ interface RankedTierListCardProps {
   isAllLanes: boolean;
   activeLaneMeta: LaneMetaItem | null;
   laneMeta: Record<RankedLane, LaneMetaItem>;
+  eloTier?: string | null;
+  region?: string | null;
+  patch?: string | null;
   onSelectChampion: (entry: RankedChampionEntry) => void;
   onRetryTierList: () => void;
 }
@@ -47,10 +51,31 @@ export const RankedTierListCard = memo(function RankedTierListCard({
   isAllLanes,
   activeLaneMeta,
   laneMeta,
+  eloTier = "emerald_plus",
+  region = "global",
+  patch = null,
   onSelectChampion,
   onRetryTierList,
 }: RankedTierListCardProps) {
   const { t } = useTranslation();
+  const { schedulePrewarm, cancelPrewarm, handleScroll } = useHoverBuildPrewarm();
+  const prewarmFiltersRef = useRef({ eloTier, region, patch });
+  prewarmFiltersRef.current = { eloTier, region, patch };
+
+  const handleHoverChampion = useCallback(
+    (entry: RankedChampionEntry) => {
+      const f = prewarmFiltersRef.current;
+      schedulePrewarm({
+        championId: entry.id,
+        queueId: 420,
+        position: entry.lane,
+        tier: f.eloTier,
+        region: f.region,
+        patch: f.patch,
+      });
+    },
+    [schedulePrewarm]
+  );
 
   const renderTierGroups = (groups: TierGroup[], scopeKey: string) => {
     let runningGlobalRank = 0;
@@ -89,6 +114,8 @@ export const RankedTierListCard = memo(function RankedTierListCard({
                 isFavorite={favoriteChampionIds.has(champ.id)}
                 onToggleFavoriteChampion={onToggleFavoriteChampion}
                 onSelectChampion={onSelectChampion}
+                onHoverChampion={handleHoverChampion}
+                onLeaveChampion={cancelPrewarm}
               />
             );
           })}
@@ -110,6 +137,8 @@ export const RankedTierListCard = memo(function RankedTierListCard({
           isFavorite={favoriteChampionIds.has(champ.id)}
           onToggleFavoriteChampion={onToggleFavoriteChampion}
           onSelectChampion={onSelectChampion}
+          onHoverChampion={handleHoverChampion}
+          onLeaveChampion={cancelPrewarm}
         />
       ))}
     </div>
@@ -150,7 +179,7 @@ export const RankedTierListCard = memo(function RankedTierListCard({
           </span>
         </div>
       ) : (
-        <div className="tierlist-list-scroll" data-testid="ranked-tierlist-scroll">
+        <div className="tierlist-list-scroll" onScroll={handleScroll} data-testid="ranked-tierlist-scroll">
           {isAllLanes ? (
             sortBy === "default" ? (
               <div className="tierlist-tier-groups" data-testid="ranked-all-lanes-list">

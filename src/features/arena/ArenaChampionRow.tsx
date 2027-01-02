@@ -13,6 +13,8 @@ interface ArenaChampionRowProps {
   isFavorite: boolean;
   onToggleFavoriteChampion?: (championId: number) => void;
   onSelectChampion: (entry: ArenaChampionEntry) => void;
+  onHoverChampion?: (entry: ArenaChampionEntry) => void;
+  onLeaveChampion?: () => void;
 }
 
 export const ArenaChampionRow = memo(function ArenaChampionRow({
@@ -22,12 +24,18 @@ export const ArenaChampionRow = memo(function ArenaChampionRow({
   isFavorite,
   onToggleFavoriteChampion,
   onSelectChampion,
+  onHoverChampion,
+  onLeaveChampion,
 }: ArenaChampionRowProps) {
   const { t } = useTranslation();
 
   const handleSelect = useCallback(() => {
     onSelectChampion(champ);
   }, [onSelectChampion, champ]);
+
+  const handleMouseEnter = useCallback(() => {
+    onHoverChampion?.(champ);
+  }, [onHoverChampion, champ]);
 
   return (
     <div className="tierlist-champ-row">
@@ -44,6 +52,8 @@ export const ArenaChampionRow = memo(function ArenaChampionRow({
         type="button"
         className="tierlist-champ-row-main"
         onClick={handleSelect}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={onLeaveChampion}
         data-testid={`arena-champ-${champ.key}`}
       >
         <span className="tierlist-rank-num">{displayRank > 0 ? `#${displayRank}` : "—"}</span>

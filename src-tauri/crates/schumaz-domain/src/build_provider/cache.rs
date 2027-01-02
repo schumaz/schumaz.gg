@@ -200,6 +200,15 @@ pub(crate) fn reconcile_ram_build_entry(
     entry.payload
 }
 
+/// Returns `true` when `cache_key` already holds a non-expired L1 RAM build without cloning.
+pub(crate) fn has_fresh_ram_build(
+    cache: &TieredCache<String, ChampionBuild>,
+    cache_key: &String,
+    ttl: Duration,
+) -> bool {
+    cache.get_ram_with(cache_key, Some(ttl), |_| Some(())).is_some()
+}
+
 pub(crate) fn enrich_cached_build(
     build: &mut ChampionBuild, query: &BuildQuery<'_>, ddragon_cache: &DataDragonCache,
 ) {

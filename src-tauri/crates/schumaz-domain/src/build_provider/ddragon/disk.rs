@@ -198,3 +198,13 @@ pub async fn prewarm_ddragon_from_disk_async(locale: AppLocale) -> Option<Arc<Da
     let paths = crate::storage::global_paths()?;
     hydrate_ddragon_from_dir_async(&paths.ddragon_dir, locale).await
 }
+
+/// Strictly local DataDragon lookup (L1 RAM -> `.lz4` disk via `spawn_blocking`, zero HTTP).
+pub async fn get_local_ddragon_cache_for_locale(locale: AppLocale) -> Option<Arc<DataDragonCache>> {
+    if let Ok(guard) = get_ddragon_cache_store().read()
+        && let Some(cached) = guard.get(&locale)
+    {
+        return Some(Arc::clone(cached));
+    }
+    prewarm_ddragon_from_disk_async(locale).await
+}

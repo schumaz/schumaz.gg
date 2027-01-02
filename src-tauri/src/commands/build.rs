@@ -33,3 +33,26 @@ pub async fn update_build_filters(
     )
     .await
 }
+
+/// Fire-and-forget local pre-warm: checks L1 RAM and, on miss, promotes a fresh `.lz4`
+/// build envelope from disk into L1 RAM without network requests or blocking `Singleflight`.
+#[tauri::command]
+#[specta::specta]
+pub async fn prewarm_cached_build_from_disk(
+    champion_id: i32,
+    queue_id: Option<i32>,
+    position: Option<String>,
+    tier: Option<String>,
+    region: Option<String>,
+    patch: Option<String>,
+) {
+    let _ = build_provider::prewarm_cached_build_from_disk_service(
+        champion_id,
+        queue_id,
+        position.as_deref(),
+        tier.as_deref(),
+        region.as_deref(),
+        patch.as_deref(),
+    )
+    .await;
+}

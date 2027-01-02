@@ -28,6 +28,24 @@ export const buildIpc = {
     return commands.updateBuildFilters(championId, queueId, position, tier, region, patch);
   },
 
+  async prewarmCachedBuildFromDisk(
+    championId: number,
+    queueId: number | null,
+    position: string | null,
+    tier: string | null,
+    region: string | null,
+    patch: string | null
+  ): Promise<void> {
+    return commands.prewarmCachedBuildFromDisk(
+      championId,
+      queueId,
+      position,
+      tier,
+      region,
+      patch
+    );
+  },
+
   async onRecommendedBuild(handler: (build: RecommendedBuild) => void): Promise<UnlistenFn> {
     return events.recommendedBuild.listen((event) => handler(event.payload));
   },

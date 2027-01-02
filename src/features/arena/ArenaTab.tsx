@@ -222,6 +222,7 @@ export const ArenaTab = memo(function ArenaTab({
             favoritesOnly={favoritesOnly}
             favoriteChampionIds={favoriteChampionIds}
             onToggleFavoriteChampion={onToggleFavoriteChampion}
+            patch={filters.patch}
             onSelectChampion={onSelectChampion}
             onRetryTierList={onRetryTierList}
           />

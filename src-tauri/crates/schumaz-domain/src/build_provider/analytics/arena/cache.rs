@@ -1,7 +1,11 @@
 use super::super::client::OPGG_REST_API_BASE;
-use crate::build_provider::cache::build_provider_caches;
-use crate::build_provider::models::DataDragonCache;
-use crate::models::{AppLocale, ArenaTierListResponse};
+use crate::build_provider::cache::{
+    build_provider_caches, build_ram_enrichment_stamp, disk_hit_fallback_ram_ttl,
+    is_disk_envelope_patch_valid,
+};
+use crate::build_provider::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
+use crate::build_provider::models::{ChampionBuild, DataDragonCache};
+use crate::models::{AppLocale, ArenaTierListResponse, FlashKeyPreference, QUEUE_ARENA};
 use crate::storage::TieredCache;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -38,6 +42,74 @@ pub fn arena_build_file_path(
         "champ_{champion_id}_{pat}_{prot}_{}.lz4",
         locale.as_str()
     ))
+}
+
+pub(crate) fn arena_build_cache_key(
+    rest_base: &str,
+    champion_id: i32,
+    manual_patch: Option<&str>,
+    patch_48h_protection: bool,
+    locale: AppLocale,
+) -> String {
+    format!(
+        "{rest_base}:{champion_id}:{}:{patch_48h_protection}:{}",
+        manual_patch.unwrap_or(""),
+        locale.as_str()
+    )
+}
+
+/// Validates a fresh L2 `.lz4` Arena champion build envelope against TTL and patch rules,
+/// enriches it with DataDragon metadata for `locale`, and computes its RAM TTL/stamp.
+#[allow(clippy::result_large_err)]
+pub(crate) fn try_validate_fresh_arena_build_disk_envelope(
+    mut env: crate::storage::CacheEnvelope<ChampionBuild>,
+    manual_patch: Option<&str>,
+    known_latest: Option<&str>,
+    now_unix: u64,
+    locale: AppLocale,
+    ddragon: &DataDragonCache,
+) -> Result<
+    crate::storage::DiskCacheHit<ChampionBuild>,
+    crate::storage::CacheEnvelope<ChampionBuild>,
+> {
+    if env.payload.item_blocks.is_empty()
+        || !crate::storage::is_envelope_fresh(
+            env.created_at_unix,
+            crate::storage::OPGG_CACHE_TTL_SECS,
+            now_unix,
+        )
+    {
+        return Err(env);
+    }
+    if !is_disk_envelope_patch_valid(
+        &env.patch,
+        manual_patch,
+        known_latest,
+        env.payload.patch_fallback_applied,
+        &env.payload.available_patches,
+    ) {
+        return Err(env);
+    }
+    let ram_max_ttl = disk_hit_fallback_ram_ttl(
+        env.created_at_unix,
+        now_unix,
+        env.payload.patch_fallback_applied,
+        &mut env.payload.patch_protection_remaining_hours,
+    );
+    enrich_build_with_ddragon_for_queue_with_flash_key_and_locale(
+        &mut env.payload,
+        ddragon,
+        FlashKeyPreference::D,
+        locale,
+        Some(QUEUE_ARENA),
+    );
+    let ram_stamp = build_ram_enrichment_stamp(&ddragon.version, locale, FlashKeyPreference::D);
+    Ok(crate::storage::DiskCacheHit {
+        payload: env.payload,
+        patch: env.patch,
+        ram_max_ttl,
+        ram_stamp,
+    })
 }
 
 fn peek_latest_cached_arena_version_ram_in(

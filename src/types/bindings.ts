@@ -9,6 +9,11 @@ export const commands = {
 	getRecommendedBuildForChampion: (championId: number, queueId: number | null) => __TAURI_INVOKE<ChampionBuild_Serialize>("get_recommended_build_for_champion", { championId, queueId }),
 	/**  Tauri command to update build filters (position, tier, region, patch) and re-inject if connected. */
 	updateBuildFilters: (championId: number, queueId: number | null, position: string | null, tier: string | null, region: string | null, patch: string | null) => __TAURI_INVOKE<ChampionBuild_Serialize>("update_build_filters", { championId, queueId, position, tier, region, patch }),
+	/**
+	 *  Fire-and-forget local pre-warm: checks L1 RAM and, on miss, promotes a fresh `.lz4`
+	 *  build envelope from disk into L1 RAM without network requests or blocking `Singleflight`.
+	 */
+	prewarmCachedBuildFromDisk: (championId: number, queueId: number | null, position: string | null, tier: string | null, region: string | null, patch: string | null) => __TAURI_INVOKE<void>("prewarm_cached_build_from_disk", { championId, queueId, position, tier, region, patch }),
 	/**  Tauri command to fetch the current summoner status if the client is connected. */
 	getSummonerStatus: () => __TAURI_INVOKE<SummonerInfo_Serialize | null>("get_summoner_status"),
 	/**  Tauri command to fetch the current LCU gameflow phase if the client is connected. */

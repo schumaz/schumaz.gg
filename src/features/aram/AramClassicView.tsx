@@ -1,5 +1,6 @@
 import { memo, useCallback, useDeferredValue, useMemo } from "react";
 import { useTranslation } from "../../i18n";
+import { useHoverBuildPrewarm } from "../../hooks/useHoverBuildPrewarm";
 import { AramChampionRank, AramMode } from "../../types";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
 import { FavoritesFilterPill } from "../../components/ui/FavoriteControls";
@@ -54,6 +55,21 @@ export const AramClassicView = memo(function AramClassicView({
 }: AramClassicViewProps) {
   const { t } = useTranslation();
   const deferredSearch = useDeferredValue(aramSearch);
+  const { schedulePrewarm, cancelPrewarm, handleScroll } = useHoverBuildPrewarm();
+
+  const handleHoverChampion = useCallback(
+    (champ: AramChampionRank) => {
+      schedulePrewarm({
+        championId: champ.id,
+        queueId: 450,
+        position: null,
+        tier: null,
+        region: "global",
+        patch: null,
+      });
+    },
+    [schedulePrewarm]
+  );
 
   const championTierFilterOptions = useMemo(
     () => getChampionTierFilterOptions(t, "aram.allTiers"),
@@ -162,6 +178,9 @@ export const AramClassicView = memo(function AramClassicView({
         favoriteChampionIds={favoriteChampionIds}
         onToggleFavoriteChampion={onToggleFavoriteChampion}
         onSelectChampion={onSelectChampion}
+        onHoverChampion={handleHoverChampion}
+        onLeaveChampion={cancelPrewarm}
+        onListScroll={handleScroll}
         onRetry={handleRetry}
       />
     </div>

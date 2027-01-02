@@ -1,11 +1,18 @@
 use super::analytics::{
-    ArenaBuildQuery, fetch_aram_mayhem_augments_for_locale, fetch_aram_tier_list,
+    ARENA_BUILD_CACHE_TTL, ArenaBuildQuery, OPGG_REST_API_BASE, arena_build_cache_key,
+    arena_build_file_path, fetch_aram_mayhem_augments_for_locale, fetch_aram_tier_list,
     fetch_arena_champion_build, fetch_arena_champion_build_with_query, fetch_arena_tier_list,
-    fetch_ranked_tier_list, shared_http_client,
+    fetch_ranked_tier_list, peek_latest_cached_arena_version_async,
+    peek_latest_cached_opgg_version_async, shared_http_client,
+    try_validate_fresh_arena_build_disk_envelope,
+};
+use super::cache::{
+    BUILD_CACHE_TTL, build_cache_file_path_for, build_provider_caches, has_fresh_ram_build,
+    try_get_fresh_disk_build,
 };
 use super::ddragon::{
-    enrich_build_with_ddragon_for_queue, get_or_init_ddragon_cache,
-    get_or_init_ddragon_cache_for_locale,
+    enrich_build_with_ddragon_for_queue, get_local_ddragon_cache_for_locale,
+    get_or_init_ddragon_cache, get_or_init_ddragon_cache_for_locale,
 };
 use super::fallback::build_fallback_champion_build_with_ddragon;
 use super::models::{ChampionBuild, DataDragonCache};
@@ -14,7 +21,7 @@ use super::service::resolve_recommended_build;
 use super::service_helpers::FastSpellRecommendation;
 use crate::models::{
     AramAugmentEntry, AramChampionRank, AramMode, ArenaTierListResponse, QUEUE_ARAM,
-    QUEUE_ARAM_MAYHEM, QUEUE_SOLO_DUO, RankedTierListResponse,
+    QUEUE_ARAM_MAYHEM, QUEUE_SOLO_DUO, RankedTierListResponse, is_arena_queue,
 };
 use std::time::Instant;
 
@@ -106,6 +113,118 @@ pub async fn get_recommended_build_for_champion_service(
     let q_id = queue_id.unwrap_or(QUEUE_SOLO_DUO);
     get_recommended_build(http_client, champion_id, q_id).await
 }
+
+/// Returns `true` when `query` already has a non-expired build entry in L1 RAM.
+pub(crate) fn is_build_fresh_in_ram(query: &BuildQuery<'_>) -> bool {
+    let caches = build_provider_caches();
+    if is_arena_queue(query.canonical_queue_id()) {
+        let manual = (!query.manual_patch_trimmed().is_empty()).then_some(query.manual_patch_trimmed());
+        let key = arena_build_cache_key(
+            query.rest_base, query.champion_id, manual, query.patch_48h_protection, query.locale,
+        );
+        has_fresh_ram_build(&caches.arena_builds, &key, ARENA_BUILD_CACHE_TTL)
+    } else {
+        has_fresh_ram_build(&caches.builds, &query.cache_key(), BUILD_CACHE_TTL)
+    }
+}
+
+pub(crate) async fn prewarm_cached_build_from_disk_with_latest(
+    query: &BuildQuery<'_>,
+    known_latest_override: Option<Option<&str>>,
+    ddragon_cache: &DataDragonCache,
+) -> bool {
+    if query.champion_id <= 0 {
+        return false;
+    }
+    let caches = build_provider_caches();
+    let manual = (!query.manual_patch_trimmed().is_empty()).then_some(query.manual_patch_trimmed());
+    if is_arena_queue(query.canonical_queue_id()) {
+        let cache = &caches.arena_builds;
+        let key = arena_build_cache_key(
+            query.rest_base, query.champion_id, manual, query.patch_48h_protection, query.locale,
+        );
+        if has_fresh_ram_build(cache, &key, ARENA_BUILD_CACHE_TTL) {
+            return false;
+        }
+        let Some(dir) = query.arena_dir() else { return false };
+        let path = arena_build_file_path(dir, query.champion_id, manual, query.patch_48h_protection, query.locale);
+        let Some(env) = cache.read_disk_async(&path).await else { return false };
+        let latest = match known_latest_override {
+            Some(v) => v.map(str::to_string),
+            None if manual.is_none() && query.rest_base == OPGG_REST_API_BASE => {
+                peek_latest_cached_arena_version_async().await
+            }
+            None => None,
+        };
+        let Ok(hit) = try_validate_fresh_arena_build_disk_envelope(
+            env, manual, latest.as_deref(), query.effective_now_unix(), query.locale, ddragon_cache,
+        ) else {
+            return false;
+        };
+        return cache.promote_ram_with_ttl_and_stamp(
+            key, Some(ARENA_BUILD_CACHE_TTL), hit.patch, hit.payload, hit.ram_max_ttl, hit.ram_stamp,
+        );
+    }
+
+    let cache = &caches.builds;
+    let key = query.cache_key();
+    if has_fresh_ram_build(cache, &key, BUILD_CACHE_TTL) {
+        return false;
+    }
+    let Some(dir) = query.builds_dir else { return false };
+    let path = build_cache_file_path_for(dir, query);
+    let Some(env) = cache.read_disk_async(&path).await else { return false };
+    let latest = match known_latest_override {
+        Some(v) => v.map(str::to_string),
+        None if manual.is_none() && query.rest_base == OPGG_REST_API_BASE => {
+            peek_latest_cached_opgg_version_async(query.target_region()).await
+        }
+        None => None,
+    };
+    let Ok(hit) = try_get_fresh_disk_build(env, query, latest.as_deref(), ddragon_cache) else {
+        return false;
+    };
+    cache.promote_ram_with_ttl_and_stamp(
+        key, Some(BUILD_CACHE_TTL), hit.patch, hit.payload, hit.ram_max_ttl, hit.ram_stamp,
+    )
+}
+
+/// Local-only disk-to-RAM build pre-warm (zero HTTP, never enters network `Singleflight`).
+pub async fn prewarm_cached_build_from_disk_with_query(
+    query: &BuildQuery<'_>,
+    ddragon_cache: &DataDragonCache,
+) -> bool {
+    prewarm_cached_build_from_disk_with_latest(query, None, ddragon_cache).await
+}
+
+/// Strictly local fire-and-forget pre-warm: checks L1 RAM and, on miss, promotes a fresh `.lz4`
+/// build envelope from disk into L1 RAM via `spawn_blocking` without network requests or
+/// blocking network `Singleflight`.
+pub async fn prewarm_cached_build_from_disk_service(
+    champion_id: i32,
+    queue_id: Option<i32>,
+    position: Option<&str>,
+    tier: Option<&str>,
+    region: Option<&str>,
+    patch: Option<&str>,
+) -> bool {
+    if champion_id <= 0 {
+        return false;
+    }
+    let q_id = queue_id.unwrap_or(QUEUE_SOLO_DUO);
+    let query = BuildQuery::new(champion_id, q_id).with_filters(position, tier, region, patch);
+    if is_build_fresh_in_ram(&query) {
+        return false;
+    }
+    let Some(ddragon) = get_local_ddragon_cache_for_locale(query.locale).await else {
+        return false;
+    };
+    prewarm_cached_build_from_disk_with_query(&query, &ddragon).await
+}
+
+#[cfg(test)]
+#[path = "service_prewarm_tests.rs"]
+mod prewarm_tests;
 
 /// Domain service entry point for fetching ARAM / ARAM Mayhem tier list.
 pub async fn get_aram_tier_list_service(mode: AramMode) -> Result<Vec<AramChampionRank>, String> {

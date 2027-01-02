@@ -25,6 +25,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::get_recommended_build_for_champion,
             commands::update_build_filters,
+            commands::prewarm_cached_build_from_disk,
             commands::get_summoner_status,
             commands::get_gameflow_phase,
             commands::get_active_champ_select_snapshot,

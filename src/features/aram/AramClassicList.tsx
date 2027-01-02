@@ -13,6 +13,8 @@ interface AramClassicChampionRowProps {
   isFavorite: boolean;
   onToggleFavoriteChampion?: (championId: number) => void;
   onSelectChampion?: (champ: AramChampionRank) => void;
+  onHoverChampion?: (champ: AramChampionRank) => void;
+  onLeaveChampion?: () => void;
 }
 
 export const AramClassicChampionRow = memo(function AramClassicChampionRow({
@@ -22,10 +24,16 @@ export const AramClassicChampionRow = memo(function AramClassicChampionRow({
   isFavorite,
   onToggleFavoriteChampion,
   onSelectChampion,
+  onHoverChampion,
+  onLeaveChampion,
 }: AramClassicChampionRowProps) {
   const handleSelect = useCallback(() => {
     onSelectChampion?.(champ);
   }, [onSelectChampion, champ]);
+
+  const handleMouseEnter = useCallback(() => {
+    onHoverChampion?.(champ);
+  }, [onHoverChampion, champ]);
 
   return (
     <div className="tierlist-champ-row">
@@ -42,6 +50,8 @@ export const AramClassicChampionRow = memo(function AramClassicChampionRow({
         type="button"
         className="tierlist-champ-row-main"
         onClick={handleSelect}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={onLeaveChampion}
         data-testid={`aram-classic-champ-${champ.key}`}
       >
         <span className="tierlist-rank-num">#{displayRank}</span>
@@ -94,6 +104,9 @@ interface AramClassicListBodyProps {
   favoriteChampionIds: ReadonlySet<number>;
   onToggleFavoriteChampion?: (championId: number) => void;
   onSelectChampion?: (champ: AramChampionRank) => void;
+  onHoverChampion?: (champ: AramChampionRank) => void;
+  onLeaveChampion?: () => void;
+  onListScroll?: () => void;
   onRetry: () => void;
 }
 
@@ -109,6 +122,9 @@ export const AramClassicListBody = memo(function AramClassicListBody({
   favoriteChampionIds,
   onToggleFavoriteChampion,
   onSelectChampion,
+  onHoverChampion,
+  onLeaveChampion,
+  onListScroll,
   onRetry,
 }: AramClassicListBodyProps) {
   const { t } = useTranslation();
@@ -146,7 +162,7 @@ export const AramClassicListBody = memo(function AramClassicListBody({
           </span>
         </div>
       ) : (
-        <div className="tierlist-list-scroll aram-classic-list" data-testid="aram-classic-list">
+        <div className="tierlist-list-scroll aram-classic-list" onScroll={onListScroll} data-testid="aram-classic-list">
           {filteredAramChampions.map((champ, index) => (
             <AramClassicChampionRow
               key={champ.id}
@@ -156,6 +172,8 @@ export const AramClassicListBody = memo(function AramClassicListBody({
               isFavorite={favoriteChampionIds.has(champ.id)}
               onToggleFavoriteChampion={onToggleFavoriteChampion}
               onSelectChampion={onSelectChampion}
+              onHoverChampion={onHoverChampion}
+              onLeaveChampion={onLeaveChampion}
             />
           ))}
         </div>

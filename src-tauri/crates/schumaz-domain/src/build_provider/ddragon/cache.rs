@@ -14,8 +14,8 @@ use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Instant;
 
 pub use super::disk::{
-    DataDragonDiskBundle, ddragon_metadata_file_path, hydrate_ddragon_from_dir,
-    hydrate_ddragon_from_dir_async, load_ddragon_bundle_from_dir,
+    DataDragonDiskBundle, ddragon_metadata_file_path, get_local_ddragon_cache_for_locale,
+    hydrate_ddragon_from_dir, hydrate_ddragon_from_dir_async, load_ddragon_bundle_from_dir,
     load_ddragon_bundle_from_dir_async, prewarm_ddragon_from_disk, prewarm_ddragon_from_disk_async,
     save_ddragon_bundle_to_dir, save_ddragon_bundle_to_dir_async,
 };

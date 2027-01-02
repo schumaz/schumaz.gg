@@ -30,6 +30,20 @@ pub async fn update_build_filters(
     unreachable!()
 }
 
+/// Fire-and-forget local pre-warm: checks L1 RAM and, on miss, promotes a fresh `.lz4`
+/// build envelope from disk into L1 RAM without network requests or blocking `Singleflight`.
+#[specta::specta]
+pub async fn prewarm_cached_build_from_disk(
+    champion_id: i32,
+    queue_id: Option<i32>,
+    position: Option<String>,
+    tier: Option<String>,
+    region: Option<String>,
+    patch: Option<String>,
+) {
+    unreachable!()
+}
+
 /// Tauri command to fetch the current summoner status if the client is connected.
 #[specta::specta]
 pub async fn get_summoner_status() -> CmdResult<Option<SummonerInfo>> {

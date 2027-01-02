@@ -235,6 +235,9 @@ export const RankedTab = memo(function RankedTab({
             isAllLanes={isAllLanes}
             activeLaneMeta={activeLaneMeta}
             laneMeta={laneMeta}
+            eloTier={filters.tier}
+            region={filters.region}
+            patch={filters.patch}
             onSelectChampion={onSelectChampion}
             onRetryTierList={onRetryTierList}
           />

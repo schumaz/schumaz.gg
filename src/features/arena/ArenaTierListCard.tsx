@@ -1,5 +1,6 @@
-import { memo } from "react";
+import { memo, useCallback, useRef } from "react";
 import { useTranslation } from "../../i18n";
+import { useHoverBuildPrewarm } from "../../hooks/useHoverBuildPrewarm";
 import type { ArenaChampionEntry, ArenaTierListResponse } from "../../types";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
 import { getChampionTierClass, getChampionTierLabel } from "../../components/ui/championTier";
@@ -21,6 +22,7 @@ interface ArenaTierListCardProps {
   favoritesOnly?: boolean;
   favoriteChampionIds?: ReadonlySet<number>;
   onToggleFavoriteChampion?: (championId: number) => void;
+  patch?: string | null;
   onSelectChampion: (entry: ArenaChampionEntry) => void;
   onRetryTierList: () => void;
 }
@@ -40,10 +42,28 @@ export const ArenaTierListCard = memo(function ArenaTierListCard({
   favoritesOnly = false,
   favoriteChampionIds = EMPTY_FAVORITES,
   onToggleFavoriteChampion,
+  patch = null,
   onSelectChampion,
   onRetryTierList,
 }: ArenaTierListCardProps) {
   const { t } = useTranslation();
+  const { schedulePrewarm, cancelPrewarm, handleScroll } = useHoverBuildPrewarm();
+  const patchRef = useRef(patch);
+  patchRef.current = patch;
+
+  const handleHoverChampion = useCallback(
+    (entry: ArenaChampionEntry) => {
+      schedulePrewarm({
+        championId: entry.id,
+        queueId: 1700,
+        position: null,
+        tier: null,
+        region: null,
+        patch: patchRef.current,
+      });
+    },
+    [schedulePrewarm]
+  );
 
   let runningRank = 0;
   const isEmpty = sortBy === "default" ? tierGroups.length === 0 : sortedChampions.length === 0;
@@ -81,7 +101,7 @@ export const ArenaTierListCard = memo(function ArenaTierListCard({
           </span>
         </div>
       ) : (
-        <div className="tierlist-list-scroll arena-list-scroll" data-testid="arena-tierlist-scroll">
+        <div className="tierlist-list-scroll arena-list-scroll" onScroll={handleScroll} data-testid="arena-tierlist-scroll">
           {sortBy === "default" ? (
             <div className="tierlist-tier-groups arena-tier-groups" data-testid="arena-tier-groups">
               {tierGroups.map((group) => (
@@ -115,6 +135,8 @@ export const ArenaTierListCard = memo(function ArenaTierListCard({
                           isFavorite={favoriteChampionIds.has(champ.id)}
                           onToggleFavoriteChampion={onToggleFavoriteChampion}
                           onSelectChampion={onSelectChampion}
+                          onHoverChampion={handleHoverChampion}
+                          onLeaveChampion={cancelPrewarm}
                         />
                       );
                     })}
@@ -133,6 +155,8 @@ export const ArenaTierListCard = memo(function ArenaTierListCard({
                   isFavorite={favoriteChampionIds.has(champ.id)}
                   onToggleFavoriteChampion={onToggleFavoriteChampion}
                   onSelectChampion={onSelectChampion}
+                  onHoverChampion={handleHoverChampion}
+                  onLeaveChampion={cancelPrewarm}
                 />
               ))}
             </div>

@@ -3,8 +3,8 @@ use super::{
     build_arena_url, build_parser, cache, fetch_arena_json, fetch_arena_versions_with_cache_dir,
 };
 use crate::build_provider::cache::{
-    build_provider_caches, build_ram_enrichment_stamp, disk_hit_fallback_ram_ttl,
-    fallback_aware_cache_timing, is_disk_envelope_patch_valid, reconcile_ram_build_entry,
+    build_provider_caches, build_ram_enrichment_stamp, fallback_aware_cache_timing,
+    reconcile_ram_build_entry,
 };
 use crate::build_provider::ddragon::enrich_build_with_ddragon_for_queue_with_flash_key_and_locale;
 use crate::build_provider::models::{ChampionBuild, DataDragonCache};
@@ -34,13 +34,12 @@ pub async fn fetch_arena_champion_build_with_query(
     let started = Instant::now();
     let detail = format!("champ_id={}", query.champion_id);
     let manual_patch = query.patch.map(str::trim).filter(|s| !s.is_empty());
-    let cache_key = format!(
-        "{}:{}:{}:{}:{}",
+    let cache_key = cache::arena_build_cache_key(
         query.rest_base,
         query.champion_id,
-        manual_patch.unwrap_or(""),
+        manual_patch,
         query.patch_48h_protection,
-        query.locale.as_str()
+        query.locale,
     );
     let disk_path = query.arena_dir.map(|dir| {
         cache::arena_build_file_path(
@@ -84,44 +83,36 @@ pub async fn fetch_arena_champion_build_with_query(
                     None => None,
                 };
 
-                if let Some(ref env) = disk_env
-                    && !env.payload.item_blocks.is_empty()
-                    && crate::storage::is_envelope_fresh(
-                        env.created_at_unix,
-                        crate::storage::OPGG_CACHE_TTL_SECS,
-                        query.now_unix,
-                    )
-                {
-                    let known_latest = if manual_patch.is_none() {
-                        cache::peek_latest_cached_arena_version_async().await
-                    } else {
-                        None
-                    };
-                    if is_disk_envelope_patch_valid(
-                        &env.patch,
-                        manual_patch,
-                        known_latest.as_deref(),
-                        env.payload.patch_fallback_applied,
-                        &env.payload.available_patches,
-                    ) {
-                        let mut build = env.payload.clone();
-                        let ram_max_ttl = disk_hit_fallback_ram_ttl(
-                            env.created_at_unix,
+                let disk_env = match disk_env {
+                    Some(env) => {
+                        let known_latest = if manual_patch.is_none() {
+                            cache::peek_latest_cached_arena_version_async().await
+                        } else {
+                            None
+                        };
+                        match cache::try_validate_fresh_arena_build_disk_envelope(
+                            env,
+                            manual_patch,
+                            known_latest.as_deref(),
                             query.now_unix,
-                            build.patch_fallback_applied,
-                            &mut build.patch_protection_remaining_hours,
-                        );
-                        enrich(&mut build);
-                        cache.insert_ram_with_ttl_and_stamp(
-                            cache_key.clone(),
-                            env.patch.clone(),
-                            build.clone(),
-                            ram_max_ttl,
-                            ram_stamp.clone(),
-                        );
-                        return Ok((build, TieredResolutionSource::DiskHit));
+                            query.locale,
+                            ddragon,
+                        ) {
+                            Ok(hit) => {
+                                cache.insert_ram_with_ttl_and_stamp(
+                                    cache_key.clone(),
+                                    hit.patch,
+                                    hit.payload.clone(),
+                                    hit.ram_max_ttl,
+                                    hit.ram_stamp,
+                                );
+                                return Ok((hit.payload, TieredResolutionSource::DiskHit));
+                            }
+                            Err(stale) => Some(stale),
+                        }
                     }
-                }
+                    None => None,
+                };
 
                 let available_versions =
                     fetch_arena_versions_with_cache_dir(client, query.rest_base, query.arena_dir)
