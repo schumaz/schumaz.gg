@@ -50,6 +50,7 @@ export const ProfileWallpaperBackdrop = memo(function ProfileWallpaperBackdrop({
         alt=""
         aria-hidden="true"
         decoding="async"
+        fetchPriority="high"
         className="profile-wallpaper-img"
         onError={() => {
           if (

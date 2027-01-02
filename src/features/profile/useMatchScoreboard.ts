@@ -8,6 +8,11 @@ export type ScoreboardEntryState =
   | { status: "idle" | "loading" | "offline" | "error" }
   | { status: "ready"; data: MatchScoreboardDetail };
 
+const IDLE_ENTRY: ScoreboardEntryState = { status: "idle" };
+const LOADING_ENTRY: ScoreboardEntryState = { status: "loading" };
+const OFFLINE_ENTRY: ScoreboardEntryState = { status: "offline" };
+const ERROR_ENTRY: ScoreboardEntryState = { status: "error" };
+
 function isValidScoreboardDetail(value: unknown): value is MatchScoreboardDetail {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<MatchScoreboardDetail>;
@@ -108,11 +113,12 @@ export function useMatchScoreboard(
 
       const cached = touchLruEntry(cacheRef.current, gameId);
       if (cached) {
-        setEntries((prev) =>
-          prev[gameId]?.status === "ready"
+        setEntries((prev) => {
+          const existing = prev[gameId];
+          return existing?.status === "ready" && existing.data === cached
             ? prev
-            : { ...prev, [gameId]: { status: "ready", data: cached } }
-        );
+            : { ...prev, [gameId]: { status: "ready", data: cached } };
+        });
         return;
       }
 
@@ -120,7 +126,7 @@ export function useMatchScoreboard(
         setEntries((prev) =>
           prev[gameId]?.status === "offline"
             ? prev
-            : { ...prev, [gameId]: { status: "offline" } }
+            : { ...prev, [gameId]: OFFLINE_ENTRY }
         );
         return;
       }
@@ -130,14 +136,14 @@ export function useMatchScoreboard(
       }
 
       const reqEpoch = epochRef.current;
-      setEntries((prev) => ({ ...prev, [gameId]: { status: "loading" } }));
+      setEntries((prev) => ({ ...prev, [gameId]: LOADING_ENTRY }));
 
       const task = (async () => {
         try {
           const detail = await profileIpc.getMatchScoreboardDetail(gameId);
           if (epochRef.current !== reqEpoch) return;
           if (!isValidScoreboardDetail(detail)) {
-            setEntries((prev) => ({ ...prev, [gameId]: { status: "error" } }));
+            setEntries((prev) => ({ ...prev, [gameId]: ERROR_ENTRY }));
             return;
           }
           const evictedIds = setLruEntry(cacheRef.current, gameId, detail, effectiveMaxEntries);
@@ -151,7 +157,7 @@ export function useMatchScoreboard(
           });
         } catch {
           if (epochRef.current === reqEpoch) {
-            setEntries((prev) => ({ ...prev, [gameId]: { status: "error" } }));
+            setEntries((prev) => ({ ...prev, [gameId]: ERROR_ENTRY }));
           }
         } finally {
           if (epochRef.current === reqEpoch) {
@@ -178,12 +184,16 @@ export function useMatchScoreboard(
     (gameId: number): ScoreboardEntryState => {
       const cached = cacheRef.current.get(gameId);
       if (cached) {
+        const existing = entries[gameId];
+        if (existing?.status === "ready" && existing.data === cached) {
+          return existing;
+        }
         return { status: "ready", data: cached };
       }
       if (!isLcuConnected) {
-        return { status: "offline" };
+        return OFFLINE_ENTRY;
       }
-      return entries[gameId] ?? { status: "idle" };
+      return entries[gameId] ?? IDLE_ENTRY;
     },
     [entries, isLcuConnected]
   );

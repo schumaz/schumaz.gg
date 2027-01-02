@@ -68,16 +68,11 @@
   transform: none;
 }
 
-/* Skip layout/paint/rasterization work for offscreen scrollable tier-list, augment, match, and mastery rows */
+/* Skip layout/paint/rasterization work for offscreen scrollable tier-list, augment, and match rows */
 .tierlist-champ-row,
 .aram-mayhem-champ-row {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 48px;
-}
-
-.mastery-catalog-card {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 96px;
 }
 
 .aram-augment-row {

@@ -110,7 +110,7 @@ export const ProfileHeroCard = memo(function ProfileHeroCard({
             )}
             {profile?.profile_icon_url ? (
               <div className="dd-icon-frame profile-avatar-frame">
-                <img src={resolveCachedAssetUrl(profile.profile_icon_url)} alt={t("profile.summonerIconAlt")} className="profile-avatar-img" decoding="async" />
+                <img src={resolveCachedAssetUrl(profile.profile_icon_url)} alt={t("profile.summonerIconAlt")} className="profile-avatar-img" decoding="async" fetchPriority="high" />
               </div>
             ) : (
               <div className="profile-avatar-placeholder">{(summonerName || "?").charAt(0).toUpperCase()}</div>

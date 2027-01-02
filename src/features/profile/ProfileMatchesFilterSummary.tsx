@@ -1,10 +1,11 @@
 import { memo, useMemo } from "react";
 import type { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
-import { computeArenaAnalytics, computeMatchAverages, computeWinLossStats } from "./profileHelpers";
+import { computeArenaAnalytics, computeMatchAverages, computeWinLossStats, type WinLossStats } from "./profileHelpers";
 
 interface ProfileMatchesFilterSummaryProps {
   filteredMatches: RecentMatchInfo[];
+  winLossStats?: WinLossStats;
   activeMode: string;
   championSearch: string;
   onClearChampionSearch?: () => void;
@@ -12,12 +13,16 @@ interface ProfileMatchesFilterSummaryProps {
 
 export const ProfileMatchesFilterSummary = memo(function ProfileMatchesFilterSummary({
   filteredMatches,
+  winLossStats,
   activeMode,
   championSearch,
   onClearChampionSearch,
 }: ProfileMatchesFilterSummaryProps) {
   const { t } = useTranslation();
-  const winLoss = useMemo(() => computeWinLossStats(filteredMatches), [filteredMatches]);
+  const winLoss = useMemo(
+    () => winLossStats ?? computeWinLossStats(filteredMatches),
+    [winLossStats, filteredMatches]
+  );
   const averages = useMemo(() => computeMatchAverages(filteredMatches), [filteredMatches]);
   const arena = useMemo(() => computeArenaAnalytics(filteredMatches), [filteredMatches]);
 

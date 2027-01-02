@@ -130,4 +130,57 @@ describe("MAX-09.2 — useMatchScoreboard LRU cap & deterministic invalidation",
     expect(result.current.clearSeq).toBe(seqBefore + 2);
     expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
+
+  it("returns referentially stable entry objects across idle, offline, loading, error, and ready states", async () => {
+    let resolveLoad!: (value: MatchScoreboardDetail) => void;
+    const pending = new Promise<MatchScoreboardDetail>((resolve) => {
+      resolveLoad = resolve;
+    });
+
+    vi.spyOn(profileIpc, "getMatchScoreboardDetail")
+      .mockImplementationOnce(() => pending)
+      .mockRejectedValueOnce(new Error("boom"));
+
+    const { result, rerender } = renderHook(
+      ({ connected }) => useMatchScoreboard(connected, 1, "pt_BR"),
+      { initialProps: { connected: false } }
+    );
+
+    const offlineA = result.current.getEntry(999);
+    const offlineB = result.current.getEntry(888);
+    expect(offlineA.status).toBe("offline");
+    expect(offlineA).toBe(offlineB);
+
+    rerender({ connected: true });
+    const idleA = result.current.getEntry(999);
+    const idleB = result.current.getEntry(888);
+    expect(idleA.status).toBe("idle");
+    expect(idleA).toBe(idleB);
+
+    let loadPromise!: Promise<void>;
+    act(() => {
+      loadPromise = result.current.loadScoreboard(10);
+    });
+    const loadingA = result.current.getEntry(10);
+    const loadingB = result.current.getEntry(10);
+    expect(loadingA.status).toBe("loading");
+    expect(loadingA).toBe(loadingB);
+
+    await act(async () => {
+      resolveLoad(make5v5ScoreboardDetail(10));
+      await loadPromise;
+    });
+    const readyA = result.current.getEntry(10);
+    const readyB = result.current.getEntry(10);
+    expect(readyA.status).toBe("ready");
+    expect(readyA).toBe(readyB);
+
+    await act(async () => {
+      await result.current.loadScoreboard(20);
+    });
+    const errorA = result.current.getEntry(20);
+    const errorB = result.current.getEntry(20);
+    expect(errorA.status).toBe("error");
+    expect(errorA).toBe(errorB);
+  });
 });

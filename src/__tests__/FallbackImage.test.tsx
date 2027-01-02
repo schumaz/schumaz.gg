@@ -93,6 +93,25 @@ describe("FallbackImage", () => {
     expect(screen.queryByTestId("fallback")).not.toBeInTheDocument();
   });
 
+  it("defaults decoding to async and allows explicit override", () => {
+    const { rerender } = render(
+      <FallbackImage
+        src="https://ddragon.leagueoflegends.com/cdn/15.1.1/img/champion/Ahri.png"
+        alt="Ahri"
+      />
+    );
+    expect(screen.getByRole("img", { name: "Ahri" })).toHaveAttribute("decoding", "async");
+
+    rerender(
+      <FallbackImage
+        src="https://ddragon.leagueoflegends.com/cdn/15.1.1/img/champion/Ahri.png"
+        alt="Ahri"
+        decoding="sync"
+      />
+    );
+    expect(screen.getByRole("img", { name: "Ahri" })).toHaveAttribute("decoding", "sync");
+  });
+
   it("renders nothing on error when no fallback is provided", () => {
     const { container } = render(
       <FallbackImage

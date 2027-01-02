@@ -4,6 +4,8 @@ import { assetsIpc, settingsIpc } from "../../services/ipc";
 
 export type LocalCacheStatus = "idle" | "cleared" | "error";
 
+export const LOCAL_CACHE_INFO_TTL_MS = 10_000;
+
 const EMPTY_CACHE_INFO: LocalCacheInfo = {
   totalBytes: 0,
   assetsBytes: 0,
@@ -35,6 +37,7 @@ export function useLocalCache(
   const clearSeqRef = useRef(0);
   const cacheOpSeqRef = useRef(0);
   const clearingRef = useRef(false);
+  const lastFetchedAtRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -44,6 +47,33 @@ export function useLocalCache(
       clearSeqRef.current += 1;
       cacheOpSeqRef.current += 1;
       clearingRef.current = false;
+      lastFetchedAtRef.current = 0;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+
+    if (typeof settingsIpc.onCacheCleared === "function") {
+      void settingsIpc
+        .onCacheCleared(() => {
+          if (!active) return;
+          lastFetchedAtRef.current = 0;
+        })
+        .then((dispose) => {
+          if (!active) {
+            dispose();
+            return;
+          }
+          unlisten = dispose;
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      unlisten?.();
     };
   }, []);
 
@@ -55,6 +85,7 @@ export function useLocalCache(
     try {
       const info = await settingsIpc.getLocalCacheInfo();
       if (!isMountedRef.current || cacheOpSeqRef.current !== opSeq) return;
+      lastFetchedAtRef.current = Date.now();
       setCacheInfo(isValidLocalCacheInfo(info) ? info : EMPTY_CACHE_INFO);
     } catch {
       if (isMountedRef.current && cacheOpSeqRef.current === opSeq) {
@@ -70,6 +101,10 @@ export function useLocalCache(
   useEffect(() => {
     if (!enabled) return;
     setStatus("idle");
+    const isFresh =
+      lastFetchedAtRef.current > 0 &&
+      Date.now() - lastFetchedAtRef.current < LOCAL_CACHE_INFO_TTL_MS;
+    if (isFresh) return;
     void refresh();
   }, [enabled, refresh]);
 
@@ -77,6 +112,7 @@ export function useLocalCache(
     async (scope: CacheClearScope) => {
       if (clearingRef.current) return;
       clearingRef.current = true;
+      lastFetchedAtRef.current = 0;
       const clearSeq = ++clearSeqRef.current;
       const opSeq = ++cacheOpSeqRef.current;
       setClearing(true);

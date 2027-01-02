@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalCacheInfo } from "../../../types";
+import type { CacheClearScope, LocalCacheInfo } from "../../../types";
 import { assetsIpc, settingsIpc } from "../../../services/ipc";
-import { useLocalCache } from "../useLocalCache";
+import { LOCAL_CACHE_INFO_TTL_MS, useLocalCache } from "../useLocalCache";
 
 vi.mock("../../../services/ipc", () => ({
   assetsIpc: {
@@ -11,6 +11,7 @@ vi.mock("../../../services/ipc", () => ({
   settingsIpc: {
     getLocalCacheInfo: vi.fn(),
     clearLocalCache: vi.fn(),
+    onCacheCleared: vi.fn().mockResolvedValue(() => {}),
   },
 }));
 
@@ -108,5 +109,55 @@ describe("useLocalCache sequence guards (MED-05.3)", () => {
     });
     expect(result.current.status).toBe("cleared");
     expect(result.current.cacheInfo?.totalBytes).toBe(128);
+  });
+
+  it("reuses cache info within the 10s TTL and invalidates on expiry, clearCache, and cache-cleared event", async () => {
+    let cacheClearedHandler: ((scope: CacheClearScope) => void) | null = null;
+    vi.mocked(settingsIpc.onCacheCleared).mockImplementation(async (handler) => {
+      cacheClearedHandler = handler;
+      return () => {
+        if (cacheClearedHandler === handler) cacheClearedHandler = null;
+      };
+    });
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    vi.mocked(settingsIpc.getLocalCacheInfo).mockResolvedValue(makeCacheInfo(512));
+    vi.mocked(settingsIpc.clearLocalCache).mockResolvedValue(makeCacheInfo(0));
+
+    const { result, rerender } = renderHook(({ enabled }) => useLocalCache(enabled), {
+      initialProps: { enabled: true },
+    });
+
+    await waitFor(() => expect(result.current.cacheInfo?.totalBytes).toBe(512));
+    expect(settingsIpc.getLocalCacheInfo).toHaveBeenCalledTimes(1);
+
+    // Re-enable within 10s TTL -> no extra IPC call
+    rerender({ enabled: false });
+    nowSpy.mockReturnValue(1_000_000 + LOCAL_CACHE_INFO_TTL_MS - 1);
+    rerender({ enabled: true });
+    expect(settingsIpc.getLocalCacheInfo).toHaveBeenCalledTimes(1);
+
+    // Re-enable after TTL expires -> fetches again
+    rerender({ enabled: false });
+    nowSpy.mockReturnValue(1_000_000 + LOCAL_CACHE_INFO_TTL_MS);
+    rerender({ enabled: true });
+    await waitFor(() => expect(settingsIpc.getLocalCacheInfo).toHaveBeenCalledTimes(2));
+
+    // cache-cleared event invalidates TTL immediately
+    act(() => {
+      cacheClearedHandler?.("all");
+    });
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    await waitFor(() => expect(settingsIpc.getLocalCacheInfo).toHaveBeenCalledTimes(3));
+
+    // clearCache also invalidates TTL immediately
+    await act(async () => {
+      await result.current.clearCache("builds");
+    });
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    await waitFor(() => expect(settingsIpc.getLocalCacheInfo).toHaveBeenCalledTimes(4));
+
+    nowSpy.mockRestore();
   });
 });

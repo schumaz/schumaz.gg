@@ -13,6 +13,7 @@ const ALLOWED_ASSET_PREFIXES = [
 
 const VALID_ASSET_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "svg", "gif"]);
 const MAX_ASSET_URL_CACHE_SIZE = 2048;
+const TEXT_ENCODER = new TextEncoder();
 const tauriAssetUrlCache = new Map<string, string>();
 
 /** Clears the in-memory `schumaz-asset` URL resolution cache. */
@@ -26,7 +27,7 @@ export function isAllowedAssetUrl(url: string): boolean {
 }
 
 export function encodeBase64Url(input: string): string {
-  const bytes = new TextEncoder().encode(input);
+  const bytes = TEXT_ENCODER.encode(input);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i]);
@@ -78,8 +79,11 @@ export function resolveCachedAssetUrl(url: string | null | undefined, forceTauri
   }
   const resolved = assetsIpc.convertAssetFileSrc(buildAssetSegment(trimmed), SCHUMAZ_ASSET_PROTOCOL);
   if (forceTauri === undefined) {
-    if (tauriAssetUrlCache.size >= MAX_ASSET_URL_CACHE_SIZE) {
-      tauriAssetUrlCache.clear();
+    if (!tauriAssetUrlCache.has(trimmed) && tauriAssetUrlCache.size >= MAX_ASSET_URL_CACHE_SIZE) {
+      const oldestKey = tauriAssetUrlCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        tauriAssetUrlCache.delete(oldestKey);
+      }
     }
     tauriAssetUrlCache.set(trimmed, resolved);
   }

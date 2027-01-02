@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { RecentMatchInfo } from "../../types";
 import "./MatchScoreboardCells.css";
 import "./MatchScoreboard.css";
@@ -71,7 +72,7 @@ function ScoreboardLoadingSkeleton({ gameId }: { gameId: number }) {
   );
 }
 
-export function MatchScoreboardDrawer({
+export const MatchScoreboardDrawer = memo(function MatchScoreboardDrawer({
   match,
   entry,
   isLcuConnected,
@@ -151,4 +152,4 @@ export function MatchScoreboardDrawer({
       )}
     </div>
   );
-}
+});

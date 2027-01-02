@@ -221,8 +221,8 @@ export const ProfileTab = memo(function ProfileTab({
             {isSubTabVisited("matches") && (
               <ProfileSubPanel id="matches" active={activeSubTab === "matches"}>
                 <Suspense fallback={null}><ProfileMatchesCard
-                  validMatches={validMatches} filteredMatches={filteredMatches} availableModes={availableModes} activeMode={activeMode} onSelectMode={handleSelectMode}
-                  championSearch={championSearch} onChampionSearchChange={setChampionSearch} focusMatchRequest={focusMatchRequest}
+                  validMatches={validMatches} filteredMatches={filteredMatches} winLossStats={winLossStats} availableModes={availableModes} activeMode={activeMode} onSelectMode={handleSelectMode}
+                  championSearch={championSearch} deferredChampionSearch={deferredChampionSearch} onChampionSearchChange={setChampionSearch} focusMatchRequest={focusMatchRequest}
                   itemMetadata={pagination.itemMetadata} runeMetadata={pagination.runeMetadata} spellMetadata={pagination.spellMetadata} augmentMetadata={pagination.augmentMetadata}
                   isLcuConnected={summoner !== null} hasMore={pagination.hasMore} canLoadMore={pagination.canLoadMore && !loading}
                   isLoadingMore={pagination.isLoadingMore} loadMoreError={pagination.loadMoreError} onLoadMore={pagination.loadMore}

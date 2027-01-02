@@ -52,6 +52,7 @@ export function preloadImage(url: string): Promise<void> {
   return new Promise<void>((resolve) => {
     const img = new Image();
     let settled = false;
+    let decoding = false;
     const finish = () => {
       if (settled) return;
       settled = true;
@@ -59,11 +60,22 @@ export function preloadImage(url: string): Promise<void> {
       img.onerror = null;
       resolve();
     };
-    img.onload = finish;
+    const handleLoad = () => {
+      if (settled || decoding) return;
+      decoding = true;
+      img.onload = null;
+      img.onerror = null;
+      if (typeof img.decode === "function") {
+        void Promise.resolve(img.decode()).catch(() => {}).then(finish);
+      } else {
+        finish();
+      }
+    };
+    img.onload = handleLoad;
     img.onerror = finish;
     img.src = url;
     if (img.complete) {
-      finish();
+      handleLoad();
     }
   });
 }

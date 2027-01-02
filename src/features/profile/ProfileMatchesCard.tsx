@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./ProfileMatches.css";
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
@@ -7,16 +7,18 @@ import type { AugmentMetadataMap, RuneMetadataMap, SpellMetadataMap } from "../.
 import { SearchInput } from "../../components/ui/SearchInput";
 import { ProfileMatchesListBody } from "./MatchCardItem";
 import { ProfileMatchesFilterSummary } from "./ProfileMatchesFilterSummary";
-import { AvailableModeItem, type ProfileChampionTarget } from "./profileHelpers";
+import { AvailableModeItem, type ProfileChampionTarget, type WinLossStats } from "./profileHelpers";
 import { useMatchScoreboard } from "./useMatchScoreboard";
 
 interface ProfileMatchesCardProps {
   validMatches: RecentMatchInfo[];
   filteredMatches: RecentMatchInfo[];
+  winLossStats?: WinLossStats;
   availableModes: AvailableModeItem[];
   activeMode: string;
   onSelectMode: (mode: string) => void;
   championSearch?: string;
+  deferredChampionSearch?: string;
   onChampionSearchChange?: (value: string) => void;
   focusMatchRequest?: { gameId: number; seq: number } | null;
   itemMetadata?: ItemMetadataMap;
@@ -36,10 +38,12 @@ interface ProfileMatchesCardProps {
 export const ProfileMatchesCard = memo(function ProfileMatchesCard({
   validMatches,
   filteredMatches,
+  winLossStats,
   availableModes,
   activeMode,
   onSelectMode,
   championSearch = "",
+  deferredChampionSearch,
   onChampionSearchChange,
   focusMatchRequest = null,
   itemMetadata,
@@ -60,7 +64,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
   const scoreboard = useMatchScoreboard(isLcuConnected, resetKey, locale);
   const matchCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const lastFocusSeqRef = useRef(0);
-  const deferredSearch = useDeferredValue(championSearch);
+  const deferredSearch = deferredChampionSearch ?? championSearch;
 
   const registerCardRef = useCallback((gameId: number, el: HTMLDivElement | null) => {
     if (el) matchCardRefs.current.set(gameId, el);
@@ -152,6 +156,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
 
           <ProfileMatchesFilterSummary
             filteredMatches={filteredMatches}
+            winLossStats={winLossStats}
             activeMode={activeMode}
             championSearch={deferredSearch}
             onClearChampionSearch={handleClearChampionSearch}
