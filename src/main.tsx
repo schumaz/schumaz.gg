@@ -4,6 +4,9 @@ import App from "./App";
 import { RootErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StatusDock } from "./components/ui/StatusDock";
 import { useWindowControls } from "./hooks/useWindowControls";
+import { installUiHardening } from "./utils/uiHardening";
+
+installUiHardening({ isDev: import.meta.env.DEV });
 
 function CrashFallbackStatusDock() {
   const windowControls = useWindowControls();

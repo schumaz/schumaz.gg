@@ -214,10 +214,39 @@ pub fn show_or_create_main_window(app_handle: &tauri::AppHandle) -> Result<(), S
         Some(storage::browser_args_for_hardware_acceleration(hw_accel));
 
     let build_result = tauri::WebviewWindowBuilder::from_config(app_handle, &window_config)
-        .and_then(|builder| builder.data_directory(paths.webview_dir).build());
+        .and_then(|builder| {
+            // Keep `drag_drop_enabled` at its default (`true`) on Windows so WRY's native
+            // OLE/Win32 drop interceptor prevents dragged files from navigating Chromium.
+            builder
+                .data_directory(paths.webview_dir)
+                .zoom_hotkeys_enabled(false)
+                .devtools(cfg!(debug_assertions))
+                .browser_extensions_enabled(false)
+                .on_navigation(|url| {
+                    let allowed = super::webview_hardening::is_allowed_app_navigation_url(
+                        url,
+                        cfg!(debug_assertions),
+                    );
+                    if !allowed {
+                        crate::logging::log_debug(
+                            "app.webview_hardening",
+                            format!(
+                                "event=navigation_blocked scheme={} host={:?}",
+                                url.scheme(),
+                                url.host_str()
+                            ),
+                        );
+                    }
+                    allowed
+                })
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .on_download(|_, _| false)
+                .build()
+        });
 
     match build_result {
         Ok(window) => {
+            super::webview_hardening::apply_webview_hardening(&window);
             super::win32_sizemove::install_sizemove_subclass(&window);
             if let Some(graphics) = app_handle.try_state::<storage::GraphicsState>() {
                 graphics.mark_webview_created(hw_accel);

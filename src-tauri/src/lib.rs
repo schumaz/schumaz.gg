@@ -17,7 +17,6 @@ pub use app_bootstrap::{
     request_taskbar_attention, resolve_window_graphics_tier,
 };
 
-use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
 pub fn specta_builder() -> Builder<tauri::Wry> {
@@ -98,7 +97,10 @@ pub fn run() {
 
     #[cfg(debug_assertions)]
     builder
-        .export(Typescript::default(), "../src/types/bindings.ts")
+        .export(
+            specta_typescript::Typescript::default(),
+            "../src/types/bindings.ts",
+        )
         .expect("Failed to export TypeScript bindings");
 
     let runtime_state = app_bootstrap::WindowRuntimeState::default();

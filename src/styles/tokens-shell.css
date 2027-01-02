@@ -106,11 +106,18 @@ html, body, #root {
   color: var(--text-primary);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
 }
 
-img {
+a, img, svg {
   -webkit-user-drag: none;
   user-select: none;
+}
+
+input, textarea, [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* Custom Minimal Dark Scrollbar */

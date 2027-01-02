@@ -91,7 +91,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 │   ├── types/
 │   │   ├── bindings.ts                  # Gerado pelo `export_bindings` (consumo restrito a `src/services/ipc/`)
 │   │   └── index.ts                     # Tipos locais de UI e reexports de tipos puros
-│   ├── utils/                           # Helpers puros transversais (`assets.ts`, `augmentRarity.ts`, `championRouting.ts`, `championSearch.ts`, `spells.ts`)
+│   ├── utils/                           # Helpers puros transversais (`assets.ts`, `augmentRarity.ts`, `championRouting.ts`, `championSearch.ts`, `spells.ts`, `uiHardening.ts`)
 │   ├── __tests__/                       # Testes transversais de UI, hooks, IPC e arquitetura CSS
 │   ├── appNavigation.ts                 # Orquestração de navegação entre abas e roteamento contextual
 │   ├── appTabsModels.ts                 # Modelos agrupados de props para o `AppTabsViewport`
@@ -129,7 +129,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
     ├── src/                             # Casca fina Tauri v2 (`schumazgg` / `schumazgg_lib`, sem `mod.rs`)
     │   ├── main.rs                      # Entrypoint binário Windows
     │   ├── lib.rs                       # Setup Tauri (plugins, tray, lifecycle) e paridade `tauri-specta`
-    │   ├── app_bootstrap.rs + app_bootstrap/   # `prewarm.rs`, `tray.rs`, `webview_power.rs`, `win32_sizemove/`, `window_events/`, `window_factory.rs`
+    │   ├── app_bootstrap.rs + app_bootstrap/   # `prewarm.rs`, `tray.rs`, `webview_hardening.rs`, `webview_power.rs`, `win32_sizemove/`, `window_events/`, `window_factory.rs`
     │   ├── commands.rs + commands/             # Handlers IPC finos (`aram`, `arena`, `build`, `diagnostics`, `injector`, `lcu`, `ranked`, `system`)
     │   ├── lcu_connector.rs + lcu_connector/   # `client.rs`, `discovery.rs`, `endpoints/`, `missions_runner.rs`, `monitor.rs`, `riotgames.pem`
     │   ├── lcu_injector.rs + lcu_injector/     # `live_injection.rs`, `live_lobby.rs`, `service.rs`
@@ -151,7 +151,7 @@ Modelo canônico ChampionBuild ──► lcu_injector (runas, feitiços, item se
 | **OP.GG Analytics (REST & MCP)** | `crates/schumaz-domain/src/build_provider/analytics/` (`client.rs`, `cooldown.rs`, `versions.rs`, `positions.rs`, `matchups.rs`, `rest_extractors.rs`, `rest_parser.rs`, `mcp_{dsl,parser,extractors,stats}.rs`, `ranked.rs`, `arena/`, `aram.rs`, `aram/{augments,mcp_augments,meta_catalog,next_f_stream,parsers,cache,html_extract,tooltip_clean}.rs`) | `docs/opgg-api.md` |
 | **DataDragon Cache & Assets** | `crates/schumaz-domain/src/build_provider/ddragon.rs` (`ddragon/{augment_calc,augment_interpolate,tooltip_parser,...}.rs`), `crates/schumaz-domain/src/storage/assets.rs` (`assets/`), `src/utils/assets.ts` | — |
 | **Lógica de Itens (5 blocos / builds)** | `crates/schumaz-domain/src/build_provider/items/` (`blocks.rs`, `options.rs`, `classification.rs`, `affinity.rs`) | — |
-| **System Tray, Autostart, GPU & WebView2** | `src-tauri/src/app_bootstrap/` (`tray.rs`, `window_factory.rs`, `prewarm.rs`, `window_events/`, `webview_power.rs`, `win32_sizemove/`), `crates/schumaz-domain/src/storage/graphics.rs`, `src/hooks/useWindowMinimized.ts`, `src-tauri/src/lib.rs`, `src-tauri/src/commands/system.rs` | `docs/tauri-v2-capabilities.md` |
+| **System Tray, Autostart, GPU & WebView2** | `src-tauri/src/app_bootstrap/` (`tray.rs`, `window_factory.rs`, `prewarm.rs`, `window_events/`, `webview_hardening.rs`, `webview_power.rs`, `win32_sizemove/`), `crates/schumaz-domain/src/storage/graphics.rs`, `src/hooks/useWindowMinimized.ts`, `src-tauri/src/lib.rs`, `src-tauri/src/commands/system.rs` | `docs/tauri-v2-capabilities.md` |
 | **Logs Rotativos & Diagnóstico Local** | `crates/schumaz-domain/src/logging.rs` (`logging/{writer,sanitizer,metrics,diagnostics}.rs`), `commands/diagnostics.rs`, `crates/schumaz-models/src/diagnostics.rs`, `src/services/ipc/diagnostics.ipc.ts`, `src/features/settings/{useDiagnostics.ts,SettingsDiagnosticsSubsection.tsx}` | `docs/tauri-v2-capabilities.md` |
 | **Cache em Camadas, Singleflight & GC** | `crates/schumaz-domain/src/storage/{tiered_cache.rs,singleflight.rs,lz4_cache.rs,gc.rs}`, `build_provider/cache.rs`, `profile_provider/cache.rs` | — |
 | **Persistência & Preferências** | `src/features/settings/` + `crates/schumaz-domain/src/storage/settings/` + `crates/schumaz-domain/src/lcu_injector/` | — |

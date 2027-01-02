@@ -1,5 +1,6 @@
 pub mod prewarm;
 pub mod tray;
+pub mod webview_hardening;
 pub mod webview_power;
 pub mod win32_sizemove;
 pub mod window_events;
