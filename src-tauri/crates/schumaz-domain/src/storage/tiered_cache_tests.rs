@@ -276,45 +276,49 @@ fn test_tiered_cache_promote_ram_preserves_fresher_entry_and_replaces_expired() 
     let cache: TieredCache<String, u32> = TieredCache::with_max_entries(4);
     let key = "versions".to_string();
 
-    // Missing key -> promoted into RAM with explicit max_ttl.
-    assert!(cache.promote_ram_with_ttl(
+    // Missing key -> promoted into RAM with explicit max_ttl and stamp.
+    assert!(cache.promote_ram_with_ttl_and_stamp(
         key.clone(),
         Some(Duration::from_secs(600)),
         "16.25",
         1,
         Some(Duration::from_secs(120)),
+        "16.25.1|pt_BR|D",
     ));
     let promoted = cache
         .get_ram(&key, Some(Duration::from_secs(600)))
         .expect("promoted entry present");
     assert_eq!(promoted.payload, 1);
     assert_eq!(promoted.max_ttl, Some(Duration::from_secs(120)));
+    assert_eq!(promoted.stamp, "16.25.1|pt_BR|D");
 
-    // Existing fresh entry -> refused so concurrent fresher writes are never clobbered.
-    assert!(!cache.promote_ram_with_ttl(
+    // Existing fresh entry -> refused so concurrent fresher writes & stamps are never clobbered.
+    assert!(!cache.promote_ram_with_ttl_and_stamp(
         key.clone(),
         Some(Duration::from_secs(600)),
         "16.24",
         2,
         Some(Duration::from_secs(60)),
+        "16.24.1|en_US|F",
     ));
-    assert_eq!(
-        cache.get_ram(&key, Some(Duration::from_secs(600))).unwrap().payload,
-        1
-    );
+    let preserved = cache.get_ram(&key, Some(Duration::from_secs(600))).unwrap();
+    assert_eq!(preserved.payload, 1);
+    assert_eq!(preserved.stamp, "16.25.1|pt_BR|D");
 
-    // Expired entry -> replaced cleanly by promotion.
+    // Expired entry -> replaced cleanly by promotion with the new stamp.
     cache.insert_ram_with_ttl(key.clone(), "16.24", 3, Some(Duration::ZERO));
-    assert!(cache.promote_ram_with_ttl(
+    assert!(cache.promote_ram_with_ttl_and_stamp(
         key.clone(),
         Some(Duration::from_secs(600)),
         "16.26",
         4,
         Some(Duration::from_secs(300)),
+        "16.26.1|en_US|D",
     ));
     let replaced = cache
         .get_ram(&key, Some(Duration::from_secs(600)))
         .expect("replaced entry present");
     assert_eq!(replaced.payload, 4);
     assert_eq!(replaced.max_ttl, Some(Duration::from_secs(300)));
+    assert_eq!(replaced.stamp, "16.26.1|en_US|D");
 }

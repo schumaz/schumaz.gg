@@ -231,7 +231,50 @@ async fn test_prewarm_promotes_fresh_arena_disk_build() {
         build_ram_enrichment_stamp(&ddragon.version, AppLocale::EnUs, FlashKeyPreference::D)
     );
 
+    // Second call skips disk via L1 RAM fast-path even after file deletion.
+    std::fs::remove_file(&disk_path).unwrap();
+    assert!(!prewarm_cached_build_from_disk_with_latest(&query, Some(None), &ddragon).await);
+
+    // Auto-patch Arena envelope is rejected if known_latest moved ahead.
     caches.arena_builds.remove_ram(&key);
+    let auto_query = query.clone().with_filters(None, None, None, None);
+    let auto_key = arena_build_cache_key(base, 103, None, false, AppLocale::EnUs);
+    caches.arena_builds.remove_ram(&auto_key);
+    let auto_disk = arena_build_file_path(&dir, 103, None, false, AppLocale::EnUs);
+    crate::storage::write_lz4_envelope_at(
+        &auto_disk,
+        "16.21",
+        &sample_build(103, "16.21"),
+        now - 30,
+    )
+    .unwrap();
+    assert!(
+        !prewarm_cached_build_from_disk_with_latest(&auto_query, Some(Some("16.22")), &ddragon)
+            .await
+    );
+    assert!(
+        caches
+            .arena_builds
+            .get_ram(&auto_key, Some(ARENA_BUILD_CACHE_TTL))
+            .is_none()
+    );
+
+    // Expired Arena envelope is also rejected.
+    crate::storage::write_lz4_envelope_at(&auto_disk, "16.22", &sample_build(103, "16.22"), 1)
+        .unwrap();
+    assert!(
+        !prewarm_cached_build_from_disk_with_latest(&auto_query, Some(Some("16.22")), &ddragon)
+            .await
+    );
+    assert!(
+        caches
+            .arena_builds
+            .get_ram(&auto_key, Some(ARENA_BUILD_CACHE_TTL))
+            .is_none()
+    );
+
+    caches.arena_builds.remove_ram(&key);
+    caches.arena_builds.remove_ram(&auto_key);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
