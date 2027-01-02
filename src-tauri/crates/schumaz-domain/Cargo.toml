@@ -14,7 +14,7 @@ doctest = false
 [dependencies]
 bytes = "1.12.1"
 http = "1.2"
-lz4_flex = "0.11"
+lz4_flex = "1.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "charset", "http2", "system-proxy", "json", "gzip", "brotli"] }
 rmp-serde = "1"
 schumaz-models = { path = "../schumaz-models" }

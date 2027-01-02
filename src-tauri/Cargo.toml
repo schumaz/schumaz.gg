@@ -46,9 +46,9 @@ tauri-specta = { version = "2.0.0", features = ["derive", "typescript"] }
 # unconditionally; `ws` enables `dep:serde_json` using already-present crates (`tungstenite`,
 # `sysinfo`, `serde_derive`) without pulling in `hyper-rustls/rustls-native-certs` via `rest_schema`.
 irelia = { version = "0.11.2", default-features = false, features = ["rest", "ws", "__hyper", "__hyper_rustls"] }
-tungstenite = { version = "0.26", features = ["__rustls-tls"] }
+tungstenite = { version = "0.30", features = ["__rustls-tls"] }
 http = "1.2"
-sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "charset", "http2", "system-proxy", "json", "gzip", "brotli"] }
 bytes = "1.12.1"
@@ -66,7 +66,7 @@ tauri-plugin-updater = "2"
 winreg = "0.56"
 webview2-com = "0.39"
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
