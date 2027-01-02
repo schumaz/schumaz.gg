@@ -7,8 +7,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -19,18 +18,21 @@ jobs:
     name: Line Limits, Versions & Scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       frontend: ${{ steps.scope.outputs.frontend }}
       rust: ${{ steps.scope.outputs.rust }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -45,17 +47,19 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            CHANGED=$(git diff --name-only HEAD^1 HEAD^2)
+          elif [[ "$EVENT_NAME" == "push" ]] && [[ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            CHANGED=$(git diff --name-only "$BEFORE_SHA" "$HEAD_SHA")
+          else
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "rust=true" >> "$GITHUB_OUTPUT"
-            echo "Non-PR trigger ($EVENT_NAME): running full CI."
+            echo "Full CI triggered ($EVENT_NAME)."
             exit 0
           fi
-
-          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
 
           FRONTEND=false
           RUST=false
@@ -63,12 +67,12 @@ jobs:
           while IFS= read -r file; do
             [[ -z "$file" ]] && continue
             case "$file" in
-              src/*|scripts/*|package.json|package-lock.json|vite.config.ts|tsconfig.json|tsconfig.node.json|index.html|.github/workflows/ci.yml)
+              src/*|scripts/*|package.json|package-lock.json|vite.config.ts|tsconfig.json|tsconfig.node.json|index.html|.github/workflows/ci.yml|.github/workflows/release.yml|.github/actions/*)
                 FRONTEND=true
                 ;;
             esac
             case "$file" in
-              src-tauri/*|src/types/bindings.ts|.github/workflows/ci.yml)
+              src-tauri/*|src/types/bindings.ts|.github/workflows/ci.yml|.github/workflows/release.yml|.github/actions/*)
                 RUST=true
                 ;;
             esac
@@ -76,7 +80,7 @@ jobs:
 
           echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
           echo "rust=$RUST" >> "$GITHUB_OUTPUT"
-          echo "Detected PR scope -> frontend=$FRONTEND rust=$RUST"
+          echo "Detected scope ($EVENT_NAME) -> frontend=$FRONTEND rust=$RUST"
 
   frontend:
     name: Frontend Build & Tests
@@ -84,19 +88,23 @@ jobs:
     if: needs.preflight.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: TypeScript typecheck & Vite production bundle
         run: npm run build
@@ -110,50 +118,16 @@ jobs:
     if: needs.preflight.outputs.rust == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
-      CARGO_BUILD_WARNINGS: deny
-    defaults:
-      run:
-        shell: pwsh
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          components: clippy
+          persist-credentials: false
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+      - name: Run Rust gatekeeper
+        uses: ./.github/actions/rust-gatekeeper
         with:
-          workspaces: "src-tauri"
-          shared-key: "ci-windows"
-
-      - name: Verify TypeScript IPC bindings sync
-        working-directory: src-tauri
-        run: |
-          cargo run -p schumaz-models --bin export_bindings
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --exit-code -- ../src/types/bindings.ts
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "src/types/bindings.ts is out of sync. Run 'cargo run --bin export_bindings' in src-tauri/ and commit the updated file."
-            exit $LASTEXITCODE
-          }
-
-      - name: Run cargo clippy (workspace + portable)
-        working-directory: src-tauri
-        run: |
-          cargo clippy --workspace --all-targets --message-format=short
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo clippy -p schumazgg --all-targets --features portable --message-format=short
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Run cargo test (workspace unit & integration)
-        working-directory: src-tauri
-        run: |
-          cargo test --workspace -q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cache-shared-key: "ci-windows"

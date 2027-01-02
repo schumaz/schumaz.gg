@@ -50,6 +50,7 @@ describe("build-desktop CLI and helpers", () => {
       help: false,
       noSign: true,
       skipFrontend: true,
+      locked: false,
       packageOnly: false,
       only: "nsis",
       target: "x86_64-pc-windows-msvc",
@@ -69,6 +70,7 @@ describe("build-desktop CLI and helpers", () => {
       help: false,
       noSign: false,
       skipFrontend: false,
+      locked: false,
       packageOnly: true,
       only: null,
       target: null,
@@ -77,6 +79,10 @@ describe("build-desktop CLI and helpers", () => {
       notesFile: "CHANGELOG.md",
     });
 
+    expect(parseCliArgs(["--only", "portable", "--locked"])).toMatchObject({
+      only: "portable",
+      locked: true,
+    });
     expect(() => parseCliArgs(["--only", "msi"])).toThrow("Invalid --only value");
     expect(() => parseCliArgs(["--package-only", "--only", "nsis"])).toThrow(
       "--package-only cannot be combined with --only"

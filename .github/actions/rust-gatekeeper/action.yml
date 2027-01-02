@@ -1,0 +1,66 @@
+name: Rust Gatekeeper
+description: Runs locked IPC bindings check, workspace + portable clippy, and Cargo tests with shared Windows caching.
+
+inputs:
+  cache-shared-key:
+    description: Shared key for Swatinem/rust-cache
+    required: false
+    default: "ci-windows"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Rust toolchain
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        components: clippy
+
+    - name: Cache Cargo dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: "src-tauri"
+        shared-key: ${{ inputs.cache-shared-key }}
+        cache-on-failure: true
+
+    - name: Verify TypeScript IPC bindings sync
+      shell: pwsh
+      working-directory: src-tauri
+      env:
+        CARGO_TERM_COLOR: always
+        CARGO_INCREMENTAL: "0"
+        CARGO_BUILD_WARNINGS: deny
+        CARGO_PROFILE_DEV_DEBUG: "0"
+      run: |
+        cargo run --locked -p schumaz-models --bin export_bindings
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        git diff --exit-code -- ../src/types/bindings.ts
+        if ($LASTEXITCODE -ne 0) {
+          Write-Error "src/types/bindings.ts is out of sync. Run 'cargo run --bin export_bindings' in src-tauri/ and commit the updated file."
+          exit $LASTEXITCODE
+        }
+
+    - name: Run cargo clippy (workspace + portable lib)
+      shell: pwsh
+      working-directory: src-tauri
+      env:
+        CARGO_TERM_COLOR: always
+        CARGO_INCREMENTAL: "0"
+        CARGO_BUILD_WARNINGS: deny
+        CARGO_PROFILE_DEV_DEBUG: "0"
+      run: |
+        cargo clippy --locked --workspace --all-targets --message-format=short
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        cargo clippy --locked -p schumazgg --lib --features portable --message-format=short
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Run cargo test (workspace unit & integration)
+      shell: pwsh
+      working-directory: src-tauri
+      env:
+        CARGO_TERM_COLOR: always
+        CARGO_INCREMENTAL: "0"
+        CARGO_BUILD_WARNINGS: deny
+        CARGO_PROFILE_DEV_DEBUG: "0"
+      run: |
+        cargo test --locked --workspace -q
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

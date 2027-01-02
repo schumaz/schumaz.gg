@@ -58,6 +58,7 @@ Builds the Windows NSIS installer and Portable executable into dist-release/.
 Options:
   --no-sign            Skip updater/binary signing for local unsigned testing
   --skip-frontend      Skip running 'npm run build' (reuses existing dist/)
+  --locked             Pass '--locked' to Cargo via 'tauri build -- --locked'
   --only <target>      Build only 'nsis' or 'portable' artifact (for parallel CI)
   --package-only       Generate latest.json & SHA256SUMS.txt from existing dist-release/
   --target <triple>    Cargo target triple (defaults to host target)
@@ -83,6 +84,7 @@ export function parseCliArgs(argv) {
     help: false,
     noSign: false,
     skipFrontend: false,
+    locked: false,
     packageOnly: false,
     only: null,
     target: null,
@@ -99,6 +101,10 @@ export function parseCliArgs(argv) {
     }
     if (arg === "--skip-frontend") {
       options.skipFrontend = true;
+      continue;
+    }
+    if (arg === "--locked") {
+      options.locked = true;
       continue;
     }
     if (arg === "--package-only") {
@@ -262,13 +268,14 @@ function main() {
     if (options.noSign || !buildNsis) {
       commonTauriArgs.push("--no-sign");
     }
+    const cargoPassThroughArgs = options.locked ? ["--", "--locked"] : [];
 
     let setupEntry = null;
     const producedFiles = [];
 
     if (buildNsis) {
       runTauriBuild(
-        ["--bundles", "nsis", ...commonTauriArgs],
+        ["--bundles", "nsis", ...commonTauriArgs, ...cargoPassThroughArgs],
         `Building Windows NSIS installer (${options.noSign ? "unsigned" : "signed"})`
       );
       const nsisDir = path.join(targetReleaseDir, "bundle", "nsis");
@@ -288,7 +295,7 @@ function main() {
 
     if (buildPortable) {
       runTauriBuild(
-        ["--features", "portable", "--no-bundle", ...commonTauriArgs],
+        ["--features", "portable", "--no-bundle", ...commonTauriArgs, ...cargoPassThroughArgs],
         "Building Windows Portable executable (--features portable)"
       );
       const portableSrcPath = path.join(targetReleaseDir, `${binName}.exe`);

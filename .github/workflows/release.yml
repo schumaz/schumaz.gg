@@ -7,35 +7,37 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish (e.g. v0.7.0). Defaults to v<version> from tauri.conf.json."
+        description: "Release tag to publish (e.g. v0.9.0). Defaults to v<version> from tauri.conf.json."
         required: false
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  validate:
-    name: Validate Metadata, Frontend & Changelog
+  preflight:
+    name: Validate Metadata & Changelog
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Resolve & validate release tag, manifests, and CHANGELOG.md
         id: meta
@@ -59,6 +61,11 @@ jobs:
             TAG="$REF_NAME"
           fi
 
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag format: '$TAG'. Expected semver tag like v0.9.0." >&2
+            exit 1
+          fi
+
           node scripts/check-version-sync.mjs --tag "$TAG"
           node scripts/generate-release-notes.mjs --tag "$TAG" --updater-out "$RUNNER_TEMP/check-updater-notes.txt"
 
@@ -68,8 +75,28 @@ jobs:
       - name: Verify file line limits (350 Rust / 250 TS-TSX / 450 CSS / 350 MJS)
         run: node scripts/check-line-limits.mjs
 
+  frontend:
+    name: Frontend Build & Tests
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: TypeScript typecheck & Vite production bundle
         run: npm run build
@@ -78,7 +105,7 @@ jobs:
         run: npx vitest run --reporter=dot
 
       - name: Upload built frontend dist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: frontend-dist
           path: dist/
@@ -87,116 +114,79 @@ jobs:
 
   rust-checks:
     name: Rust Gatekeeper (Clippy, Tests & Bindings)
-    needs: validate
+    needs: preflight
     runs-on: windows-latest
     timeout-minutes: 25
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
-      CARGO_BUILD_WARNINGS: deny
-    defaults:
-      run:
-        shell: pwsh
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          components: clippy
+          persist-credentials: false
 
-      - name: Cache Cargo dependencies (shared with CI)
-        uses: Swatinem/rust-cache@v2
+      - name: Run Rust gatekeeper
+        uses: ./.github/actions/rust-gatekeeper
         with:
-          workspaces: "src-tauri"
-          shared-key: "ci-windows"
-
-      - name: Verify TypeScript IPC bindings sync
-        working-directory: src-tauri
-        run: |
-          cargo run -p schumaz-models --bin export_bindings
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --exit-code -- ../src/types/bindings.ts
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "src/types/bindings.ts is out of sync. Run 'cargo run --bin export_bindings' in src-tauri/ and commit the updated file."
-            exit $LASTEXITCODE
-          }
-
-      - name: Run cargo clippy (workspace + portable)
-        working-directory: src-tauri
-        run: |
-          cargo clippy --workspace --all-targets --message-format=short
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo clippy -p schumazgg --all-targets --features portable --message-format=short
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Run cargo test (workspace unit & integration)
-        working-directory: src-tauri
-        run: |
-          cargo test --workspace -q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cache-shared-key: "ci-windows"
 
   build-nsis:
-    name: Build Signed NSIS Installer
-    needs: validate
+    name: Build NSIS Installer (Unsigned)
+    needs:
+      - preflight
+      - frontend
     runs-on: windows-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     env:
       CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
+      CARGO_INCREMENTAL: "0"
     defaults:
       run:
         shell: pwsh
 
     steps:
-      - name: Verify signing key secret
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
-            throw "Repository secret TAURI_SIGNING_PRIVATE_KEY is missing."
-          }
-
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - name: Cache Cargo release dependencies (NSIS)
-        uses: Swatinem/rust-cache@v2
+      - name: Cache Cargo release dependencies (shared)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "src-tauri"
-          shared-key: "release-nsis"
+          shared-key: "release-windows"
+          cache-on-failure: true
 
       - name: Install Tauri CLI dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Download built frontend dist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: frontend-dist
           path: dist
 
-      - name: Build signed Windows NSIS installer
+      - name: Build Windows NSIS installer (signing isolated in publish)
         env:
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
         run: |
-          node scripts/build-desktop.mjs --only nsis --skip-frontend --tag "$env:RELEASE_TAG"
+          node scripts/build-desktop.mjs --only nsis --skip-frontend --no-sign --locked --tag "$env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload NSIS installer & signature
-        uses: actions/upload-artifact@v4
+      - name: Upload unsigned NSIS installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-nsis
           path: dist-release/*
@@ -205,53 +195,60 @@ jobs:
 
   build-portable:
     name: Build Portable Executable
-    needs: validate
+    needs:
+      - preflight
+      - frontend
     runs-on: windows-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     env:
       CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
+      CARGO_INCREMENTAL: "0"
     defaults:
       run:
         shell: pwsh
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - name: Cache Cargo release dependencies (Portable)
-        uses: Swatinem/rust-cache@v2
+      - name: Cache Cargo release dependencies (shared)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "src-tauri"
-          shared-key: "release-portable"
+          shared-key: "release-windows"
+          cache-on-failure: true
 
       - name: Install Tauri CLI dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Download built frontend dist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: frontend-dist
           path: dist
 
       - name: Build Windows Portable executable
         env:
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
         run: |
-          node scripts/build-desktop.mjs --only portable --skip-frontend --no-sign --tag "$env:RELEASE_TAG"
+          node scripts/build-desktop.mjs --only portable --skip-frontend --no-sign --locked --tag "$env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Portable executable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-portable
           path: dist-release/*
@@ -259,9 +256,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Package & Publish GitHub Release
+    name: Sign, Verify, Attest & Publish Release
     needs:
-      - validate
+      - preflight
+      - frontend
       - rust-checks
       - build-nsis
       - build-portable
@@ -269,33 +267,64 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      attestations: write
+      id-token: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
+          cache: "npm"
+
+      - name: Install Tauri CLI for isolated signing
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Download NSIS artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-nsis
           path: dist-release
 
       - name: Download Portable artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-portable
           path: dist-release
 
-      - name: Generate latest.json, SHA256SUMS.txt & validate artifacts
+      - name: Sign NSIS installer (isolated from Cargo/npm)
         shell: bash
         env:
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
-          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY// }" ]]; then
+            echo "Repository secret TAURI_SIGNING_PRIVATE_KEY is missing." >&2
+            exit 1
+          fi
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]]; then
+            unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+
+          SETUP=$(find dist-release -maxdepth 1 -name '*-setup.exe' | head -n 1)
+          if [[ -z "$SETUP" ]]; then
+            echo "Missing *-setup.exe artifact in dist-release/." >&2
+            exit 1
+          fi
+
+          node ./node_modules/@tauri-apps/cli/tauri.js signer sign --app-version "$RELEASE_VERSION" "$SETUP"
+
+      - name: Generate latest.json, SHA256SUMS.txt & verify cryptography
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           UPDATER_NOTES="$RUNNER_TEMP/updater-notes.txt"
           node scripts/generate-release-notes.mjs --tag "$RELEASE_TAG" --updater-out "$UPDATER_NOTES"
@@ -311,25 +340,9 @@ jobs:
             exit 1
           fi
 
-          if grep -Eq 'latest\.json|SHA256SUMS\.txt' dist-release/SHA256SUMS.txt; then
-            echo "SHA256SUMS.txt must not include latest.json or itself." >&2
-            exit 1
-          fi
-
-          node -e '
-            const fs = require("node:fs");
-            const manifest = JSON.parse(fs.readFileSync("dist-release/latest.json", "utf8"));
-            if (manifest.version !== process.env.RELEASE_VERSION) {
-              throw new Error(`latest.json version mismatch: ${manifest.version}`);
-            }
-            if (!manifest.notes) {
-              throw new Error("latest.json is missing release notes.");
-            }
-            const win = manifest.platforms?.["windows-x86_64"];
-            if (!win?.signature || !win?.url) {
-              throw new Error("latest.json is missing windows-x86_64 signature or url.");
-            }
-          '
+          SETUP_NAME=$(basename "$SETUP")
+          (cd dist-release && sha256sum -c SHA256SUMS.txt)
+          node scripts/verify-updater-signature.mjs --tag "$RELEASE_TAG" --version "$RELEASE_VERSION" --setup "$SETUP_NAME"
 
           ls -lh dist-release
 
@@ -337,7 +350,7 @@ jobs:
         id: notes
         shell: bash
         env:
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
         run: |
           SETUP_NAME=$(basename "$(find dist-release -maxdepth 1 -name '*-setup.exe' | head -n 1)")
           PORTABLE_NAME=$(basename "$(find dist-release -maxdepth 1 -name '*-portable.exe' | head -n 1)")
@@ -346,18 +359,27 @@ jobs:
           node scripts/generate-release-notes.mjs --tag "$RELEASE_TAG" --setup "$SETUP_NAME" --portable "$PORTABLE_NAME" --out "$NOTES_FILE"
           echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
 
-      - name: Upload final release bundle artifact
-        uses: actions/upload-artifact@v4
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          name: dist-release-${{ needs.validate.outputs.tag }}
+          subject-path: |
+            dist-release/*-setup.exe
+            dist-release/*-portable.exe
+            dist-release/SHA256SUMS.txt
+
+      - name: Upload final release bundle artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist-release-${{ needs.preflight.outputs.tag }}
           path: dist-release/*
+          retention-days: 14
           if-no-files-found: error
 
       - name: Publish GitHub Release via gh CLI
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
           mapfile -t ASSETS < <(find dist-release -maxdepth 1 -type f | sort)
