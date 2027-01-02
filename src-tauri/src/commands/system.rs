@@ -23,6 +23,9 @@ pub fn get_bootstrap_status(state: State<'_, BootstrapState>) -> BootstrapStatus
 #[tauri::command]
 #[specta::specta]
 pub async fn get_app_distribution_info(app_handle: AppHandle) -> AppDistributionInfo {
+    if updater::try_cached_is_portable().is_some() {
+        return updater::get_distribution_info(&app_handle);
+    }
     let fallback = app_handle.clone();
     tokio::task::spawn_blocking(move || updater::get_distribution_info(&app_handle))
         .await
@@ -106,6 +109,9 @@ fn build_autostart_status(is_portable: bool, enabled: bool) -> AutostartStatus {
 #[tauri::command]
 #[specta::specta]
 pub async fn get_autostart_status(app_handle: AppHandle) -> AutostartStatus {
+    if updater::try_cached_is_portable() == Some(true) {
+        return build_autostart_status(true, false);
+    }
     tokio::task::spawn_blocking(move || {
         let is_portable = updater::detect_is_portable(&app_handle);
         if is_portable {
@@ -136,6 +142,9 @@ pub async fn set_autostart_enabled(
     app_handle: AppHandle,
     enabled: bool,
 ) -> Result<AutostartStatus, String> {
+    if updater::try_cached_is_portable() == Some(true) {
+        return Err("Autostart is not supported in Portable mode".to_string());
+    }
     tokio::task::spawn_blocking(move || {
         if updater::detect_is_portable(&app_handle) {
             return Err("Autostart is not supported in Portable mode".to_string());

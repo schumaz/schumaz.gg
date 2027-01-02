@@ -8,6 +8,8 @@ use super::super::match_metadata::{
     resolve_allowed_spell_icon,
 };
 
+const ITEM_KEYS: [&str; 6] = ["item0", "item1", "item2", "item3", "item4", "item5"];
+
 #[derive(Debug, Default)]
 pub(super) struct ParticipantIdentity {
     pub summoner_id: u64,
@@ -154,8 +156,8 @@ pub(super) fn parse_participant(
     let dd_version = ctx.cache.version.trim();
     let mut item_ids = Vec::with_capacity(6);
     let mut item_icon_urls = Vec::with_capacity(6);
-    for slot in 0..6 {
-        let item_id = i32_field(stats, &format!("item{slot}")).max(0);
+    for key in ITEM_KEYS {
+        let item_id = i32_field(stats, key).max(0);
         item_ids.push(item_id);
         let url = if item_id > 0 && !dd_version.is_empty() {
             format!("https://ddragon.leagueoflegends.com/cdn/{dd_version}/img/item/{item_id}.png")

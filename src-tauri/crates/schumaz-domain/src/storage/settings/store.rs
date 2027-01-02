@@ -12,9 +12,7 @@ use super::{
 use crate::models::{AppLocale, UserPreferences};
 
 pub fn load_user_settings(ini_path: &Path) -> AppSettings {
-    if ini_path.exists()
-        && let Ok(raw) = fs::read_to_string(ini_path)
-    {
+    if let Ok(raw) = fs::read_to_string(ini_path) {
         return parse_user_settings_ini(&raw);
     }
     AppSettings::default()
@@ -193,15 +191,17 @@ where
     F: FnOnce(&mut AppSettings),
     W: FnOnce(&Path, &AppSettings) -> Result<(), String>,
 {
-    let (updated, has_path) = {
+    let (updated, should_persist) = {
         let mut guard = store
             .write()
             .map_err(|_| "Settings lock poisoned".to_string())?;
+        let previous = guard.ini_path.is_some().then(|| guard.settings.clone());
         mutator(&mut guard.settings);
-        (guard.settings.clone(), guard.ini_path.is_some())
+        let changed = previous.is_some_and(|prev| guard.settings != prev);
+        (guard.settings.clone(), changed)
     };
 
-    if has_path {
+    if should_persist {
         persist_latest_settings_with(store, disk_lock, write_fn)?;
     }
 

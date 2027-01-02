@@ -8,6 +8,8 @@ use super::match_metadata::{
 use super::queue_mapper::map_queue_mode_for_locale;
 pub use super::queue_mapper::extract_match_lane;
 
+const ITEM_KEYS: [&str; 6] = ["item0", "item1", "item2", "item3", "item4", "item5"];
+
 /// Returns true when an LCU match history entry is Practice Tool and must be strictly excluded.
 pub fn is_practice_tool_match(game_json: &serde_json::Value) -> bool {
     let queue_id = game_json
@@ -17,20 +19,23 @@ pub fn is_practice_tool_match(game_json: &serde_json::Value) -> bool {
     let game_mode = game_json
         .get("gameMode")
         .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_ascii_uppercase();
+        .unwrap_or("");
     let game_type = game_json
         .get("gameType")
         .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_ascii_uppercase();
+        .unwrap_or("");
     let participants_len = game_json
         .get("participants")
         .and_then(|v| v.as_array())
         .map(|a| a.len())
         .unwrap_or(0);
 
-    if game_mode == "PRACTICETOOL" || game_mode.contains("PRACTICE") {
+    if game_mode.eq_ignore_ascii_case("PRACTICETOOL")
+        || game_mode
+            .as_bytes()
+            .windows(b"PRACTICE".len())
+            .any(|w| w.eq_ignore_ascii_case(b"PRACTICE"))
+    {
         return true;
     }
 
@@ -39,7 +44,7 @@ pub fn is_practice_tool_match(game_json: &serde_json::Value) -> bool {
     }
 
     // Fallback safety: custom solo sandbox session with queueId 0
-    if queue_id == 0 && game_type == "CUSTOM_GAME" && participants_len <= 1 {
+    if queue_id == 0 && game_type.eq_ignore_ascii_case("CUSTOM_GAME") && participants_len <= 1 {
         return true;
     }
 
@@ -155,9 +160,8 @@ fn parse_single_match(
 
     let mut item_ids = Vec::with_capacity(6);
     let mut item_icon_urls = Vec::with_capacity(6);
-    for slot in 0..6 {
-        let key = format!("item{}", slot);
-        let item_id = stats.get(&key).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    for key in ITEM_KEYS {
+        let item_id = stats.get(key).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
         item_ids.push(item_id);
         if item_id > 0 && !cache.version.is_empty() {
             item_icon_urls.push(format!(

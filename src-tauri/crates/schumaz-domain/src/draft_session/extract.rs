@@ -61,17 +61,18 @@ pub fn evaluate_finalization_window(
         return FinalizationAction::NotApplicable;
     }
 
-    match timer.phase.trim().to_ascii_uppercase().as_str() {
-        "FINALIZATION" => {
-            if timer.adjusted_time_left_ms <= window_ms {
-                FinalizationAction::TriggerNow
-            } else {
-                let wait_ms = (timer.adjusted_time_left_ms - window_ms).max(0) as u64;
-                FinalizationAction::ScheduleAfter(Duration::from_millis(wait_ms))
-            }
+    let phase = timer.phase.trim();
+    if phase.eq_ignore_ascii_case("FINALIZATION") {
+        if timer.adjusted_time_left_ms <= window_ms {
+            FinalizationAction::TriggerNow
+        } else {
+            let wait_ms = (timer.adjusted_time_left_ms - window_ms).max(0) as u64;
+            FinalizationAction::ScheduleAfter(Duration::from_millis(wait_ms))
         }
-        "GAME_STARTING" => FinalizationAction::TriggerNow,
-        _ => FinalizationAction::NotApplicable,
+    } else if phase.eq_ignore_ascii_case("GAME_STARTING") {
+        FinalizationAction::TriggerNow
+    } else {
+        FinalizationAction::NotApplicable
     }
 }
 
@@ -217,15 +218,16 @@ pub fn extract_selected_champion(
 /// Normalizes draft `assignedPosition` strings ("top", "jungle", "middle", "bottom", "utility")
 /// to standard OP.GG positions ("top", "jungle", "mid", "adc", "support").
 pub fn normalize_position(pos: &str) -> Option<String> {
-    let lower = pos.trim().to_lowercase();
-    match lower.as_str() {
-        "top" => Some("top".to_string()),
-        "jungle" | "jng" => Some("jungle".to_string()),
-        "middle" | "mid" => Some("mid".to_string()),
-        "bottom" | "bot" | "adc" => Some("adc".to_string()),
-        "utility" | "support" | "supp" => Some("support".to_string()),
-        _ => None,
-    }
+    let p = pos.trim();
+    let lane = [
+        ("top", "top"), ("jungle", "jungle"), ("jng", "jungle"),
+        ("middle", "mid"), ("mid", "mid"),
+        ("bottom", "adc"), ("bot", "adc"), ("adc", "adc"),
+        ("utility", "support"), ("support", "support"), ("supp", "support"),
+    ]
+    .into_iter()
+    .find_map(|(alias, out)| p.eq_ignore_ascii_case(alias).then_some(out))?;
+    Some(lane.to_string())
 }
 
 /// Extracts the local player's `assignedPosition` from the draft `myTeam` payload.
@@ -264,7 +266,11 @@ pub fn extract_queue_id(gameflow_json: &serde_json::Value) -> Result<i32, String
         return Ok(QUEUE_PRACTICE_TOOL);
     }
 
-    if game_mode.eq_ignore_ascii_case("ARAM_MAYHEM") || game_mode.to_uppercase().contains("MAYHEM")
+    if game_mode.eq_ignore_ascii_case("ARAM_MAYHEM")
+        || game_mode
+            .as_bytes()
+            .windows(b"MAYHEM".len())
+            .any(|w| w.eq_ignore_ascii_case(b"MAYHEM"))
     {
         return Ok(QUEUE_ARAM_MAYHEM);
     }

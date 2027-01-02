@@ -1,5 +1,5 @@
 use super::super::aram::normalize_opgg_champion_key;
-use super::super::positions::{ChampionPositionsMap, OpggPositionInfo};
+use super::super::positions::{ChampionPositionsMap, OpggPositionInfo, normalize_opgg_lane_name};
 use crate::build_provider::models::DataDragonCache;
 use crate::models::{RankedChampionEntry, RankedLane};
 use serde::Deserialize;
@@ -23,12 +23,12 @@ fn normalize_raw_pct(val: Option<f64>) -> f64 {
 }
 
 pub fn parse_ranked_lane(raw: &str) -> Option<RankedLane> {
-    match raw.trim().to_uppercase().as_str() {
-        "TOP" => Some(RankedLane::Top),
-        "JUNGLE" | "JNG" => Some(RankedLane::Jungle),
-        "MID" | "MIDDLE" => Some(RankedLane::Mid),
-        "ADC" | "BOTTOM" | "BOT" => Some(RankedLane::Adc),
-        "SUPPORT" | "SUPP" | "UTILITY" => Some(RankedLane::Support),
+    match normalize_opgg_lane_name(raw.trim())? {
+        "top" => Some(RankedLane::Top),
+        "jungle" => Some(RankedLane::Jungle),
+        "mid" => Some(RankedLane::Mid),
+        "adc" => Some(RankedLane::Adc),
+        "support" => Some(RankedLane::Support),
         _ => None,
     }
 }

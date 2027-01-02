@@ -43,13 +43,24 @@ pub fn positions_file_path(dir: &Path, region: &str, tier: &str, version: Option
 
 /// Normalizes an OP.GG position name ("TOP", "JUNGLE", "MID", "ADC", "SUPPORT") into standard lowercase lane.
 pub fn normalize_opgg_lane_name(raw: &str) -> Option<&'static str> {
-    match raw.to_uppercase().as_str() {
-        "TOP" => Some("top"),
-        "JUNGLE" | "JNG" => Some("jungle"),
-        "MID" | "MIDDLE" => Some("mid"),
-        "ADC" | "BOTTOM" | "BOT" => Some("adc"),
-        "SUPPORT" | "SUPP" | "UTILITY" => Some("support"),
-        _ => None,
+    if raw.eq_ignore_ascii_case("TOP") {
+        Some("top")
+    } else if raw.eq_ignore_ascii_case("JUNGLE") || raw.eq_ignore_ascii_case("JNG") {
+        Some("jungle")
+    } else if raw.eq_ignore_ascii_case("MID") || raw.eq_ignore_ascii_case("MIDDLE") {
+        Some("mid")
+    } else if raw.eq_ignore_ascii_case("ADC")
+        || raw.eq_ignore_ascii_case("BOTTOM")
+        || raw.eq_ignore_ascii_case("BOT")
+    {
+        Some("adc")
+    } else if raw.eq_ignore_ascii_case("SUPPORT")
+        || raw.eq_ignore_ascii_case("SUPP")
+        || raw.eq_ignore_ascii_case("UTILITY")
+    {
+        Some("support")
+    } else {
+        None
     }
 }
 

@@ -59,14 +59,12 @@ impl AppPaths {
     }
 
     pub fn ensure_dirs(&self) -> Result<(), String> {
+        // Only leaf directories are listed; `create_dir_all` creates parent ancestors (`root`, `Cache`, `opgg`).
         for dir in [
-            &self.root,
             &self.config_dir,
-            &self.cache_dir,
             &self.logs_dir,
             &self.webview_dir,
             &self.ddragon_dir,
-            &self.opgg_dir,
             &self.opgg_versions_dir,
             &self.opgg_positions_dir,
             &self.opgg_builds_dir,

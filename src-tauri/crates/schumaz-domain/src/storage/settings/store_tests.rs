@@ -195,3 +195,43 @@ fn test_favorite_champions_store_normalizes_and_clears_without_ini_key() {
     assert!(cleared.navigation.favorite_champions.is_empty());
     assert!(!written_inis[1].contains("FavoriteChampions"));
 }
+
+#[test]
+fn test_update_global_settings_skips_disk_write_when_unchanged() {
+    let store = RwLock::new(SettingsStore {
+        settings: AppSettings::default(),
+        ini_path: Some(PathBuf::from("UserSettings.ini")),
+    });
+    let disk_lock = Mutex::new(());
+    let mut write_calls = 0usize;
+
+    let result = update_global_settings_in(
+        &store,
+        &disk_lock,
+        |s| {
+            s.general.close_to_tray = false;
+        },
+        |_path, _snap| {
+            write_calls += 1;
+            Ok(())
+        },
+    )
+    .expect("no-op update should succeed");
+    assert!(!result.general.close_to_tray);
+    assert_eq!(write_calls, 0);
+
+    let updated = update_global_settings_in(
+        &store,
+        &disk_lock,
+        |s| {
+            s.general.close_to_tray = true;
+        },
+        |_path, _snap| {
+            write_calls += 1;
+            Ok(())
+        },
+    )
+    .expect("changing update should succeed");
+    assert!(updated.general.close_to_tray);
+    assert_eq!(write_calls, 1);
+}

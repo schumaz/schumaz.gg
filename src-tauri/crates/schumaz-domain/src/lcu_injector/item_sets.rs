@@ -135,42 +135,27 @@ pub fn merge_item_sets_payload(
         .iter()
         .position(is_schumaz_item_set)
         .unwrap_or(existing_sets.len());
-
-    let mut user_sets_before = Vec::new();
-    let mut user_sets_after = Vec::new();
-    let mut existing_managed_count = 0usize;
-
-    for (idx, set) in existing_sets.iter().enumerate() {
-        if is_schumaz_item_set(set) {
-            existing_managed_count += 1;
-        } else if idx < insert_idx {
-            user_sets_before.push(set.clone());
-        } else {
-            user_sets_after.push(set.clone());
-        }
-    }
+    let tail = &existing_sets[insert_idx..];
+    let existing_managed_count = tail.iter().filter(|set| is_schumaz_item_set(set)).count();
 
     let is_unchanged = existing_managed_count == desired_managed.len()
-        && insert_idx
-            .checked_add(desired_managed.len())
-            .and_then(|end| existing_sets.get(insert_idx..end))
-            .is_some_and(|slice| {
-                slice.iter().all(is_schumaz_item_set)
-                    && slice
-                        .iter()
-                        .zip(desired_managed.iter())
-                        .all(|(cur, desired)| managed_item_set_matches(cur, desired))
-            });
+        && tail.get(..desired_managed.len()).is_some_and(|slice| {
+            slice.iter().all(is_schumaz_item_set)
+                && slice
+                    .iter()
+                    .zip(desired_managed.iter())
+                    .all(|(cur, desired)| managed_item_set_matches(cur, desired))
+        });
 
     if is_unchanged {
         return Ok((existing.clone(), false));
     }
 
-    let mut merged_sets =
-        Vec::with_capacity(user_sets_before.len() + desired_managed.len() + user_sets_after.len());
-    merged_sets.extend(user_sets_before);
+    let user_count = existing_sets.len().saturating_sub(existing_managed_count);
+    let mut merged_sets = Vec::with_capacity(user_count + desired_managed.len());
+    merged_sets.extend(existing_sets[..insert_idx].iter().cloned());
     merged_sets.extend(desired_managed);
-    merged_sets.extend(user_sets_after);
+    merged_sets.extend(tail.iter().filter(|set| !is_schumaz_item_set(set)).cloned());
 
     let mut merged_obj = existing_obj.clone();
     let has_valid_account_id = merged_obj

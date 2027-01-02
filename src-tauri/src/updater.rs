@@ -39,6 +39,11 @@ pub const fn is_compile_time_portable() -> bool {
     cfg!(feature = "portable")
 }
 
+/// Returns the cached portable-mode detection result once initialized, avoiding blocking I/O.
+pub fn try_cached_is_portable() -> Option<bool> {
+    IS_PORTABLE_CACHE.get().copied()
+}
+
 /// Detects whether the current process is running as a standalone portable executable,
 /// caching the Windows registry check once per process lifetime.
 pub fn detect_is_portable(app: &tauri::AppHandle) -> bool {
@@ -76,10 +81,15 @@ pub fn get_distribution_info(app: &tauri::AppHandle) -> AppDistributionInfo {
 /// Evaluates the 24h persisted cooldown and, when due (or `manual`), performs a lightweight
 /// `HEAD /releases/latest` probe before allowing `tauri-plugin-updater` to fetch `latest.json`.
 pub async fn probe_for_app_update(app: &tauri::AppHandle, manual: bool) -> UpdateProbeResult {
-    let app_for_portable = app.clone();
-    let is_portable = tokio::task::spawn_blocking(move || detect_is_portable(&app_for_portable))
-        .await
-        .unwrap_or_else(|_| detect_is_portable(app));
+    let is_portable = match try_cached_is_portable() {
+        Some(cached) => cached,
+        None => {
+            let app_for_portable = app.clone();
+            tokio::task::spawn_blocking(move || detect_is_portable(&app_for_portable))
+                .await
+                .unwrap_or_else(|_| detect_is_portable(app))
+        }
+    };
     let current_version = app.package_info().version.to_string();
     probe_for_app_update_with_context(is_portable, &current_version, manual).await
 }
