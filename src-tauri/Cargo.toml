@@ -41,7 +41,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 specta = "=2.0.0-rc.28"
 specta-typescript = "0.0.15"
-tauri-specta = { version = "=2.0.0-rc.28", features = ["derive", "typescript"] }
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 # Note: `ws` is kept solely because irelia 0.11.2's `utils/requests.rs` references `serde_json`
 # unconditionally; `ws` enables `dep:serde_json` using already-present crates (`tungstenite`,
 # `sysinfo`, `serde_derive`) without pulling in `hyper-rustls/rustls-native-certs` via `rest_schema`.
