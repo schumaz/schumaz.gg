@@ -201,19 +201,19 @@ describe("SettingsTab — Local Cache subsection", () => {
     await waitFor(() => {
       expect(screen.getByTestId("settings-cache-size")).toHaveTextContent("Espaço ocupado: 5.0 MB");
     });
-    expect(invoke).toHaveBeenCalledWith("get_local_cache_info");
+    expect(invoke).toHaveBeenCalledWith("get_local_cache_info", undefined, undefined);
 
     const clearBtn = screen.getByTestId("settings-cache-clear-btn");
     expect(clearBtn).toBeEnabled();
     fireEvent.click(clearBtn);
     fireEvent.click(await screen.findByTestId("clear-cache-option-builds"));
-    expect(invoke).not.toHaveBeenCalledWith("clear_local_cache", { scope: "builds" });
+    expect(invoke).not.toHaveBeenCalledWith("clear_local_cache", { scope: "builds" }, undefined);
     fireEvent.click(screen.getByTestId("clear-cache-confirm-btn"));
 
     await waitFor(() => {
       expect(screen.getByTestId("settings-cache-size")).toHaveTextContent("Espaço ocupado: 4.0 MB");
     });
-    expect(invoke).toHaveBeenCalledWith("clear_local_cache", { scope: "builds" });
+    expect(invoke).toHaveBeenCalledWith("clear_local_cache", { scope: "builds" }, undefined);
     expect(screen.getByTestId("settings-cache-status")).toHaveTextContent(
       "Cache local limpo com sucesso."
     );

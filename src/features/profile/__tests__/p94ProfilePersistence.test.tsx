@@ -126,7 +126,7 @@ describe("P9.4 usePlayerProfile startup cache & Stale-While-Revalidate", () => {
 
     expect(screen.getByText("CachedPlayer")).toBeInTheDocument();
     expect(screen.getByTestId("refresh-profile-btn")).toBeDisabled();
-    expect(invoke).not.toHaveBeenCalledWith("get_player_profile", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("get_player_profile", expect.anything(), undefined);
   });
 
   it("skips LCU network fetch when connected cache is fresh and triggers SWR when stale (> 5 min)", async () => {
@@ -158,7 +158,7 @@ describe("P9.4 usePlayerProfile startup cache & Stale-While-Revalidate", () => {
     await waitFor(() => {
       expect(result.current.profile?.summoner.gameName).toBe("LiveUser");
     });
-    expect(invoke).not.toHaveBeenCalledWith("get_player_profile", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("get_player_profile", expect.anything(), undefined);
 
     const staleSummoner: SummonerInfo = { ...summoner, summonerId: 888, gameName: "StaleUser" };
     const staleCached: CachedProfileResult = {
@@ -175,7 +175,7 @@ describe("P9.4 usePlayerProfile startup cache & Stale-While-Revalidate", () => {
     rerender({ s: staleSummoner });
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_player_profile", { forceRefresh: true });
+      expect(invoke).toHaveBeenCalledWith("get_player_profile", { forceRefresh: true }, undefined);
     });
     await waitFor(() => {
       expect(result.current.profile?.summoner.gameName).toBe("StaleUserLive");
@@ -184,6 +184,6 @@ describe("P9.4 usePlayerProfile startup cache & Stale-While-Revalidate", () => {
     await act(async () => {
       await result.current.refreshProfile();
     });
-    expect(invoke).toHaveBeenCalledWith("get_player_profile", { forceRefresh: true });
+    expect(invoke).toHaveBeenCalledWith("get_player_profile", { forceRefresh: true }, undefined);
   });
 });

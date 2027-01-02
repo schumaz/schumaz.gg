@@ -185,7 +185,6 @@ describe("useRanked.openChampionShortcut & Profile -> Ranked navigation", () => 
     });
     expect(invoke).toHaveBeenCalledWith(
       "get_ranked_champion_build",
-      expect.objectContaining({ championId: 64, position: null })
-    );
+      expect.objectContaining({ championId: 64, position: null }), undefined    );
   });
 });

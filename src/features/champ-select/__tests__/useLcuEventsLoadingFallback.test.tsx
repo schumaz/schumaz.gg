@@ -175,7 +175,7 @@ describe("useLcuEvents loading and fallback on champion/slot switch (MED-03.4)",
     expect(invoke).toHaveBeenCalledWith("get_recommended_build_for_champion", {
       championId: 222,
       queueId: 480,
-    });
+    }, undefined);
 
     await act(async () => {
       resolveFallback(jinxBuild);

@@ -138,7 +138,7 @@ pub fn run() {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
 
-                builder.mount_events(app);
+                builder.mount_events(app)?;
                 app_bootstrap::setup_app(app, &window_state)
             }
         })

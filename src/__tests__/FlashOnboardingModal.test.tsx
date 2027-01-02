@@ -123,7 +123,7 @@ describe("First-Launch Flash Key Onboarding Screen", () => {
       expect(screen.queryByTestId("flash-onboarding-modal")).not.toBeInTheDocument();
     });
 
-    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "F" });
+    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "F" }, undefined);
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     expect(await screen.findByRole("button", { name: "F" })).toHaveAttribute("aria-pressed", "true");
@@ -159,7 +159,7 @@ describe("First-Launch Flash Key Onboarding Screen", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("flash-onboarding-modal")).not.toBeInTheDocument();
     });
-    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "D" });
+    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "D" }, undefined);
 
     unmount();
     render(<App />);
@@ -199,6 +199,6 @@ describe("First-Launch Flash Key Onboarding Screen", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("flash-onboarding-modal")).not.toBeInTheDocument();
     });
-    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "F" });
+    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "F" }, undefined);
   });
 });

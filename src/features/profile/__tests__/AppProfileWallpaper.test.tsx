@@ -95,7 +95,7 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
     const numInput = screen.getByTestId("profile-blur-input");
     fireEvent.change(numInput, { target: { value: "100" } });
     fireEvent.keyDown(numInput, { key: "Enter" });
-    expect(invoke).toHaveBeenCalledWith("update_profile_appearance", expect.objectContaining({ blurPercent: 100 }));
+    expect(invoke).toHaveBeenCalledWith("update_profile_appearance", expect.objectContaining({ blurPercent: 100 }), undefined);
     expect(screen.getByTestId("profile-blur-value")).toHaveTextContent("100%");
 
     fireEvent.click(screen.getByRole("button", { name: /^perfil$/i }));
@@ -130,7 +130,7 @@ describe("App — Profile Wallpaper, Blur & Tab Visibility", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     fireEvent.click(screen.getByTestId("wallpaper-visible-toggle"));
-    expect(invoke).toHaveBeenCalledWith("update_profile_appearance", expect.objectContaining({ wallpaperVisible: false }));
+    expect(invoke).toHaveBeenCalledWith("update_profile_appearance", expect.objectContaining({ wallpaperVisible: false }), undefined);
     fireEvent.click(screen.getByRole("button", { name: /^perfil$/i }));
     expect(screen.queryByTestId("profile-wallpaper")).not.toBeInTheDocument();
     expect(document.querySelector("main.has-profile-wallpaper")).not.toBeInTheDocument();

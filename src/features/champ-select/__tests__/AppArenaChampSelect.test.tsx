@@ -67,7 +67,7 @@ describe("App — Arena (CHERRY / 3x6) Champ Select Integration", () => {
     expect(invoke).toHaveBeenCalledWith("get_recommended_build_for_champion", {
       championId: 11,
       queueId: 1700,
-    });
+    }, undefined);
 
     expect(screen.getByText("Arena (3x6)")).toBeInTheDocument();
     expect(screen.getByText("56.4% Top 3")).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe("App — Arena (CHERRY / 3x6) Champ Select Integration", () => {
       championId: 11,
       queueId: 1700,
       buildIndex: 1,
-    });
+    }, undefined);
     expect(screen.getByAltText("Item 223072")).toBeInTheDocument();
 
     const patchSelect = screen.getByTestId("filter-patch");
@@ -124,10 +124,10 @@ describe("App — Arena (CHERRY / 3x6) Champ Select Integration", () => {
       tier: null,
       region: null,
       patch: "16.21",
-    });
+    }, undefined);
 
-    expect(invoke).not.toHaveBeenCalledWith("inject_rune_page", expect.anything());
-    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("inject_rune_page", expect.anything(), undefined);
+    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything(), undefined);
   });
 
   it("keeps orderedSpells empty and skips rune/spell injections while preserving queueId 1750 for Arena 3x6 item builds", async () => {
@@ -161,13 +161,13 @@ describe("App — Arena (CHERRY / 3x6) Champ Select Integration", () => {
       await result.current.handleSelectBuild(1);
     });
 
-    expect(invoke).not.toHaveBeenCalledWith("inject_rune_page", expect.anything());
-    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything());
-    expect(invoke).not.toHaveBeenCalledWith("update_build_filters", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("inject_rune_page", expect.anything(), undefined);
+    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything(), undefined);
+    expect(invoke).not.toHaveBeenCalledWith("update_build_filters", expect.anything(), undefined);
     expect(invoke).toHaveBeenCalledWith("inject_item_build", {
       championId: 11,
       queueId: 1750,
       buildIndex: 1,
-    });
+    }, undefined);
   });
 });

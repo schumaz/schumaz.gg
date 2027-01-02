@@ -40,7 +40,7 @@ describe("P14.1 Task 3 — On-Demand Match Scoreboard Drawer", () => {
     fireEvent.click(rowBtn);
     fireEvent.click(rowBtn);
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("get_match_scoreboard_detail", { gameId: 1000 });
+    expect(invoke).toHaveBeenCalledWith("get_match_scoreboard_detail", { gameId: 1000 }, undefined);
 
     resolveDetail(make5v5ScoreboardDetail(1000));
     await waitFor(() => expect(screen.getByTestId("scoreboard-team-100")).toBeInTheDocument());

@@ -187,15 +187,15 @@ describe("MED-03 React Rendering, IPC Debounce & Asset/CSS Performance", () => {
     expect(result.current.profileBlur).toBe(80);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(PROFILE_BLUR_PERSIST_DEBOUNCE_MS - 1); });
-    expect(invoke).not.toHaveBeenCalledWith("update_profile_appearance", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("update_profile_appearance", expect.anything(), undefined);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenLastCalledWith("update_profile_appearance", { blurPercent: 80, wallpaperVisible: true });
+    expect(invoke).toHaveBeenLastCalledWith("update_profile_appearance", { blurPercent: 80, wallpaperVisible: true }, undefined);
 
     act(() => { result.current.updateProfileBlur(50, { immediate: true }); });
     expect(invoke).toHaveBeenCalledTimes(2);
-    expect(invoke).toHaveBeenLastCalledWith("update_profile_appearance", { blurPercent: 50, wallpaperVisible: true });
+    expect(invoke).toHaveBeenLastCalledWith("update_profile_appearance", { blurPercent: 50, wallpaperVisible: true }, undefined);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(invoke).toHaveBeenCalledTimes(2);
@@ -204,7 +204,7 @@ describe("MED-03 React Rendering, IPC Debounce & Asset/CSS Performance", () => {
     expect(invoke).toHaveBeenCalledTimes(2);
     unmount();
     expect(invoke).toHaveBeenCalledTimes(3);
-    expect(invoke).toHaveBeenLastCalledWith("update_profile_appearance", { blurPercent: 33, wallpaperVisible: true });
+    expect(invoke).toHaveBeenLastCalledWith("update_profile_appearance", { blurPercent: 33, wallpaperVisible: true }, undefined);
   });
 
   it("memoizes resolveCachedAssetUrl in Tauri runtime across repeated identical URLs", () => {

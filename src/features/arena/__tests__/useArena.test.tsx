@@ -37,7 +37,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
     expect(arenaView).toHaveClass("active-tab");
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: null });
+      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: null }, undefined);
       expect(within(arenaView).getByTestId("arena-champ-masteryi")).toBeInTheDocument();
     });
 
@@ -48,7 +48,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
       expect(invoke).toHaveBeenCalledWith("get_arena_champion_build", {
         championId: 11,
         patch: null,
-      });
+      }, undefined);
       expect(within(arenaView).getByTestId("arena-champion-detail")).toBeInTheDocument();
       expect(within(arenaView).getByText("Duelo Místico")).toBeInTheDocument();
     });
@@ -65,7 +65,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
       expect(invoke).toHaveBeenCalledWith("get_arena_champion_build", {
         championId: 117,
         patch: null,
-      });
+      }, undefined);
       expect(within(arenaView).getByRole("heading", { name: "Lulu" })).toBeInTheDocument();
     });
 
@@ -94,7 +94,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
 
     const arenaView = await screen.findByTestId("view-arena");
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: "16.21" });
+      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: "16.21" }, undefined);
       expect(within(arenaView).getByTestId("arena-champ-lulu")).toBeInTheDocument();
     });
     expect(within(arenaView).queryByTestId("arena-champ-masteryi")).not.toBeInTheDocument();
@@ -105,7 +105,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("update_navigation_state", {
         patch: { arenaChampionTierFilter: "0" },
-      });
+      }, undefined);
     });
 
     fireEvent.click(within(arenaView).getByTestId("arena-filter-patch"));
@@ -114,7 +114,7 @@ describe("ArenaTab App integration & repeated dock click", () => {
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("update_navigation_state", {
         patch: { arenaFilterPatch: "16.22" },
-      });
+      }, undefined);
     });
 
     expect(window.localStorage.getItem("schumaz.arena.filterPatch")).toBeNull();

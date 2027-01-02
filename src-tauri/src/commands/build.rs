@@ -2,7 +2,6 @@ use crate::{build_provider, models, ws_listener};
 
 /// Tauri command to fetch the recommended build (with visual metadata) for a champion.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_recommended_build_for_champion(
     champion_id: i32,
     queue_id: Option<i32>,
@@ -12,7 +11,6 @@ pub async fn get_recommended_build_for_champion(
 
 /// Tauri command to update build filters (position, tier, region, patch) and re-inject if connected.
 #[tauri::command]
-#[specta::specta]
 pub async fn update_build_filters(
     champion_id: i32,
     queue_id: Option<i32>,
@@ -37,7 +35,6 @@ pub async fn update_build_filters(
 /// Fire-and-forget local pre-warm: checks L1 RAM and, on miss, promotes a fresh `.lz4`
 /// build envelope from disk into L1 RAM without network requests or blocking `Singleflight`.
 #[tauri::command]
-#[specta::specta]
 pub async fn prewarm_cached_build_from_disk(
     champion_id: i32,
     queue_id: Option<i32>,

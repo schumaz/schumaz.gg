@@ -55,7 +55,7 @@ describe("MAX-09.1 — Profile sub-tabs lazy-mount keep-alive", () => {
     // Expand match 1000 (loads scoreboard once) and focus Matches search input
     fireEvent.click(screen.getByTestId("match-item-1000").querySelector("button.match-row-btn")!);
     await waitFor(() => expect(screen.getByTestId("match-details-1000")).toBeInTheDocument());
-    expect(invoke).toHaveBeenCalledWith("get_match_scoreboard_detail", { gameId: 1000 });
+    expect(invoke).toHaveBeenCalledWith("get_match_scoreboard_detail", { gameId: 1000 }, undefined);
     expect(invoke).toHaveBeenCalledTimes(1);
 
     const matchesSearch = screen.getByLabelText("Filtrar partidas por campeão") as HTMLInputElement;

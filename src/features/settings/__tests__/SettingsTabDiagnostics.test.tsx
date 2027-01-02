@@ -80,7 +80,7 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
     fireEvent.click(copyBtn);
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_diagnostic_summary");
+      expect(invoke).toHaveBeenCalledWith("get_diagnostic_summary", undefined, undefined);
       expect(writeText).toHaveBeenCalledTimes(1);
       const copied = String(writeText.mock.calls[0][0]);
       expect(copied).toContain(SAMPLE_SUMMARY.formattedText);
@@ -150,7 +150,7 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
     fireEvent.click(openBtn);
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("open_logs_folder");
+      expect(invoke).toHaveBeenCalledWith("open_logs_folder", undefined, undefined);
     });
 
     vi.mocked(invoke).mockRejectedValueOnce(new Error("Explorer failed"));
@@ -215,7 +215,7 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
         <SettingsTab isActive={false} preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} />
       </I18nProvider>
     );
-    expect(invoke).not.toHaveBeenCalledWith("get_diagnostic_summary");
+    expect(invoke).not.toHaveBeenCalledWith("get_diagnostic_summary", undefined, undefined);
 
     rerender(
       <I18nProvider locale="pt_BR">

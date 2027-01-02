@@ -167,14 +167,14 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
     fireEvent.click(trayToggle);
     expect(handleCloseToTray).toHaveBeenCalledWith(true);
 
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_autostart_status"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_autostart_status", undefined, undefined));
     const autostartToggle = screen.getByTestId("autostart-toggle");
     expect(autostartToggle).toBeEnabled();
     expect(autostartToggle).not.toBeChecked();
     expect(screen.queryByTestId("autostart-portable-badge")).not.toBeInTheDocument();
     expect(screen.queryByTestId("autostart-locked-pill")).not.toBeInTheDocument();
     fireEvent.click(autostartToggle);
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_autostart_enabled", { enabled: true }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("set_autostart_enabled", { enabled: true }, undefined));
 
     vi.mocked(invoke).mockClear();
     portableMode = true;
@@ -186,7 +186,7 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
     expect(screen.getByTestId("autostart-row")).toHaveClass("is-disabled", "is-locked");
     expect(screen.getByTestId("autostart-toggle")).toBeDisabled();
     fireEvent.click(screen.getByTestId("autostart-toggle"));
-    expect(invoke).not.toHaveBeenCalledWith("set_autostart_enabled", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("set_autostart_enabled", expect.anything(), undefined);
     expect(screen.getByTestId("autostart-portable-badge")).toHaveTextContent("Somente Instalado");
     expect(screen.getByTestId("autostart-desc")).toHaveTextContent(/Portable/i);
   });
@@ -211,7 +211,7 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
       />
     );
 
-    expect(invoke).not.toHaveBeenCalledWith("get_autostart_status");
+    expect(invoke).not.toHaveBeenCalledWith("get_autostart_status", undefined, undefined);
 
     rerender(
       <SettingsTab
@@ -222,12 +222,12 @@ describe("SettingsTab — General, Automation & Appearance sections", () => {
     );
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_autostart_status");
+      expect(invoke).toHaveBeenCalledWith("get_autostart_status", undefined, undefined);
     });
 
     fireEvent.click(screen.getByTestId("autostart-toggle"));
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("set_autostart_enabled", { enabled: true });
+      expect(invoke).toHaveBeenCalledWith("set_autostart_enabled", { enabled: true }, undefined);
     });
     expect(screen.getByTestId("autostart-toggle")).toBeChecked();
   });

@@ -129,7 +129,7 @@ describe("P9.4 Persistent Disk Cache & UserSettings.ini Integration", () => {
         expect(result.current.preferencesReady).toBe(true);
       });
 
-      expect(invoke).toHaveBeenCalledWith("get_app_settings");
+      expect(invoke).toHaveBeenCalledWith("get_app_settings", undefined, undefined);
       expect(result.current.profileBlur).toBe(42);
       expect(result.current.closeToTray).toBe(false);
       expect(result.current.preferences.flashKey).toBe("F");
@@ -143,15 +143,15 @@ describe("P9.4 Persistent Disk Cache & UserSettings.ini Integration", () => {
 
       expect(result.current.profileBlur).toBe(75);
       expect(result.current.closeToTray).toBe(true);
-      expect(invoke).toHaveBeenCalledWith("set_close_to_tray", { enabled: true });
+      expect(invoke).toHaveBeenCalledWith("set_close_to_tray", { enabled: true }, undefined);
       expect(invoke).toHaveBeenCalledWith("update_navigation_state", {
         patch: { rankedChampionTierFilter: "1" },
-      });
+      }, undefined);
       await waitFor(() => {
         expect(invoke).toHaveBeenCalledWith("update_profile_appearance", {
           blurPercent: 75,
           wallpaperVisible: true,
-        });
+        }, undefined);
       });
       expect(localStorage.getItem("schumaz_profile_ui_blur")).toBeNull();
     });

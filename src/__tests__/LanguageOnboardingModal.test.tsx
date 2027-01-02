@@ -119,7 +119,7 @@ describe("First-Launch Language Onboarding Screen", () => {
       expect(screen.queryByTestId("language-onboarding-modal")).not.toBeInTheDocument();
     });
 
-    expect(invoke).toHaveBeenCalledWith("complete_language_onboarding", { locale: "pt_BR" });
+    expect(invoke).toHaveBeenCalledWith("complete_language_onboarding", { locale: "pt_BR" }, undefined);
     expect(screen.getByRole("button", { name: /^Configurações$/i })).toBeInTheDocument();
     expect(screen.getByTestId("flash-onboarding-modal")).toHaveTextContent("Em qual tecla você usa o Flash?");
   });
@@ -135,7 +135,7 @@ describe("First-Launch Language Onboarding Screen", () => {
       expect(screen.queryByTestId("language-onboarding-modal")).not.toBeInTheDocument();
     });
 
-    expect(invoke).toHaveBeenCalledWith("complete_language_onboarding", { locale: "en_US" });
+    expect(invoke).toHaveBeenCalledWith("complete_language_onboarding", { locale: "en_US" }, undefined);
 
     // Flash onboarding opens right after language selection in English
     const flashModal = screen.getByTestId("flash-onboarding-modal");
@@ -145,7 +145,7 @@ describe("First-Launch Language Onboarding Screen", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("flash-onboarding-modal")).not.toBeInTheDocument();
     });
-    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "D" });
+    expect(invoke).toHaveBeenCalledWith("complete_flash_onboarding", { flashKey: "D" }, undefined);
 
     // Re-mounting App skips both onboarding screens since both are persisted
     unmount();

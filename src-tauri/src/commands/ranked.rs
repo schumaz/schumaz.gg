@@ -2,7 +2,6 @@ use crate::{build_provider, models};
 
 /// Tauri command to fetch Ranked Summoner's Rift tier list filtered by region, elo tier, and patch.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_ranked_tier_list(
     region: Option<String>,
     tier: Option<String>,
@@ -19,7 +18,6 @@ pub async fn get_ranked_tier_list(
 /// Tauri command to fetch a read-only champion build preview for the Ranked browser tab
 /// without emitting Champ Select events or injecting into LCU.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_ranked_champion_build(
     champion_id: i32,
     position: Option<String>,

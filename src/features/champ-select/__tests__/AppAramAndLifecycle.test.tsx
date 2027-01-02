@@ -75,7 +75,7 @@ describe("App — ARAM Modes & Match Lifecycle Navigation", () => {
       tier: "diamond_plus",
       region: "global",
       patch: "16.22",
-    });
+    }, undefined);
 
     const buildOpt1 = screen.getByTestId("build-opt-btn-1");
     await act(async () => {
@@ -86,7 +86,7 @@ describe("App — ARAM Modes & Match Lifecycle Navigation", () => {
       championId: 103,
       queueId: 450,
       buildIndex: 1,
-    });
+    }, undefined);
   });
 
   it("hides Rota selector and runes, omits position in filter updates, and forwards queueId 2400 in ARAM Mayhem", async () => {
@@ -139,7 +139,7 @@ describe("App — ARAM Modes & Match Lifecycle Navigation", () => {
       tier: "master_plus",
       region: "global",
       patch: "16.22",
-    });
+    }, undefined);
 
     const buildOpt1 = screen.getByTestId("build-opt-btn-1");
     await act(async () => {
@@ -150,7 +150,7 @@ describe("App — ARAM Modes & Match Lifecycle Navigation", () => {
       championId: 103,
       queueId: 2400,
       buildIndex: 1,
-    });
+    }, undefined);
   });
 
   it("automatically navigates to Runas when entering a match and pulling a champion, and returns to Perfil when the match ends", async () => {

@@ -121,21 +121,21 @@ describe("MED-07b — Contextual Scoreboard Champion Routing", () => {
     await clickScoreboardChamp(3001);
     await waitFor(() => expect(screen.getByTestId("view-arena")).toHaveClass("active-tab"));
     expect(screen.getByTestId("arena-champion-detail")).toBeInTheDocument();
-    expect(invoke).toHaveBeenCalledWith("get_arena_champion_build", expect.objectContaining({ championId: 238 }));
+    expect(invoke).toHaveBeenCalledWith("get_arena_champion_build", expect.objectContaining({ championId: 238 }), undefined);
 
     await clickScoreboardChamp(3002);
     await waitFor(() => expect(screen.getByTestId("view-aram")).toHaveClass("active-tab"));
     expect(screen.getByTestId("aram-classic-champion-detail")).toBeInTheDocument();
-    expect(invoke).toHaveBeenCalledWith("get_aram_champion_build", expect.objectContaining({ championId: 238, mode: "aram" }));
+    expect(invoke).toHaveBeenCalledWith("get_aram_champion_build", expect.objectContaining({ championId: 238, mode: "aram" }), undefined);
 
     await clickScoreboardChamp(3003);
     await waitFor(() => expect(screen.getByTestId("view-aram")).toHaveClass("active-tab"));
     expect(screen.getByTestId("aram-mayhem-view")).toBeInTheDocument();
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_aram_mayhem_augments", { championKey: "zed" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_aram_mayhem_augments", { championKey: "zed" }, undefined));
 
     await clickScoreboardChamp(3004);
     await waitFor(() => expect(screen.getByTestId("view-ranked")).toHaveClass("active-tab"));
     expect(screen.getByTestId("ranked-champion-detail")).toBeInTheDocument();
-    expect(invoke).toHaveBeenCalledWith("get_ranked_champion_build", expect.objectContaining({ championId: 238, position: null }));
+    expect(invoke).toHaveBeenCalledWith("get_ranked_champion_build", expect.objectContaining({ championId: 238, position: null }), undefined);
   });
 });

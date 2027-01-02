@@ -2,7 +2,6 @@ use crate::{build_provider, models};
 
 /// Tauri command to fetch the Arena (`CHERRY`) champion tier list, optionally filtered by patch.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_arena_tier_list(
     patch: Option<String>,
 ) -> Result<models::ArenaTierListResponse, String> {
@@ -12,7 +11,6 @@ pub async fn get_arena_tier_list(
 /// Tauri command to fetch a read-only Arena (`CHERRY`) champion build preview
 /// (items, prismatics, augments, synergies) without injecting into LCU.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_arena_champion_build(
     champion_id: i32,
     patch: Option<String>,

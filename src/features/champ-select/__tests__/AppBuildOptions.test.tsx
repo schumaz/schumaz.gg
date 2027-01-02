@@ -69,7 +69,7 @@ describe("App — Rune Pages & Unified Build Options", () => {
       primaryStyleId: 8300,
       subStyleId: 8100,
       selectedPerkIds: [8351, 8304, 8345, 8352, 8126, 8135, 5008, 5008, 5001],
-    });
+    }, undefined);
   });
 
   it("persists user manual rune page and secondary spell selections across draft lock-in for the same champion", async () => {
@@ -183,7 +183,7 @@ describe("App — Rune Pages & Unified Build Options", () => {
       championId: 103,
       queueId: 420,
       buildIndex: 1,
-    });
+    }, undefined);
 
     await act(async () => {
       eventListeners["champ-selected"]({

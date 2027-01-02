@@ -90,7 +90,7 @@ describe("P14.1 Task 2 — Incremental Match History Pagination", () => {
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
     fireEvent.click(screen.getByTestId("load-more-matches-btn"));
     await waitFor(() => expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(13));
-    expect(invoke).toHaveBeenCalledWith("get_player_match_history_page", { begIndex: 10, count: 10 });
+    expect(invoke).toHaveBeenCalledWith("get_player_match_history_page", { begIndex: 10, count: 10 }, undefined);
     expect(screen.getAllByTestId("match-item-507")).toHaveLength(1);
     const zhonyaImg = screen.getByTestId("match-item-600").querySelector("img[alt='Ampulheta de Zhonya']")!;
     fireEvent.mouseEnter(zhonyaImg.closest(".ui-tooltip-trigger")!);

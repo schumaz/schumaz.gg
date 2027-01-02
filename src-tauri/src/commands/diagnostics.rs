@@ -20,7 +20,6 @@ fn detect_os_version() -> String {
 
 /// Builds a sanitized local diagnostic summary without exposing credentials, paths, or PII.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_diagnostic_summary(
     app_handle: AppHandle,
     graphics: State<'_, GraphicsState>,
@@ -69,7 +68,6 @@ pub async fn get_diagnostic_summary(
 /// Ensures `%LOCALAPPDATA%\schumazgg\Logs\` exists, flushes buffered logs, and opens it in Explorer
 /// directly from the Rust backend without expanding frontend Tauri capabilities.
 #[tauri::command]
-#[specta::specta]
 pub async fn open_logs_folder(app_handle: AppHandle) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         let logs_dir = match storage::global_paths() {

@@ -81,12 +81,12 @@ describe("App — Summoner Spells Inversion (MAX-08)", () => {
     expect(items.map((el) => el.textContent)).toEqual(["Incendiar", "Flash"]);
     expect(invoke).toHaveBeenCalledWith("sync_user_preferences", {
       preferences: expect.objectContaining({ flashKey: "F" }),
-    });
+    }, undefined);
     expect(invoke).toHaveBeenCalledWith("inject_summoner_spells", {
       spell1Id: 14,
       spell2Id: 4,
       championId: 103,
-    });
+    }, undefined);
   });
 
   it("inverts Ghost + Smite locally without mutating global flashKey", async () => {
@@ -111,8 +111,8 @@ describe("App — Summoner Spells Inversion (MAX-08)", () => {
       spell1Id: 11,
       spell2Id: 6,
       championId: 120,
-    });
-    expect(invoke).not.toHaveBeenCalledWith("sync_user_preferences", expect.anything());
+    }, undefined);
+    expect(invoke).not.toHaveBeenCalledWith("sync_user_preferences", expect.anything(), undefined);
 
     await act(async () => {
       fireEvent.click(invertBtn);
@@ -126,8 +126,8 @@ describe("App — Summoner Spells Inversion (MAX-08)", () => {
       spell1Id: 6,
       spell2Id: 11,
       championId: 120,
-    });
-    expect(invoke).not.toHaveBeenCalledWith("sync_user_preferences", expect.anything());
+    }, undefined);
+    expect(invoke).not.toHaveBeenCalledWith("sync_user_preferences", expect.anything(), undefined);
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     expect(await screen.findByRole("button", { name: "D" })).toHaveClass("active");
@@ -147,7 +147,7 @@ describe("App — Summoner Spells Inversion (MAX-08)", () => {
 
     expect(invoke).toHaveBeenCalledWith("sync_user_preferences", {
       preferences: expect.objectContaining({ flashKey: "F" }),
-    });
-    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything());
+    }, undefined);
+    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything(), undefined);
   });
 });

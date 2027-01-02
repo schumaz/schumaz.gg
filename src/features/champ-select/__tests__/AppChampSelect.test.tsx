@@ -63,11 +63,11 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
       spell1Id: 14,
       spell2Id: 4,
       championId: 103,
-    });
+    }, undefined);
 
     expect(invoke).toHaveBeenCalledWith("sync_user_preferences", {
       preferences: expect.objectContaining({ flashKey: "F" }),
-    });
+    }, undefined);
 
     fireEvent.click(screen.getByRole("button", { name: /^configurações$/i }));
     const flashDBtn = await screen.findByRole("button", { name: "D" });
@@ -79,7 +79,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
       spell1Id: 4,
       spell2Id: 14,
       championId: 103,
-    });
+    }, undefined);
   });
 
   it("renders full match dashboard when recommended build is received", async () => {
@@ -162,7 +162,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
       tier: "emerald_plus",
       region: "global",
       patch: "16.22",
-    });
+    }, undefined);
 
     await act(async () => {
       fireEvent.click(tierSelect);
@@ -174,7 +174,7 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
     expect(invoke).toHaveBeenCalledWith("update_build_filters", expect.objectContaining({
       championId: 103,
       tier: "diamond_plus",
-    }));
+    }), undefined);
   });
 
   it("displays the patch fallback badge when latest patch is less than 48 hours old", async () => {
@@ -238,6 +238,6 @@ describe("App — Champ Select Dashboard, Filters & Spells", () => {
       spell1Id: 4,
       spell2Id: 12,
       championId: 103,
-    });
+    }, undefined);
   });
 });

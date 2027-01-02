@@ -39,7 +39,7 @@ describe("App Component", () => {
   it("does not render manual injection buttons as injection is strictly automatic", async () => {
     render(<App />);
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status");
+      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status", undefined, undefined);
     });
     expect(screen.queryByRole("button", { name: /Testar Injeção/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reaplicar Build/i })).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("App Component", () => {
       });
     });
 
-    await waitFor(() => { expect(invoke).toHaveBeenCalledWith("get_player_profile", { forceRefresh: false }); });
+    await waitFor(() => { expect(invoke).toHaveBeenCalledWith("get_player_profile", { forceRefresh: false }, undefined); });
 
     await act(async () => {
       eventListeners["lcu-disconnected"]({ payload: null });
@@ -159,7 +159,7 @@ describe("App Component", () => {
     render(<App />);
     const settingsBtn = await screen.findByRole("button", { name: /^configurações$/i });
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status");
+      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status", undefined, undefined);
     });
     fireEvent.click(settingsBtn);
 
@@ -185,7 +185,7 @@ describe("App Component", () => {
           flashKey: "F",
           patch48hProtection: false,
         }),
-      });
+      }, undefined);
     });
     expect(localStorage.getItem("schumaz_user_preferences")).toBeNull();
   });
@@ -216,7 +216,7 @@ describe("App Component", () => {
         spell1Id: 14,
         spell2Id: 4,
         championId: mockAhriBuild.champion_id,
-      });
+      }, undefined);
     });
 
     vi.mocked(invoke).mockClear();
@@ -228,8 +228,8 @@ describe("App Component", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "D" }));
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("sync_user_preferences", expect.anything());
+      expect(invoke).toHaveBeenCalledWith("sync_user_preferences", expect.anything(), undefined);
     });
-    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("inject_summoner_spells", expect.anything(), undefined);
   });
 });

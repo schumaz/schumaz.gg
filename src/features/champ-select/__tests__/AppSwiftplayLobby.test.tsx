@@ -119,7 +119,7 @@ describe("App — Swiftplay Lobby Pre-Selection (480)", () => {
       fireEvent.click(slot1);
     });
 
-    expect(invoke).toHaveBeenCalledWith("select_lobby_preselect_slot", { slotIndex: 1 });
+    expect(invoke).toHaveBeenCalledWith("select_lobby_preselect_slot", { slotIndex: 1 }, undefined);
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Jinx" })).toBeInTheDocument();
     });

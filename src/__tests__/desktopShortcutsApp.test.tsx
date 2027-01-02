@@ -90,7 +90,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status");
+      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status", undefined, undefined);
       expect(screen.getByTestId("profile-waiting-client")).toBeInTheDocument();
     });
 
@@ -145,7 +145,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     fireEvent.keyDown(window, { key: "4", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^arena$/i })).toHaveAttribute("aria-current", "page");
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: null });
+      expect(invoke).toHaveBeenCalledWith("get_arena_tier_list", { patch: null }, undefined);
     });
     fireEvent.keyDown(window, { key: "5", ctrlKey: true });
     expect(screen.getByRole("button", { name: /^aram$/i })).toHaveAttribute("aria-current", "page");
@@ -192,7 +192,7 @@ describe("App desktop keyboard and mouse shortcuts", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status");
+      expect(invoke).toHaveBeenCalledWith("get_hardware_acceleration_status", undefined, undefined);
       expect(screen.getByTestId("profile-loaded")).toBeInTheDocument();
     });
 

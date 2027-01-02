@@ -37,8 +37,13 @@ updates:
       # Keep `windows-core` aligned with `windows = "0.62"` and `webview2-com = "0.39"`.
       - dependency-name: "windows-core"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # Keep `tauri-specta` in lockstep with `specta` and `schumaz-models`'s export template.
+      # Keep `tauri-specta` 2.0.0, `specta` (=2.0.0), and `specta-*` (=0.1.0) in lockstep
+      # because `tauri-specta` pins exact `specta` versions and `schumaz-models` mirrors its
+      # TypeScript runtime template (and built-in `tauriEvents`) manually in `ipc_export.rs`.
       - dependency-name: "tauri-specta"
       - dependency-name: "specta"
+      - dependency-name: "specta-serde"
+      - dependency-name: "specta-typescript"
+      - dependency-name: "specta-util"
     commit-message:
       prefix: "chore(deps)"

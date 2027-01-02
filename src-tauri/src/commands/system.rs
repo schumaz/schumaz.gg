@@ -14,14 +14,12 @@ use tauri::{AppHandle, Manager, State};
 
 /// Returns the current backend startup/prewarm bootstrap status.
 #[tauri::command]
-#[specta::specta]
 pub fn get_bootstrap_status(state: State<'_, BootstrapState>) -> BootstrapStatus {
     state.snapshot()
 }
 
 /// Returns the runtime distribution mode (`isPortable`), current app version, and GitHub Releases URL.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_app_distribution_info(app_handle: AppHandle) -> AppDistributionInfo {
     if updater::try_cached_is_portable().is_some() {
         return updater::get_distribution_info(&app_handle);
@@ -41,14 +39,12 @@ pub async fn get_app_distribution_info(app_handle: AppHandle) -> AppDistribution
 /// Evaluates the 24h cooldown and runs a lightweight `HEAD /releases/latest` probe
 /// so `latest.json` is only downloaded when a newer version actually exists.
 #[tauri::command]
-#[specta::specta]
 pub async fn probe_for_app_update(app_handle: AppHandle, manual: bool) -> UpdateProbeResult {
     updater::probe_for_app_update(&app_handle, manual).await
 }
 
 /// Persists the current timestamp in `UserSettings.ini` after a full updater check completes.
 #[tauri::command]
-#[specta::specta]
 pub async fn record_update_check_completed() -> Option<u64> {
     tokio::task::spawn_blocking(updater::record_update_check_completed)
         .await
@@ -58,7 +54,6 @@ pub async fn record_update_check_completed() -> Option<u64> {
 
 /// Returns the saved GPU hardware acceleration setting and whether it was active at startup.
 #[tauri::command]
-#[specta::specta]
 pub fn get_hardware_acceleration_status(
     state: State<'_, GraphicsState>,
 ) -> HardwareAccelerationStatus {
@@ -67,7 +62,6 @@ pub fn get_hardware_acceleration_status(
 
 /// Saves the GPU hardware acceleration preference to `UserSettings.ini` for the next startup.
 #[tauri::command]
-#[specta::specta]
 pub async fn set_hardware_acceleration(
     app_handle: AppHandle,
     enabled: bool,
@@ -82,7 +76,6 @@ pub async fn set_hardware_acceleration(
 
 /// Updates `[General]` (`bCloseToTray`) in `UserSettings.ini` without touching `[WindowSettings]`.
 #[tauri::command]
-#[specta::specta]
 pub async fn set_close_to_tray(enabled: bool) -> Result<AppSettings, String> {
     tokio::task::spawn_blocking(move || storage::update_close_to_tray_setting(enabled))
         .await
@@ -107,7 +100,6 @@ fn build_autostart_status(is_portable: bool, enabled: bool) -> AutostartStatus {
 
 /// Returns the current OS startup launch state. Portable builds report `supported: false`.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_autostart_status(app_handle: AppHandle) -> AutostartStatus {
     if updater::try_cached_is_portable() == Some(true) {
         return build_autostart_status(true, false);
@@ -137,7 +129,6 @@ pub async fn get_autostart_status(app_handle: AppHandle) -> AutostartStatus {
 /// Enables or disables OS startup launch (`--autostart`) for installed builds.
 /// Rejected on portable builds so volatile paths (e.g. `Downloads`) are never registered.
 #[tauri::command]
-#[specta::specta]
 pub async fn set_autostart_enabled(
     app_handle: AppHandle,
     enabled: bool,
@@ -176,14 +167,12 @@ pub async fn set_autostart_enabled(
 
 /// Returns the full unified `AppSettings` loaded from `%LOCALAPPDATA%\schumazgg\Config\UserSettings.ini`.
 #[tauri::command]
-#[specta::specta]
 pub fn get_app_settings() -> AppSettings {
     storage::get_global_settings()
 }
 
 /// Updates `[ProfileAppearanceSettings]` (`ProfileBlurPercent`, `bWallpaperVisible`) in `UserSettings.ini`.
 #[tauri::command]
-#[specta::specta]
 pub async fn update_profile_appearance(
     blur_percent: u32,
     wallpaper_visible: bool,
@@ -197,7 +186,6 @@ pub async fn update_profile_appearance(
 
 /// Applies a partial patch to `[NavigationState]` in `UserSettings.ini`.
 #[tauri::command]
-#[specta::specta]
 pub async fn update_navigation_state(
     patch: NavigationStatePatch,
 ) -> Result<AppSettings, String> {
@@ -209,7 +197,6 @@ pub async fn update_navigation_state(
 /// Replaces `[NavigationState]` (`FavoriteChampions`) with the normalized list of champion IDs
 /// (passing an empty list clears favorites and omits the key from `UserSettings.ini`).
 #[tauri::command]
-#[specta::specta]
 pub async fn set_favorite_champions(champion_ids: Vec<i64>) -> Result<AppSettings, String> {
     tokio::task::spawn_blocking(move || storage::update_favorite_champions_setting(champion_ids))
         .await
@@ -218,7 +205,6 @@ pub async fn set_favorite_champions(champion_ids: Vec<i64>) -> Result<AppSetting
 
 /// Marks the first-run language onboarding completed with `locale` and persists to `UserSettings.ini`.
 #[tauri::command]
-#[specta::specta]
 pub async fn complete_language_onboarding(
     app_handle: AppHandle,
     locale: AppLocale,
@@ -233,7 +219,6 @@ pub async fn complete_language_onboarding(
 
 /// Marks the first-run Flash key onboarding completed with `flash_key` (`D` | `F`) and persists to `UserSettings.ini`.
 #[tauri::command]
-#[specta::specta]
 pub async fn complete_flash_onboarding(
     flash_key: FlashKeyPreference,
 ) -> Result<AppSettings, String> {
@@ -244,7 +229,6 @@ pub async fn complete_flash_onboarding(
 
 /// Returns disk usage statistics for the local cache directory (`Cache/`).
 #[tauri::command]
-#[specta::specta]
 pub async fn get_local_cache_info() -> Result<LocalCacheInfo, String> {
     let Some(paths) = storage::global_paths().cloned() else {
         return Ok(LocalCacheInfo::default());
@@ -257,7 +241,6 @@ pub async fn get_local_cache_info() -> Result<LocalCacheInfo, String> {
 /// Deletes cached files under `Cache/` matching `scope`, invalidates matching backend L1 RAM caches,
 /// emits `CacheCleared`, and returns refreshed usage statistics.
 #[tauri::command]
-#[specta::specta]
 pub async fn clear_local_cache(
     app_handle: AppHandle,
     scope: CacheClearScope,
@@ -278,7 +261,6 @@ pub async fn clear_local_cache(
 
 /// Restarts the Tauri application so updated WebView2 GPU flags take effect.
 #[tauri::command]
-#[specta::specta]
 pub async fn restart_app(app_handle: AppHandle) {
     logging::log_info("app.lifecycle", "event=restart_requested");
     let _ = tokio::task::spawn_blocking(logging::flush_logs).await;
