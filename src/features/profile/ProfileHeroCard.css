@@ -380,11 +380,11 @@
 .profile-skin-credit svg { flex-shrink: 0; opacity: 0.72; }
 .profile-skin-credit-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-@media (max-width: 1080px) {
-  .profile-hero-main { flex-wrap: wrap; gap: 10px; }
+@media (max-width: 920px) {
+  .profile-hero-main { flex-wrap: wrap; gap: 8px; }
   .profile-identity { flex: 1 1 100%; }
-  .profile-hero-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .profile-hero-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
   .profile-ranked-row { flex-wrap: wrap; }
-  .profile-hero-nav-row { flex-wrap: wrap; gap: 8px; }
+  .profile-hero-nav-row { flex-wrap: wrap; gap: 6px; }
   .profile-skin-credit { max-width: 100%; }
 }

@@ -45,6 +45,7 @@
   display: inline-flex;
   align-items: center;
   align-self: center;
+  max-width: 100%;
   gap: 6px;
   padding: 5px 8px;
   border: 1px solid transparent;
@@ -98,6 +99,7 @@
   color: var(--text-secondary);
   font-size: clamp(12.3px, calc(12.3px + var(--ui-grow) * 0.35), 17px);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   outline: none;
   transition: transform 0.15s ease;
@@ -206,6 +208,41 @@
 .gpu-effects-disabled .dock-active-pill {
   transition: none !important;
   will-change: auto !important;
+}
+
+@media (max-width: 960px), (max-height: 580px) {
+  .floating-dock {
+    gap: 4px;
+    padding: 4px 6px;
+    margin: 4px auto 1px auto;
+  }
+
+  .dock-btn {
+    gap: 6px;
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+
+  .dock-champ-select-dot {
+    top: 4px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+  }
+}
+
+@media (max-width: 840px) {
+  .floating-dock {
+    gap: 3px;
+    padding: 4px 5px;
+    margin: 3px auto 1px auto;
+  }
+
+  .dock-btn {
+    gap: 5px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

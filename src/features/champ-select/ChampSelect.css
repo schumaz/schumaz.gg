@@ -42,6 +42,26 @@
   flex-direction: column;
 }
 
+@media (max-height: 620px) {
+  .dashboard-split-grid {
+    gap: 8px;
+  }
+
+  .dashboard-col {
+    gap: 6px;
+  }
+}
+
+@media (max-height: 580px) {
+  .dashboard-split-grid {
+    gap: 6px;
+  }
+
+  .dashboard-col {
+    gap: 5px;
+  }
+}
+
 @media (max-width: 860px) {
   .champ-hero-top {
     flex-wrap: wrap;

@@ -402,14 +402,3 @@
   color: var(--text-secondary);
   line-height: 1.4;
 }
-
-@media (max-width: 860px) {
-  .aram-mayhem-grid {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 9fr) minmax(0, 11fr);
-  }
-
-  .search-input-wrap.aram-aug-search {
-    width: 100%;
-  }
-}

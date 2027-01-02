@@ -1,0 +1,220 @@
+/* ============================================================
+   Shared Build Panels Responsive Overrides
+   Centralizes compact rules for ItemBlocks, ArenaPanel, SkillOrderCard,
+   and LaneMatchupsCard so each base stylesheet stays <= 450 lines.
+   Uses compound selectors to win cleanly over lazy-loaded base CSS.
+   ============================================================ */
+
+@media (max-height: 620px) {
+  /* Arena Panel: prevent vertical crushing of augments list */
+  .dashboard-split-grid .dashboard-col-left.is-arena-col {
+    overflow-y: auto;
+  }
+
+  .dashboard-col-left .arena-mode-notice {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .arena-mode-notice .arena-mode-notice-text {
+    font-size: 0.72rem;
+  }
+
+  .dashboard-col-left .arena-augments-card {
+    flex: 1 0 210px;
+    gap: 5px;
+  }
+
+  .arena-augments-card .arena-panel-header {
+    gap: 5px;
+  }
+
+  .arena-augments-card .arena-augments-controls {
+    gap: 6px;
+  }
+
+  .arena-augments-controls .arena-aug-search .search-input-field {
+    height: 1.8rem;
+    font-size: 0.74rem;
+  }
+
+  .arena-augments-card .arena-augments-list {
+    min-height: 120px;
+    gap: 5px;
+  }
+
+  .arena-augments-list .arena-augment-row {
+    gap: 7px;
+    padding: 5px 8px;
+    contain-intrinsic-block-size: auto 58px;
+  }
+
+  .dashboard-col-left .arena-synergies-card {
+    gap: 5px;
+  }
+
+  .arena-synergies-card .arena-synergies-grid {
+    max-height: 8.5rem;
+    gap: 5px;
+  }
+
+  .arena-synergies-grid .arena-synergy-item {
+    gap: 6px;
+    padding: 4px 7px;
+  }
+
+  /* Item Blocks */
+  .card.item-blocks-preview {
+    padding: 10px 12px;
+  }
+
+  .item-blocks-preview .item-blocks-header {
+    gap: 6px;
+    margin-bottom: 7px;
+    padding-bottom: 7px;
+  }
+
+  .unified-build-pills .unified-build-pill {
+    gap: 0.35rem;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .item-blocks-preview .grid-blocks {
+    gap: 7px;
+  }
+
+  .grid-blocks .block-item {
+    padding: 0.55rem 0.72rem;
+    gap: 0.48rem;
+  }
+}
+
+@media (max-height: 580px) {
+  /* Arena Panel */
+  .dashboard-col-left .arena-augments-card {
+    flex: 1 0 195px;
+  }
+
+  .arena-augments-list .arena-augment-row {
+    gap: 6px;
+    padding: 4px 7px;
+    contain-intrinsic-block-size: auto 52px;
+  }
+
+  .arena-synergies-card .arena-synergies-grid {
+    max-height: 7.5rem;
+  }
+
+  /* Item Blocks */
+  .card.item-blocks-preview {
+    padding: 8px 10px;
+  }
+
+  .item-blocks-preview .item-blocks-header {
+    gap: 5px;
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+
+  .unified-build-pills .unified-build-pill {
+    gap: 0.28rem;
+    padding: 0.32rem 0.52rem;
+    border-radius: 8px;
+  }
+
+  .item-blocks-preview .grid-blocks {
+    gap: 5px;
+  }
+
+  .grid-blocks .block-item {
+    padding: 0.45rem 0.62rem;
+    gap: 0.38rem;
+    border-radius: 9px;
+  }
+
+  .block-item .block-items-row {
+    gap: 5px;
+  }
+
+  /* Skill Order & Lane Matchups Popovers */
+  body .skill-order-popover-panel,
+  body .lane-matchups-popover-panel {
+    max-height: calc(100vh - 16px);
+  }
+
+  .skill-order-popover-panel .card.skill-order-card,
+  .lane-matchups-popover-panel .card.lane-matchups-card {
+    padding: 9px 10px;
+    gap: 6px;
+  }
+
+  .skill-order-popover-panel .skill-cell {
+    height: 1.25rem;
+  }
+
+  .lane-matchups-card .lane-matchups-columns {
+    gap: 7px;
+  }
+
+  .lane-matchups-card .lane-matchups-col {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+
+  .lane-matchups-card .lane-matchup-row {
+    padding: 4px 7px;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 960px) {
+  .champ-filters-bar .champ-filters-actions {
+    margin-left: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  .champ-filters-bar .skill-order-popover-wrap,
+  .champ-filters-actions .lane-matchups-popover-wrap {
+    margin-left: 0;
+    max-width: 100%;
+  }
+
+  .skill-order-popover-wrap .skill-order-trigger,
+  .lane-matchups-popover-wrap .lane-matchups-trigger {
+    max-width: 100%;
+    gap: 6px;
+    min-height: 1.85rem;
+    padding: 2px 8px;
+  }
+
+  body .skill-order-popover-panel,
+  body .lane-matchups-popover-panel {
+    width: min(calc(100vw - 16px), 700px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+  }
+
+  .skill-order-popover-panel .card.skill-order-card,
+  .lane-matchups-popover-panel .card.lane-matchups-card {
+    padding: 10px 12px;
+    gap: 7px;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Restore stacked single-column scroll delegation when grid collapses to 1fr */
+  .dashboard-split-grid .dashboard-col-left.is-arena-col {
+    overflow: visible;
+  }
+
+  .dashboard-col-left .arena-augments-card {
+    flex: 0 0 auto;
+  }
+
+  .arena-synergies-card .arena-synergies-grid {
+    max-height: none;
+  }
+}

@@ -1,8 +1,9 @@
+mod persistence;
+
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
-use std::time::Duration;
 
 use tauri::Manager;
 use tauri_specta::Event;
@@ -13,8 +14,16 @@ use super::webview_power::{
     UNSET_POWER_POLICY_SLOT, apply_webview_power_policy_if_changed, evaluate_webview_power_policy,
     is_window_minimized_or_hidden,
 };
+use persistence::{
+    capture_window_settings, pack_min_size_slot, schedule_debounced_window_save,
+    sync_window_min_size_for_current_monitor,
+};
+
+#[cfg(test)]
+use persistence::{apply_captured_window_metrics, resolve_min_size_update};
 
 const WIN32_MINIMIZED_COORD_THRESHOLD: i32 = -30_000;
+const UNSET_MIN_SIZE_SLOT: u64 = 0;
 pub const WINDOW_BOUNDS_SAVE_DEBOUNCE_MS: u64 = 450;
 
 #[derive(Clone)]
@@ -25,6 +34,14 @@ pub struct WindowRuntimeState {
     pub window_save_seq: Arc<AtomicU64>,
     pub window_save_worker_active: Arc<AtomicBool>,
     pub last_power_policy: Arc<AtomicU64>,
+    pub last_min_size: Arc<AtomicU64>,
+}
+
+impl WindowRuntimeState {
+    pub fn set_last_min_size(&self, min_width: f64, min_height: f64) {
+        self.last_min_size
+            .store(pack_min_size_slot(min_width, min_height), Ordering::SeqCst);
+    }
 }
 
 impl Default for WindowRuntimeState {
@@ -36,6 +53,7 @@ impl Default for WindowRuntimeState {
             window_save_seq: Arc::new(AtomicU64::new(0)),
             window_save_worker_active: Arc::new(AtomicBool::new(false)),
             last_power_policy: Arc::new(AtomicU64::new(UNSET_POWER_POLICY_SLOT)),
+            last_min_size: Arc::new(AtomicU64::new(UNSET_MIN_SIZE_SLOT)),
         }
     }
 }
@@ -86,198 +104,8 @@ pub fn is_minimized_geometry_event(event: &tauri::WindowEvent) -> bool {
     }
 }
 
-fn apply_captured_window_metrics(
-    target: &mut storage::WindowSettings,
-    is_maximized: bool,
-    monitor_name: Option<String>,
-    scale_factor: f64,
-    inner_size: Option<(u32, u32)>,
-    outer_pos: Option<(i32, i32)>,
-) -> bool {
-    if let Some((w, h)) = inner_size
-        && (w == 0 || h == 0)
-    {
-        return false;
-    }
-
-    if !is_maximized
-        && let Some((x, y)) = outer_pos
-        && (x <= WIN32_MINIMIZED_COORD_THRESHOLD || y <= WIN32_MINIMIZED_COORD_THRESHOLD)
-    {
-        return false;
-    }
-
-    target.window_maximized = is_maximized;
-    if let Some(name) = monitor_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-    {
-        target.window_monitor = Some(name.to_string());
-    }
-
-    // Only update logical size & physical position when not maximized so restoring un-maximizes to the normal rect.
-    if !is_maximized {
-        let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
-            scale_factor
-        } else {
-            1.0
-        };
-        if let Some((w, h)) = inner_size {
-            let logical_w = f64::from(w) / scale;
-            let logical_h = f64::from(h) / scale;
-            if logical_w >= storage::MIN_WINDOW_WIDTH && logical_h >= storage::MIN_WINDOW_HEIGHT {
-                target.window_width = logical_w;
-                target.window_height = logical_h;
-            }
-        }
-        if let Some((x, y)) = outer_pos {
-            target.window_x = Some(f64::from(x));
-            target.window_y = Some(f64::from(y));
-        }
-    }
-
-    true
-}
-
-fn record_window_metrics(
-    tracker: &Arc<Mutex<storage::WindowSettings>>,
-    is_maximized: bool,
-    monitor_name: Option<String>,
-    scale: f64,
-    inner_size: Option<(u32, u32)>,
-    outer_pos: Option<(i32, i32)>,
-) -> Option<storage::WindowSettings> {
-    let mut guard = tracker.lock().ok()?;
-    if !apply_captured_window_metrics(
-        &mut guard,
-        is_maximized,
-        monitor_name,
-        scale,
-        inner_size,
-        outer_pos,
-    ) {
-        return None;
-    }
-
-    Some(guard.clone())
-}
-
-macro_rules! capture_metrics_for_window {
-    ($window:expr, $tracker:expr) => {{
-        if $window.is_minimized().unwrap_or(false) || !$window.is_visible().unwrap_or(true) {
-            None
-        } else {
-            let is_maximized = $window.is_maximized().unwrap_or(false);
-            let current_monitor = $window.current_monitor().ok().flatten();
-            let monitor_name = current_monitor.as_ref().and_then(|m| m.name().cloned());
-            let scale = current_monitor
-                .as_ref()
-                .map(|m| m.scale_factor())
-                .or_else(|| $window.scale_factor().ok())
-                .unwrap_or(1.0);
-            let inner_size = $window.inner_size().ok().map(|s| (s.width, s.height));
-            let outer_pos = $window.outer_position().ok().map(|p| (p.x, p.y));
-            record_window_metrics(
-                $tracker,
-                is_maximized,
-                monitor_name,
-                scale,
-                inner_size,
-                outer_pos,
-            )
-        }
-    }};
-}
-
-fn capture_window_settings(
-    window: &tauri::Window,
-    tracker: &Arc<Mutex<storage::WindowSettings>>,
-) -> Option<storage::WindowSettings> {
-    capture_metrics_for_window!(window, tracker)
-}
-
-fn capture_webview_window_settings(
-    window: &tauri::WebviewWindow,
-    tracker: &Arc<Mutex<storage::WindowSettings>>,
-) -> Option<storage::WindowSettings> {
-    capture_metrics_for_window!(window, tracker)
-}
-
-async fn capture_main_window_settings_on_main_thread(
-    app_handle: &tauri::AppHandle,
-    tracker: &Arc<Mutex<storage::WindowSettings>>,
-) -> Option<storage::WindowSettings> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let handle_for_main = app_handle.clone();
-    let tracker_for_main = Arc::clone(tracker);
-    if app_handle
-        .run_on_main_thread(move || {
-            let snapshot = handle_for_main
-                .get_webview_window("main")
-                .and_then(|win| capture_webview_window_settings(&win, &tracker_for_main));
-            let _ = tx.send(snapshot);
-        })
-        .is_err()
-    {
-        return None;
-    }
-    rx.await.ok().flatten()
-}
-
-async fn run_debounced_window_save_loop(app_handle: tauri::AppHandle, state: WindowRuntimeState) {
-    loop {
-        let observed_seq = state.window_save_seq.load(Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(WINDOW_BOUNDS_SAVE_DEBOUNCE_MS)).await;
-
-        if state.window_save_seq.load(Ordering::SeqCst) != observed_seq {
-            continue;
-        }
-
-        if !state.restoring_window.load(Ordering::SeqCst)
-            && let Some(snapshot) =
-                capture_main_window_settings_on_main_thread(&app_handle, &state.window_tracker)
-                    .await
-            && !state.restoring_window.load(Ordering::SeqCst)
-            && state.window_save_seq.load(Ordering::SeqCst) == observed_seq
-        {
-            let _ = tokio::task::spawn_blocking(move || {
-                storage::update_window_settings_if_changed(snapshot)
-            })
-            .await;
-        }
-
-        state
-            .window_save_worker_active
-            .store(false, Ordering::SeqCst);
-        if state.window_save_seq.load(Ordering::SeqCst) != observed_seq
-            && state
-                .window_save_worker_active
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-        {
-            continue;
-        }
-        break;
-    }
-}
-
-fn schedule_debounced_window_save(app_handle: &tauri::AppHandle, state: &WindowRuntimeState) {
-    state.window_save_seq.fetch_add(1, Ordering::SeqCst);
-    if state
-        .window_save_worker_active
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_ok()
-    {
-        let app_handle = app_handle.clone();
-        let state = state.clone();
-        tauri::async_runtime::spawn(async move {
-            run_debounced_window_save_loop(app_handle, state).await;
-        });
-    }
-}
-
-/// Handles window focus, pause-animation tracking, debounced bounds persistence, and close-to-tray lifecycle.
+/// Handles window focus, pause-animation tracking, dynamic Win32 min-size sync, debounced bounds
+/// persistence, and close-to-tray lifecycle.
 pub fn handle_window_event(
     window: &tauri::Window,
     event: &tauri::WindowEvent,
@@ -312,9 +140,26 @@ pub fn handle_window_event(
     }
 
     match event {
-        tauri::WindowEvent::Resized(_)
-        | tauri::WindowEvent::Moved(_)
-        | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+        tauri::WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            if state.restoring_window.load(Ordering::Relaxed) {
+                return;
+            }
+            sync_window_min_size_for_current_monitor(
+                window,
+                &state.last_min_size,
+                Some(*scale_factor),
+            );
+            schedule_debounced_window_save(window.app_handle(), state);
+        }
+        tauri::WindowEvent::Moved(_) => {
+            if state.restoring_window.load(Ordering::Relaxed) || is_minimized_geometry_event(event)
+            {
+                return;
+            }
+            sync_window_min_size_for_current_monitor(window, &state.last_min_size, None);
+            schedule_debounced_window_save(window.app_handle(), state);
+        }
+        tauri::WindowEvent::Resized(_) => {
             if state.restoring_window.load(Ordering::Relaxed) || is_minimized_geometry_event(event)
             {
                 return;

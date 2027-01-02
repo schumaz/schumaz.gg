@@ -16,6 +16,7 @@ export interface PopoverPositionOptions {
   preferredWidth: number;
   fallbackHeight?: number;
   padding?: number;
+  bottomInset?: number;
   gap?: number;
   align?: "right" | "left";
 }
@@ -23,11 +24,13 @@ export interface PopoverPositionOptions {
 export interface PopoverCoords {
   top: number;
   left: number;
+  maxHeight: number;
 }
 
 export const DEFAULT_POPOVER_PADDING = 16;
 export const DEFAULT_POPOVER_GAP = 8;
 export const DEFAULT_POPOVER_FALLBACK_HEIGHT = 280;
+export const MIN_POPOVER_MAX_HEIGHT = 120;
 
 function clamp(value: number, min: number, max: number): number {
   if (max < min) return min;
@@ -45,16 +48,16 @@ export function computeAnchoredPopoverPosition(
   options: PopoverPositionOptions
 ): PopoverCoords {
   const padding = options.padding ?? DEFAULT_POPOVER_PADDING;
+  const bottomInset = Math.max(padding, options.bottomInset ?? padding);
   const gap = options.gap ?? DEFAULT_POPOVER_GAP;
 
   const maxAllowedWidth = Math.max(0, viewport.width - padding * 2);
   const measuredWidth = panel.width > 0 ? panel.width : options.preferredWidth;
   const effectiveWidth = Math.min(measuredWidth, maxAllowedWidth);
 
-  const maxAllowedHeight = Math.max(0, viewport.height - padding * 2);
+  const maxAllowedHeight = Math.max(0, viewport.height - padding - bottomInset);
   const measuredHeight =
     panel.height > 0 ? panel.height : (options.fallbackHeight ?? DEFAULT_POPOVER_FALLBACK_HEIGHT);
-  const effectiveHeight = Math.min(measuredHeight, maxAllowedHeight);
 
   // Align right edge (default) or left edge with trigger, then clamp to viewport.
   const rawLeft =
@@ -67,16 +70,21 @@ export function computeAnchoredPopoverPosition(
   const left = Math.round(clamp(rawLeft, padding, maxLeft));
 
   // Prefer opening below the trigger; flip above only when below overflows and more space exists above.
-  const spaceBelow = viewport.height - trigger.bottom - gap - padding;
-  const spaceAbove = trigger.top - gap - padding;
-  const placeBelow = effectiveHeight <= spaceBelow || spaceBelow >= spaceAbove;
+  const spaceBelow = Math.max(0, viewport.height - trigger.bottom - gap - bottomInset);
+  const spaceAbove = Math.max(0, trigger.top - gap - padding);
+  const placeBelow = measuredHeight <= spaceBelow || spaceBelow >= spaceAbove;
+  const chosenSpace = placeBelow ? spaceBelow : spaceAbove;
+  const minUsableHeight = Math.min(MIN_POPOVER_MAX_HEIGHT, maxAllowedHeight);
+  const maxHeight = Math.round(chosenSpace >= minUsableHeight ? chosenSpace : minUsableHeight);
+  const effectiveHeight = Math.min(measuredHeight, maxHeight);
+
   const rawTop = placeBelow
     ? trigger.bottom + gap
     : trigger.top - gap - effectiveHeight;
-  const maxTop = Math.max(padding, viewport.height - effectiveHeight - padding);
+  const maxTop = Math.max(padding, viewport.height - effectiveHeight - bottomInset);
   const top = Math.round(clamp(rawTop, padding, maxTop));
 
-  return { top, left };
+  return { top, left, maxHeight };
 }
 
 /**

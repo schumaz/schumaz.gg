@@ -154,3 +154,69 @@
   margin-top: 18px;
   text-align: left;
 }
+
+@media (max-height: 620px) {
+  .idle-state-container {
+    padding: 8px;
+  }
+
+  .idle-card {
+    padding: 24px 22px;
+    border-radius: 16px;
+  }
+
+  .idle-icon-box {
+    margin-bottom: 10px;
+    padding: 11px;
+    border-radius: 15px;
+  }
+
+  .idle-brand-pill {
+    margin-bottom: 8px;
+  }
+
+  .idle-activity-row {
+    margin-top: 10px;
+  }
+}
+
+@media (max-height: 580px) {
+  .idle-state-container {
+    padding: 6px;
+  }
+
+  .idle-card {
+    padding: 16px 18px;
+    border-radius: 14px;
+  }
+
+  .idle-icon-box {
+    margin-bottom: 8px;
+    padding: 9px;
+    border-radius: 13px;
+  }
+
+  .idle-brand-pill {
+    margin-bottom: 6px;
+    padding: 3px 9px;
+  }
+
+  .idle-card .idle-title {
+    margin-bottom: 6px;
+    font-size: clamp(18px, 2.4vw, 24px);
+  }
+
+  .idle-card .idle-desc {
+    font-size: 0.84rem;
+    line-height: 1.4;
+  }
+
+  .idle-activity-row {
+    margin-top: 8px;
+    min-height: 10px;
+  }
+
+  .idle-card .idle-alert {
+    margin-top: 10px;
+  }
+}

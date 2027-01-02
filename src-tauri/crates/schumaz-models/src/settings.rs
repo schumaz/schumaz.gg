@@ -3,8 +3,8 @@ use specta::Type;
 
 use super::{AppLocale, AramMode, UserPreferences};
 
-pub const MIN_WINDOW_WIDTH: f64 = 840.0;
-pub const MIN_WINDOW_HEIGHT: f64 = 600.0;
+pub const MIN_WINDOW_WIDTH: f64 = 780.0;
+pub const MIN_WINDOW_HEIGHT: f64 = 520.0;
 pub const DEFAULT_WINDOW_WIDTH: f64 = 1280.0;
 pub const DEFAULT_WINDOW_HEIGHT: f64 = 720.0;
 pub const DEFAULT_PROFILE_BLUR_PERCENT: u32 = 10;

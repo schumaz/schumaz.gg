@@ -198,10 +198,13 @@ pub fn show_or_create_main_window(app_handle: &tauri::AppHandle) -> Result<(), S
 
     window_state.restoring_window.store(true, Ordering::SeqCst);
     window_state.was_minimized.store(false, Ordering::SeqCst);
+    window_state.set_last_min_size(bounds.min_width, bounds.min_height);
     super::webview_power::invalidate_power_policy_slot(&window_state.last_power_policy);
 
     window_config.width = bounds.width;
     window_config.height = bounds.height;
+    window_config.min_width = Some(bounds.min_width);
+    window_config.min_height = Some(bounds.min_height);
     window_config.x = None;
     window_config.y = None;
     window_config.center = bounds.x.is_none() || bounds.y.is_none();

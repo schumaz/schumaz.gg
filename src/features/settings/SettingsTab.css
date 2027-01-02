@@ -342,4 +342,70 @@
   text-overflow: ellipsis;
 }
 
+@media (max-height: 680px), (max-width: 1080px) {
+  .settings-container {
+    gap: 18px;
+    padding: 6px 6px 14px 6px;
+  }
+
+  .settings-section-group {
+    gap: 8px;
+  }
+
+  .settings-section-title {
+    font-size: clamp(18px, 2.8vw, 28px);
+  }
+
+  .settings-group-card {
+    padding: 14px 16px;
+  }
+
+  .settings-group-header {
+    margin-bottom: 10px;
+  }
+
+  .settings-card-divider {
+    margin: 12px 0;
+  }
+
+  .settings-item {
+    gap: 12px;
+    padding: 11px 14px;
+  }
+}
+
+@media (max-height: 580px), (max-width: 840px) {
+  .settings-container {
+    gap: 14px;
+    padding: 4px 4px 10px 4px;
+  }
+
+  .settings-section-group {
+    gap: 6px;
+  }
+
+  .settings-section-title {
+    font-size: clamp(16px, 2.4vw, 22px);
+  }
+
+  .settings-group-card {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .settings-item {
+    gap: 10px;
+    padding: 9px 12px;
+  }
+
+  .settings-language-selector {
+    gap: 8px;
+  }
+
+  .settings-language-btn {
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+}
+
 

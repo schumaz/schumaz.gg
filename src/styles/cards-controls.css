@@ -238,3 +238,96 @@
 
 .badge-stat { font-size: 0.8rem; }
 
+@media (max-height: 680px) {
+  .card {
+    padding: 14px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+  }
+
+  .champ-hero-card {
+    gap: 6px;
+    padding: 8px 14px;
+    margin-bottom: 6px;
+  }
+
+  .champ-hero-top {
+    gap: 12px;
+  }
+
+  .champ-hero-left {
+    gap: 10px;
+  }
+
+  .champ-hero-card .champ-name,
+  .champ-name {
+    font-size: clamp(26px, 3.1vw, 34px);
+    line-height: 1.12;
+    padding-bottom: 0.04em;
+    margin-bottom: -0.03em;
+  }
+
+  .badge {
+    padding: 3px 10px;
+    font-size: 0.75rem;
+  }
+
+  .badge-meta {
+    padding: 2px 8px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-height: 580px) {
+  .card {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+  }
+
+  .card h2 {
+    margin-bottom: 8px;
+    font-size: 1.05rem;
+  }
+
+  .champ-hero-card {
+    gap: 5px;
+    padding: 6px 12px;
+    margin-bottom: 5px;
+  }
+
+  .champ-hero-top {
+    gap: 10px;
+  }
+
+  .champ-hero-left {
+    gap: 8px;
+  }
+
+  .champ-hero-right {
+    gap: 4px;
+  }
+
+  .champ-hero-card .champ-name,
+  .champ-name {
+    font-size: clamp(22px, 2.6vw, 28px);
+    line-height: 1.1;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  .champ-meta-row {
+    gap: 5px;
+  }
+
+  .badge {
+    padding: 2px 8px;
+    font-size: 0.72rem;
+  }
+
+  .badge-meta {
+    padding: 2px 7px;
+    font-size: 0.72rem;
+  }
+}
+

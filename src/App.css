@@ -14,4 +14,6 @@
 @import "./features/profile/ProfileHeroCard.css";
 @import "./features/profile/ProfileOverview.css";
 @import "./features/profile/MatchLoadoutSlots.css";
+@import "./components/ui/BuildPanelsResponsive.css";
+@import "./features/profile/ProfileResponsive.css";
 @import "./styles/navigation-dock.css";

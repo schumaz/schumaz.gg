@@ -235,3 +235,69 @@
 .segment-btn:focus-visible {
   box-shadow: 0 0 0 2px var(--accent-primary);
 }
+
+@media (max-height: 680px) {
+  .champ-filters-bar {
+    gap: 8px 10px;
+    padding-top: 6px;
+  }
+
+  .filter-group {
+    gap: 6px;
+  }
+
+  .filter-label {
+    font-size: 0.76rem;
+  }
+
+  .filter-dropdown-trigger {
+    gap: 6px;
+    min-height: 1.85rem;
+    padding: 3px 9px;
+    font-size: 0.78rem;
+  }
+
+  .segment-btn {
+    padding: 6px 18px;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-height: 580px) {
+  .champ-filters-bar {
+    gap: 6px 8px;
+    padding-top: 5px;
+  }
+
+  .filter-group {
+    gap: 5px;
+  }
+
+  .filter-label {
+    font-size: 0.72rem;
+  }
+
+  .filter-dropdown-trigger {
+    gap: 5px;
+    min-height: 1.68rem;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    border-radius: 7px;
+  }
+
+  .filter-dropdown-option {
+    padding: 5px 8px;
+    font-size: 0.78rem;
+  }
+
+  .segmented-control {
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+  }
+
+  .segment-btn {
+    padding: 5px 14px;
+    font-size: 0.8rem;
+  }
+}

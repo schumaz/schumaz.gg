@@ -4,6 +4,7 @@ import "../../styles/TierListPillsStates.css";
 import "../champ-select/ChampSelect.css";
 import "./AramTab.css";
 import "./AramMayhem.css";
+import "./AramMayhemResponsive.css";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
 import type { AramAugmentEntry, AramChampionRank, SpellMetadata } from "../../types";

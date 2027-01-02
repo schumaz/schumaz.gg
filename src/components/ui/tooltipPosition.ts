@@ -61,9 +61,27 @@ function flipPlacement(placement: TooltipPlacement): TooltipPlacement {
   }
 }
 
+function availableSpace(
+  placement: TooltipPlacement,
+  trigger: RectLike,
+  viewport: ViewportSize
+): number {
+  switch (placement) {
+    case "top":
+      return trigger.top;
+    case "bottom":
+      return viewport.height - trigger.bottom;
+    case "left":
+      return trigger.left;
+    case "right":
+      return viewport.width - trigger.right;
+  }
+}
+
 /**
  * Computes fixed viewport coordinates for a tooltip clamped inside `100vw × 100vh`,
- * flipping away from viewport edges when insufficient space is available.
+ * flipping away from viewport edges and falling back to the cross-axis (`left`/`right` or
+ * `top`/`bottom`) when neither primary nor opposite side fits without overlapping the trigger.
  */
 export function computeTooltipPosition(
   trigger: RectLike,
@@ -77,23 +95,21 @@ export function computeTooltipPosition(
     if (fitsPlacement(opposite, trigger, tooltip, viewport)) {
       placement = opposite;
     } else {
-      const spacePreferred =
-        preferred === "top"
-          ? trigger.top
-          : preferred === "bottom"
-            ? viewport.height - trigger.bottom
-            : preferred === "left"
-              ? trigger.left
-              : viewport.width - trigger.right;
-      const spaceOpposite =
-        opposite === "top"
-          ? trigger.top
-          : opposite === "bottom"
-            ? viewport.height - trigger.bottom
-            : opposite === "left"
-              ? trigger.left
-              : viewport.width - trigger.right;
-      if (spaceOpposite > spacePreferred) {
+      const crossPair: [TooltipPlacement, TooltipPlacement] =
+        preferred === "top" || preferred === "bottom" ? ["right", "left"] : ["top", "bottom"];
+      const orderedCross =
+        availableSpace(crossPair[1], trigger, viewport) >
+        availableSpace(crossPair[0], trigger, viewport)
+          ? [crossPair[1], crossPair[0]]
+          : crossPair;
+      const fittingCross = orderedCross.find((candidate) =>
+        fitsPlacement(candidate, trigger, tooltip, viewport)
+      );
+      if (fittingCross) {
+        placement = fittingCross;
+      } else if (
+        availableSpace(opposite, trigger, viewport) > availableSpace(preferred, trigger, viewport)
+      ) {
         placement = opposite;
       }
     }

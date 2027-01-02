@@ -109,3 +109,38 @@
 .lobby-slot-pill.active .lobby-slot-lane {
   color: #ddd6fe;
 }
+
+@media (max-height: 620px) {
+  .lobby-slots-bar {
+    gap: 6px;
+    padding-top: 5px;
+  }
+
+  .lobby-slot-pill {
+    min-height: 28px;
+    padding: 3px 8px 3px 5px;
+    gap: 6px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-height: 580px) {
+  .lobby-slots-bar {
+    gap: 5px;
+    padding-top: 4px;
+  }
+
+  .lobby-slot-pill {
+    min-height: 25px;
+    padding: 2px 7px 2px 4px;
+    gap: 5px;
+    font-size: 0.73rem;
+    border-radius: 8px;
+  }
+
+  .lobby-slot-avatar-frame,
+  .lobby-slot-avatar-fallback {
+    width: 19px;
+    height: 19px;
+  }
+}

@@ -107,3 +107,28 @@
   line-height: 1.4;
   color: var(--text-secondary);
 }
+
+@media (max-height: 580px) {
+  .settings-cache-confirm-content {
+    gap: 10px;
+  }
+
+  .settings-cache-confirm-scope {
+    padding: 8px 10px;
+  }
+
+  .settings-cache-modal-options {
+    gap: 7px;
+  }
+
+  .settings-cache-option-btn {
+    gap: 3px;
+    padding: 9px 11px;
+    border-radius: 10px;
+  }
+
+  .settings-cache-option-desc {
+    font-size: 0.78em;
+    line-height: 1.32;
+  }
+}

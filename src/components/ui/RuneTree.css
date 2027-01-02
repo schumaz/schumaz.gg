@@ -308,6 +308,81 @@
   }
 }
 
+@media (max-height: 620px) {
+  .card.runes-tree-card {
+    padding: 10px 12px;
+  }
+
+  .runes-card-header {
+    gap: 6px;
+    margin-bottom: 7px;
+    padding-bottom: 7px;
+  }
+
+  .runes-tree-columns,
+  .rune-secondary-stack {
+    gap: 6px;
+  }
+
+  .rune-subcard {
+    padding: 0.52rem 0.64rem;
+    gap: 0.4rem;
+  }
+
+  .rune-subcard-header {
+    padding-bottom: 4px;
+  }
+
+  .keystone-item {
+    gap: 0.5rem;
+    padding: 0.35rem 0.55rem;
+  }
+
+  .perk-item {
+    gap: 0.45rem;
+    padding: 0.3rem 0.48rem;
+  }
+
+  .shard-item {
+    gap: 0.24rem;
+    padding: 0.35rem 0.24rem;
+  }
+}
+
+@media (max-height: 580px) {
+  .card.runes-tree-card {
+    padding: 8px 10px;
+  }
+
+  .runes-card-header {
+    gap: 5px;
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+
+  .rune-subcard {
+    padding: 0.44rem 0.55rem;
+    gap: 0.32rem;
+    border-radius: 9px;
+  }
+
+  .minor-perks-list {
+    gap: 3px;
+  }
+
+  .keystone-item {
+    padding: 0.3rem 0.48rem;
+  }
+
+  .perk-item {
+    padding: 0.24rem 0.42rem;
+  }
+
+  .shard-item {
+    padding: 0.28rem 0.2rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rune-subcard, .keystone-item, .perk-item, .shard-item {
     transition: none;

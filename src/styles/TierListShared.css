@@ -360,3 +360,30 @@
     padding: 5px 12px;
   }
 }
+
+@media (max-height: 580px) {
+  .tierlist-layout,
+  .tierlist-detail-layout { gap: 4px; }
+  .tierlist-toolbar-card { gap: 4px; padding: 5px 10px; }
+  .tierlist-toolbar-card.is-inline { gap: 8px; padding: 5px 10px; }
+  .tierlist-toolbar-top,
+  .tierlist-hero-left { gap: 8px; }
+  .tierlist-toolbar-card .page-hero-title { font-size: clamp(19px, 2.2vw, 24px); }
+  .tierlist-toolbar-card .tierlist-mode-badge { padding: 2px 7px; font-size: 0.68rem; }
+  .tierlist-toolbar-card .search-input-wrap { width: clamp(150px, 12.5rem, 210px); }
+  .tierlist-toolbar-card .search-input-field { height: 1.78rem; font-size: 0.76rem; }
+  .tierlist-toolbar-card .champ-filters-bar { gap: 6px 8px; padding-top: 4px; }
+  .tierlist-toolbar-card .filter-label { font-size: 0.7rem; }
+  .tierlist-toolbar-card .filter-dropdown-trigger {
+    min-height: 1.64rem;
+    padding: 2px 7px;
+    font-size: 0.74rem;
+  }
+  .tierlist-list-card { padding: 6px; }
+  .tierlist-list-scroll { gap: var(--tierlist-scroll-gap, 7px); }
+  .tierlist-tier-groups { gap: var(--tierlist-groups-gap, 5px); padding-left: 2px; }
+  .tierlist-tier-group { gap: 3px; }
+  .tierlist-tier-rows { gap: 2px; }
+  .tierlist-champ-row { contain-intrinsic-block-size: auto 38px; }
+  .tierlist-champ-row-main { gap: 7px; padding: 4px 10px 4px 6px; }
+}

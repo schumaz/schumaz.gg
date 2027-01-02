@@ -19,6 +19,8 @@
 .language-onboarding-card {
   width: 100%;
   max-width: 520px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   margin: 0;
   padding: 28px;
   font-size: clamp(14px, calc(14px + var(--ui-grow) * 0.35), 18px);
@@ -209,4 +211,60 @@
 
 .language-continue-btn:focus-visible {
   box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--accent-primary);
+}
+
+@media (max-height: 580px) {
+  .language-onboarding-backdrop {
+    padding: 12px;
+  }
+
+  .language-onboarding-card {
+    padding: 16px 18px;
+    gap: 10px;
+    border-radius: 16px;
+  }
+
+  .language-onboarding-title {
+    font-size: 1.22em;
+  }
+
+  .language-onboarding-subtitle {
+    font-size: 0.84em;
+    line-height: 1.4;
+  }
+
+  .language-onboarding-grid {
+    gap: 10px;
+    margin: 4px 0 2px 0;
+  }
+
+  .language-flag-card {
+    gap: 8px;
+    padding: 12px 10px;
+    border-radius: 12px;
+  }
+
+  .language-flag-frame {
+    width: 64px;
+    height: 42px;
+    border-radius: 8px;
+  }
+
+  .flash-spell-frame {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+  }
+
+  .flash-keycap-badge {
+    width: 38px;
+    height: 38px;
+    font-size: 1.2rem;
+    border-radius: 9px;
+  }
+
+  .language-continue-btn {
+    margin-top: 2px;
+    padding: 9px 16px;
+  }
 }

@@ -3,6 +3,9 @@ pub use crate::models::{
     WindowSettings,
 };
 
+pub const MIN_SANITY_WINDOW_WIDTH: f64 = 320.0;
+pub const MIN_SANITY_WINDOW_HEIGHT: f64 = 240.0;
+
 const MIN_VISIBLE_LOGICAL_WIDTH: f64 = 120.0;
 const MIN_VISIBLE_LOGICAL_HEIGHT: f64 = 60.0;
 
@@ -29,6 +32,10 @@ pub struct ValidatedWindowBounds {
     pub width: f64,
     /// Target inner height in logical pixels for the target monitor's DPI.
     pub height: f64,
+    /// Effective minimum inner width in logical pixels for the target monitor's work-area.
+    pub min_width: f64,
+    /// Effective minimum inner height in logical pixels for the target monitor's work-area.
+    pub min_height: f64,
     /// Target outer X in physical virtual-desktop pixels (`None` only when no monitors are available).
     pub x: Option<i32>,
     /// Target outer Y in physical virtual-desktop pixels (`None` only when no monitors are available).
@@ -49,13 +56,55 @@ fn sanitize_scale(scale: f64) -> f64 {
     }
 }
 
-fn clamp_logical_size(width: f64, height: f64, monitor: &MonitorRect) -> (f64, f64) {
-    let scale = sanitize_scale(monitor.scale_factor);
-    let mon_logical_w = (monitor.width / scale).max(MIN_WINDOW_WIDTH);
-    let mon_logical_h = (monitor.height / scale).max(MIN_WINDOW_HEIGHT);
+fn monitor_logical_work_area(
+    work_width_phys: f64,
+    work_height_phys: f64,
+    scale_factor: f64,
+) -> (f64, f64) {
+    let scale = sanitize_scale(scale_factor);
+    let logical_w = if work_width_phys.is_finite() && work_width_phys > 0.0 {
+        (work_width_phys / scale)
+            .floor()
+            .max(MIN_SANITY_WINDOW_WIDTH)
+    } else {
+        MIN_SANITY_WINDOW_WIDTH
+    };
+    let logical_h = if work_height_phys.is_finite() && work_height_phys > 0.0 {
+        (work_height_phys / scale)
+            .floor()
+            .max(MIN_SANITY_WINDOW_HEIGHT)
+    } else {
+        MIN_SANITY_WINDOW_HEIGHT
+    };
+    (logical_w, logical_h)
+}
+
+/// Computes the effective minimum logical window size for a monitor's physical work-area and DPI.
+/// Clamps `MIN_WINDOW_WIDTH`/`MIN_WINDOW_HEIGHT` to the logical work-area (above `320×240`) so
+/// Win32 `WM_GETMINMAXINFO` never forces a window taller or wider than the usable desktop.
+pub fn effective_min_logical_size(
+    work_width_phys: f64,
+    work_height_phys: f64,
+    scale_factor: f64,
+) -> (f64, f64) {
+    let (mon_logical_w, mon_logical_h) =
+        monitor_logical_work_area(work_width_phys, work_height_phys, scale_factor);
     (
-        width.max(MIN_WINDOW_WIDTH).min(mon_logical_w),
-        height.max(MIN_WINDOW_HEIGHT).min(mon_logical_h),
+        MIN_WINDOW_WIDTH.min(mon_logical_w),
+        MIN_WINDOW_HEIGHT.min(mon_logical_h),
+    )
+}
+
+fn clamp_logical_size(width: f64, height: f64, monitor: &MonitorRect) -> (f64, f64, f64, f64) {
+    let (mon_logical_w, mon_logical_h) =
+        monitor_logical_work_area(monitor.width, monitor.height, monitor.scale_factor);
+    let min_w = MIN_WINDOW_WIDTH.min(mon_logical_w);
+    let min_h = MIN_WINDOW_HEIGHT.min(mon_logical_h);
+    (
+        width.clamp(min_w, mon_logical_w),
+        height.clamp(min_h, mon_logical_h),
+        min_w,
+        min_h,
     )
 }
 
@@ -66,7 +115,7 @@ fn centered_on_monitor(
     maximized: bool,
 ) -> ValidatedWindowBounds {
     let scale = sanitize_scale(monitor.scale_factor);
-    let (clamped_w, clamped_h) = clamp_logical_size(width, height, monitor);
+    let (clamped_w, clamped_h, min_w, min_h) = clamp_logical_size(width, height, monitor);
     let phys_w = (clamped_w * scale).round();
     let phys_h = (clamped_h * scale).round();
     let center_x = (monitor.x + ((monitor.width - phys_w) / 2.0).max(0.0)).round() as i32;
@@ -75,6 +124,8 @@ fn centered_on_monitor(
     ValidatedWindowBounds {
         width: clamped_w,
         height: clamped_h,
+        min_width: min_w,
+        min_height: min_h,
         x: Some(center_x),
         y: Some(center_y),
         scale_factor: scale,
@@ -159,7 +210,7 @@ fn clamped_on_monitor(
     maximized: bool,
 ) -> ValidatedWindowBounds {
     let scale = sanitize_scale(monitor.scale_factor);
-    let (clamped_w, clamped_h) = clamp_logical_size(width, height, monitor);
+    let (clamped_w, clamped_h, min_w, min_h) = clamp_logical_size(width, height, monitor);
     let phys_w = (clamped_w * scale).round();
     let min_visible_w = (MIN_VISIBLE_LOGICAL_WIDTH * scale).min(monitor.width);
     let min_visible_h = (MIN_VISIBLE_LOGICAL_HEIGHT * scale).min(monitor.height);
@@ -175,6 +226,8 @@ fn clamped_on_monitor(
     ValidatedWindowBounds {
         width: clamped_w,
         height: clamped_h,
+        min_width: min_w,
+        min_height: min_h,
         x: Some(clamped_x),
         y: Some(clamped_y),
         scale_factor: scale,
@@ -191,21 +244,23 @@ pub fn validate_window_bounds(
     win: &WindowSettings,
     monitors: &[MonitorRect],
 ) -> ValidatedWindowBounds {
-    let width = if win.window_width.is_finite() {
-        win.window_width.max(MIN_WINDOW_WIDTH)
+    let width = if win.window_width.is_finite() && win.window_width > 0.0 {
+        win.window_width.max(MIN_SANITY_WINDOW_WIDTH)
     } else {
         DEFAULT_WINDOW_WIDTH
     };
-    let height = if win.window_height.is_finite() {
-        win.window_height.max(MIN_WINDOW_HEIGHT)
+    let height = if win.window_height.is_finite() && win.window_height > 0.0 {
+        win.window_height.max(MIN_SANITY_WINDOW_HEIGHT)
     } else {
         DEFAULT_WINDOW_HEIGHT
     };
 
     if monitors.is_empty() {
         return ValidatedWindowBounds {
-            width,
-            height,
+            width: width.max(MIN_WINDOW_WIDTH),
+            height: height.max(MIN_WINDOW_HEIGHT),
+            min_width: MIN_WINDOW_WIDTH,
+            min_height: MIN_WINDOW_HEIGHT,
             x: None,
             y: None,
             scale_factor: 1.0,

@@ -27,6 +27,17 @@ interface UseAnchoredPopoverOptions extends PopoverPositionOptions {
   matchTriggerMinWidth?: boolean;
 }
 
+function resolveDockBottomInset(padding: number, viewportHeight: number, explicit?: number): number {
+  if (typeof explicit === "number") return Math.max(padding, explicit);
+  if (typeof document === "undefined") return padding;
+  const dock = document.querySelector<HTMLElement>(".floating-dock");
+  if (!dock) return padding;
+  const rect = dock.getBoundingClientRect();
+  if (rect.height <= 0 || rect.top >= viewportHeight) return padding;
+  const clearance = Math.ceil(viewportHeight - rect.top + DEFAULT_POPOVER_GAP);
+  return Math.max(padding, Math.min(clearance, Math.floor(viewportHeight * 0.25)));
+}
+
 /**
  * Manages open state, outside-click/Escape dismissal, resetKey closing, ResizeObserver
  * tracking, safe auto-close, and Portal viewport-clamped positioning for header popovers.
@@ -35,6 +46,7 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
   preferredWidth,
   fallbackHeight = DEFAULT_POPOVER_FALLBACK_HEIGHT,
   padding = DEFAULT_POPOVER_PADDING,
+  bottomInset,
   gap = DEFAULT_POPOVER_GAP,
   align = "right",
   resetKey,
@@ -85,20 +97,26 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
       minWidth !== undefined && minWidth > 0
         ? Math.max(panelRect.width > 0 ? panelRect.width : preferredWidth, minWidth)
         : panelRect.width;
+    const measuredPanelHeight = Math.max(panelRect.height, panelEl.scrollHeight);
+    const resolvedBottomInset = resolveDockBottomInset(padding, viewport.height, bottomInset);
 
     const next = computeAnchoredPopoverPosition(
       triggerRect,
-      { width: effectivePanelWidth, height: panelRect.height },
+      { width: effectivePanelWidth, height: measuredPanelHeight },
       viewport,
-      { preferredWidth, fallbackHeight, padding, gap, align }
+      { preferredWidth, fallbackHeight, padding, bottomInset: resolvedBottomInset, gap, align }
     );
 
     setLayout((prev) =>
-      prev && prev.top === next.top && prev.left === next.left && prev.minWidth === minWidth
+      prev &&
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.maxHeight === next.maxHeight &&
+      prev.minWidth === minWidth
         ? prev
         : { ...next, minWidth }
     );
-  }, [preferredWidth, fallbackHeight, padding, gap, align, matchTriggerMinWidth]);
+  }, [preferredWidth, fallbackHeight, padding, bottomInset, gap, align, matchTriggerMinWidth]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -178,6 +196,7 @@ export function useAnchoredPopover<TPanel extends HTMLElement = HTMLDivElement>(
     ? {
         top: `${layout.top}px`,
         left: `${layout.left}px`,
+        ...(layout.maxHeight > 0 ? { maxHeight: `${layout.maxHeight}px` } : {}),
         ...(layout.minWidth !== undefined && layout.minWidth > 0
           ? { minWidth: `${layout.minWidth}px` }
           : {}),

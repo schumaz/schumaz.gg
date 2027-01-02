@@ -20,6 +20,16 @@ export const MAX_OVERVIEW_LATEST_MATCHES = 5;
 const MIN_ROW_HEIGHT_PX = 56;
 const DEFAULT_ROW_GAP_PX = 6;
 
+function isAutoHeightScrollableMode(listEl: HTMLElement): boolean {
+  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") return false;
+  const listOverflow = window.getComputedStyle(listEl).overflowY;
+  if (listOverflow === "visible" || listOverflow === "auto" || listOverflow === "scroll") return true;
+  const bento = listEl.closest(".profile-overview-bento");
+  if (bento && /^(auto|scroll)$/.test(window.getComputedStyle(bento).overflowY)) return true;
+  const layout = listEl.closest(".profile-layout");
+  return Boolean(layout && /^(auto|scroll)$/.test(window.getComputedStyle(layout).overflowY));
+}
+
 interface ProfileOverviewLatestMatchesCardProps {
   recentMatches: RecentMatchInfo[];
   itemMetadata?: ItemMetadataMap;
@@ -45,8 +55,18 @@ export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLat
   const hasMatches = recentMatches.length > 0;
 
   const measureCapacity = useCallback((observedHeight?: number) => {
+    const listEl = listRef.current;
+    if (!listEl) return;
+
+    if (isAutoHeightScrollableMode(listEl)) {
+      setMaxVisible((prev) =>
+        prev === MAX_OVERVIEW_LATEST_MATCHES ? prev : MAX_OVERVIEW_LATEST_MATCHES
+      );
+      return;
+    }
+
     const availableHeight =
-      typeof observedHeight === "number" ? observedHeight : (listRef.current?.clientHeight ?? 0);
+      typeof observedHeight === "number" ? observedHeight : listEl.clientHeight;
     if (availableHeight <= 0) return;
 
     const fitCount = Math.floor(
@@ -62,9 +82,14 @@ export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLat
     if (!listEl || typeof ResizeObserver === "undefined") return;
 
     const observer = new ResizeObserver((entries) => {
-      measureCapacity(entries[0]?.contentRect.height);
+      const listEntry = entries.find((entry) => entry.target === listEl);
+      measureCapacity(listEntry?.contentRect.height);
     });
     observer.observe(listEl);
+    const bentoEl = listEl.closest(".profile-overview-bento");
+    if (bentoEl && bentoEl !== listEl) {
+      observer.observe(bentoEl);
+    }
     return () => observer.disconnect();
   }, [measureCapacity, hasMatches]);
 

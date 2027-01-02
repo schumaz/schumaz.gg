@@ -180,10 +180,10 @@
 }
 
 @media (max-width: 860px) {
-  .match-items-wrap {
+  .match-row .match-items-wrap {
     grid-column: 1 / -1;
   }
-  .match-items-grid {
+  .match-row .match-items-grid {
     grid-template-columns: repeat(6, 24px);
   }
 }

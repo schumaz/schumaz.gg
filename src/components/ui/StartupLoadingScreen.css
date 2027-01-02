@@ -61,6 +61,8 @@
   position: relative;
   z-index: 2;
   width: min(360px, calc(100vw - 48px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   padding: 34px 30px 30px;
   border-radius: 26px;
   background: rgba(19, 20, 26, 0.94);
@@ -202,6 +204,42 @@
   font-weight: 600;
   color: var(--accent-primary-hover);
   flex-shrink: 0;
+}
+
+@media (max-height: 580px) {
+  .startup-overlay {
+    padding: 12px;
+  }
+
+  .startup-card {
+    padding: 20px 22px 18px;
+    border-radius: 20px;
+  }
+
+  .startup-brand-wordmark {
+    font-size: 1.18rem;
+  }
+
+  .startup-icon-stage {
+    margin: 16px 0 18px;
+    width: 82px;
+    height: 82px;
+  }
+
+  .startup-icon-frame {
+    width: 74px;
+    height: 74px;
+    border-radius: 18px;
+    padding: 5px;
+  }
+
+  .startup-icon-img {
+    border-radius: 13px;
+  }
+
+  .startup-progress-section {
+    gap: 7px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

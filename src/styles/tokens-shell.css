@@ -26,6 +26,7 @@
   /* Viewport-Aware Growth Unit (0px at <=1280x720; scales smoothly up to 1440p+) */
   --ui-vp-unit: min(1vw, 1.85vh);
   --ui-grow: max(0px, calc(var(--ui-vp-unit) - 12.8px));
+  --shell-pad-x: 16px;
 
   /* Centralized Editorial Title Scale */
   --title-card-size: clamp(19.6px, min(1.95vw, 1.72rem), 42px);
@@ -137,9 +138,73 @@ img {
   height: 100vh;
   max-width: none;
   margin: 0;
-  padding: 0 16px 6px 16px;
+  padding: 0 var(--shell-pad-x) 6px var(--shell-pad-x);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Compact Scale Step 1 (<=1280x680 work-area & compact windows, leaves >=1280x720 intact) */
+@media (max-height: 680px), (max-width: 1180px) {
+  :root {
+    --shell-pad-x: 12px;
+    --icon-item-size: 34px;
+    --icon-item-core-size: 36px;
+    --icon-build-mini-size: 24px;
+    --icon-rune-keystone-size: 26px;
+    --icon-rune-medallion-size: 22px;
+    --icon-rune-perk-size: 17px;
+    --icon-rune-shard-medallion-size: 22px;
+    --icon-rune-shard-size: 16px;
+    --icon-rune-tree-size: 16px;
+    --icon-rune-page-keystone-size: 18px;
+    --icon-rune-page-sub-size: 10px;
+    --icon-spell-size: 24px;
+    --icon-champ-hero-size: 48px;
+    --icon-champ-row-size: 28px;
+    --icon-augment-size: 30px;
+    --icon-augment-mayhem-size: 32px;
+    --icon-synergy-size: 26px;
+    --icon-lane-size: 13px;
+    --icon-lane-section-size: 16px;
+    --icon-dock-size: 16px;
+    font-size: 13px;
+  }
+
+  .container {
+    padding-bottom: 4px;
+  }
+}
+
+/* Compact Scale Step 2 (HD/HD+ @125%-150% & half-screen <=920px / <=580px) */
+@media (max-height: 580px), (max-width: 920px) {
+  :root {
+    --shell-pad-x: 8px;
+    --icon-item-size: 30px;
+    --icon-item-core-size: 32px;
+    --icon-build-mini-size: 22px;
+    --icon-rune-keystone-size: 23px;
+    --icon-rune-medallion-size: 20px;
+    --icon-rune-perk-size: 15px;
+    --icon-rune-shard-medallion-size: 20px;
+    --icon-rune-shard-size: 14px;
+    --icon-rune-tree-size: 14px;
+    --icon-rune-page-keystone-size: 16px;
+    --icon-rune-page-sub-size: 9px;
+    --icon-spell-size: 22px;
+    --icon-champ-hero-size: 42px;
+    --icon-champ-row-size: 26px;
+    --icon-augment-size: 28px;
+    --icon-augment-mayhem-size: 28px;
+    --icon-synergy-size: 24px;
+    --icon-lane-size: 12px;
+    --icon-lane-section-size: 15px;
+    --icon-dock-size: 15px;
+    font-size: 12px;
+  }
+
+  .container {
+    padding-bottom: 2px;
+  }
 }

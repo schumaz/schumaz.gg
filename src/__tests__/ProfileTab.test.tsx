@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { ProfileTab } from "../features/profile/ProfileTab";
 import { PlayerProfile } from "../types";
 import { mockProfile, mockSummoner } from "../features/profile/__tests__/profileFixtures";
@@ -12,13 +12,7 @@ describe("ProfileTab Component", () => {
 
   it("renders waiting state with unified island branding when League client is disconnected", () => {
     const { container } = render(
-      <ProfileTab
-        summoner={null}
-        profile={null}
-        loading={false}
-        errorMsg={null}
-        onRefresh={vi.fn()}
-      />
+      <ProfileTab summoner={null} profile={null} loading={false} errorMsg={null} onRefresh={vi.fn()} />
     );
 
     const waiting = screen.getByTestId("profile-waiting-client");
@@ -32,13 +26,7 @@ describe("ProfileTab Component", () => {
 
   it("renders summoner icon, level, ranked stats with crest icons on the right, latest matches, masteries sub-tab, and 10 matches", async () => {
     const { container } = render(
-      <ProfileTab
-        summoner={mockSummoner}
-        profile={mockProfile}
-        loading={false}
-        errorMsg={null}
-        onRefresh={vi.fn()}
-      />
+      <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
     );
 
     expect(screen.getByText("Schuma")).toBeInTheDocument();
@@ -111,13 +99,7 @@ describe("ProfileTab Component", () => {
     };
 
     render(
-      <ProfileTab
-        summoner={mockSummoner}
-        profile={profileWithPracticeLeak}
-        loading={false}
-        errorMsg={null}
-        onRefresh={vi.fn()}
-      />
+      <ProfileTab summoner={mockSummoner} profile={profileWithPracticeLeak} loading={false} errorMsg={null} onRefresh={vi.fn()} />
     );
 
     fireEvent.click(screen.getByTestId("profile-subtab-matches"));
@@ -158,14 +140,7 @@ describe("ProfileTab Component", () => {
     };
 
     const { rerender } = render(
-      <ProfileTab
-        summoner={mockSummoner}
-        profile={profileWithItemMeta}
-        loading={false}
-        errorMsg={null}
-        onRefresh={onRefresh}
-        refreshCooldownSecs={0}
-      />
+      <ProfileTab summoner={mockSummoner} profile={profileWithItemMeta} loading={false} errorMsg={null} onRefresh={onRefresh} refreshCooldownSecs={0} />
     );
 
     expect(screen.queryByTestId("wallpaper-mode-btn")).not.toBeInTheDocument();
@@ -192,14 +167,7 @@ describe("ProfileTab Component", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
 
     rerender(
-      <ProfileTab
-        summoner={mockSummoner}
-        profile={profileWithItemMeta}
-        loading={false}
-        errorMsg={null}
-        onRefresh={onRefresh}
-        refreshCooldownSecs={25}
-      />
+      <ProfileTab summoner={mockSummoner} profile={profileWithItemMeta} loading={false} errorMsg={null} onRefresh={onRefresh} refreshCooldownSecs={25} />
     );
 
     expect(screen.getByTestId("refresh-profile-btn")).toBeDisabled();
@@ -208,13 +176,7 @@ describe("ProfileTab Component", () => {
 
   it("renders initial profile loading spinner ring and in-place refresh loading bar + dots", () => {
     const { rerender } = render(
-      <ProfileTab
-        summoner={mockSummoner}
-        profile={null}
-        loading={true}
-        errorMsg={null}
-        onRefresh={vi.fn()}
-      />
+      <ProfileTab summoner={mockSummoner} profile={null} loading={true} errorMsg={null} onRefresh={vi.fn()} />
     );
 
     const loadingCard = screen.getByTestId("profile-loading");
@@ -222,13 +184,7 @@ describe("ProfileTab Component", () => {
     expect(screen.getByTestId("profile-loading-dots").querySelectorAll(".loading-dot")).toHaveLength(3);
 
     rerender(
-      <ProfileTab
-        summoner={mockSummoner}
-        profile={mockProfile}
-        loading={true}
-        errorMsg={null}
-        onRefresh={vi.fn()}
-      />
+      <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={true} errorMsg={null} onRefresh={vi.fn()} />
     );
 
     expect(screen.getByTestId("profile-loading-bar")).toHaveAttribute("role", "progressbar");
@@ -236,5 +192,49 @@ describe("ProfileTab Component", () => {
     expect(refreshBtn).toBeDisabled();
     expect(refreshBtn).toHaveTextContent("Atualizando");
     expect(screen.getByTestId("profile-refresh-dots").querySelectorAll(".loading-dot")).toHaveLength(3);
+  });
+
+  it("keeps all 5 latest overview matches in scrollable auto-height mode instead of truncating to 1", () => {
+    let resizeCb: ResizeObserverCallback | null = null;
+    const origRO = globalThis.ResizeObserver;
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) { resizeCb = cb; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    try {
+      const { container } = render(
+        <ProfileTab summoner={mockSummoner} profile={mockProfile} loading={false} errorMsg={null} onRefresh={vi.fn()} />
+      );
+      const listEl = screen.getByTestId("overview-latest-list");
+      const bentoEl = container.querySelector<HTMLElement>(".profile-overview-bento")!;
+      const triggerResize = (height: number) => {
+        act(() => {
+          resizeCb?.([{ target: listEl, contentRect: { height } as DOMRectReadOnly } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+        });
+      };
+
+      // Fixed Bento (overflow: hidden) truncates when height only fits 1 row.
+      listEl.style.overflowY = "hidden";
+      bentoEl.style.overflowY = "hidden";
+      triggerResize(70);
+      expect(screen.getAllByTestId(/^overview-latest-match-/)).toHaveLength(1);
+
+      // Scrollable / compact mode restores all 5 matches without truncating to 1.
+      bentoEl.style.overflowY = "auto";
+      triggerResize(70);
+      expect(screen.getAllByTestId(/^overview-latest-match-/)).toHaveLength(5);
+
+      // Unified .profile-layout scroll also keeps all 5 matches when bento delegates scroll.
+      const layoutEl = container.querySelector<HTMLElement>(".profile-layout")!;
+      bentoEl.style.overflowY = "visible";
+      layoutEl.style.overflowY = "auto";
+      triggerResize(70);
+      expect(screen.getAllByTestId(/^overview-latest-match-/)).toHaveLength(5);
+    } finally {
+      globalThis.ResizeObserver = origRO;
+    }
   });
 });

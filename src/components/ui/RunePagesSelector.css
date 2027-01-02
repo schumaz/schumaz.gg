@@ -122,6 +122,30 @@
   color: var(--accent-primary-hover);
 }
 
+@media (max-height: 620px) {
+  .rune-pages-options {
+    gap: 5px;
+  }
+
+  .rune-page-btn {
+    min-height: 1.9rem;
+    padding: 3px 7px;
+    gap: 5px;
+  }
+}
+
+@media (max-height: 580px) {
+  .rune-pages-options {
+    gap: 4px;
+  }
+
+  .rune-page-btn {
+    min-height: 1.75rem;
+    padding: 2px 6px;
+    border-radius: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rune-page-btn {
     transition: none;

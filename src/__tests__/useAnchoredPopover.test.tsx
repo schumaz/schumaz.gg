@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createPortal } from "react-dom";
-import { useAnchoredPopover } from "../components/ui/useAnchoredPopover";
+import { computeAnchoredPopoverPosition, useAnchoredPopover } from "../components/ui/useAnchoredPopover";
 
 function TestPopoverHarness({ matchTriggerMinWidth = false }: { matchTriggerMinWidth?: boolean }) {
   const { open, isPositioned, wrapRef, triggerRef, panelRef, portalStyle, togglePopover } =
@@ -39,17 +39,7 @@ function TestPopoverHarness({ matchTriggerMinWidth = false }: { matchTriggerMinW
 }
 
 function makeRect(top: number, left: number, width: number, height: number): DOMRect {
-  return {
-    top,
-    left,
-    width,
-    height,
-    right: left + width,
-    bottom: top + height,
-    x: left,
-    y: top,
-    toJSON: () => ({}),
-  };
+  return { top, left, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) };
 }
 
 function mockAnimationFrames() {
@@ -60,15 +50,11 @@ function mockAnimationFrames() {
     callbacks.set(id, cb);
     return id;
   });
-  const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
-    callbacks.delete(id);
-  });
+  const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => { callbacks.delete(id); });
   const flush = () => {
     const batch = Array.from(callbacks.values());
     callbacks.clear();
-    act(() => {
-      for (const cb of batch) cb(performance.now());
-    });
+    act(() => { for (const cb of batch) cb(performance.now()); });
   };
   return { requestSpy, cancelSpy, flush };
 }
@@ -99,16 +85,10 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     const observerState: { callback: ResizeObserverCallback | null } = { callback: null };
 
     globalThis.ResizeObserver = class MockResizeObserver {
-      constructor(cb: ResizeObserverCallback) {
-        observerState.callback = cb;
-      }
-      observe(target: Element) {
-        observed.push(target);
-      }
+      constructor(cb: ResizeObserverCallback) { observerState.callback = cb; }
+      observe(target: Element) { observed.push(target); }
       unobserve() {}
-      disconnect() {
-        disconnectSpy();
-      }
+      disconnect() { disconnectSpy(); }
     };
 
     render(<TestPopoverHarness matchTriggerMinWidth />);
@@ -163,9 +143,7 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     const raf = mockAnimationFrames();
     const observerState: { callback: ResizeObserverCallback | null } = { callback: null };
     globalThis.ResizeObserver = class MockResizeObserver {
-      constructor(cb: ResizeObserverCallback) {
-        observerState.callback = cb;
-      }
+      constructor(cb: ResizeObserverCallback) { observerState.callback = cb; }
       observe() {}
       unobserve() {}
       disconnect() {}
@@ -207,5 +185,60 @@ describe("useAnchoredPopover ResizeObserver & safe auto-close", () => {
     Object.defineProperty(document, "hidden", { value: true, configurable: true });
     fireEvent(document, new Event("visibilitychange"));
     expect(screen.queryByTestId("popover-panel")).not.toBeInTheDocument();
+  });
+
+  it("computes dynamic maxHeight, flips above trigger, and clears floating-dock across 1092x566, 1024x528, and 910x464", () => {
+    const viewports = [
+      { width: 1092, height: 566 },
+      { width: 1024, height: 528 },
+      { width: 910, height: 464 },
+    ];
+    for (const vp of viewports) {
+      // Trigger near upper area -> opens below with maxHeight capped above floating-dock clearance (52px)
+      const below = computeAnchoredPopoverPosition(
+        makeRect(130, 620, 140, 30),
+        { width: 320, height: 360 },
+        vp,
+        { preferredWidth: 320, bottomInset: 52 }
+      );
+      expect(below.top).toBe(168);
+      expect(below.maxHeight).toBe(vp.height - 160 - 8 - 52);
+      expect(below.top + below.maxHeight).toBeLessThanOrEqual(vp.height - 52);
+
+      // Trigger near lower half -> flips above without overlapping trigger
+      const triggerTop = vp.height - 140;
+      const above = computeAnchoredPopoverPosition(
+        makeRect(triggerTop, 620, 140, 30),
+        { width: 320, height: 360 },
+        vp,
+        { preferredWidth: 320, bottomInset: 52 }
+      );
+      const expectedSpaceAbove = triggerTop - 8 - 16;
+      const expectedEffectiveH = Math.min(360, expectedSpaceAbove);
+      expect(above.maxHeight).toBe(expectedSpaceAbove);
+      expect(above.top).toBe(triggerTop - 8 - expectedEffectiveH);
+      expect(above.top).toBeGreaterThanOrEqual(16);
+      expect(above.top + expectedEffectiveH).toBeLessThanOrEqual(triggerTop - 8);
+    }
+
+    // Hook applies portalStyle.maxHeight respecting a mounted .floating-dock
+    Object.defineProperty(window, "innerWidth", { value: 910, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 464, configurable: true });
+    const dock = document.createElement("nav");
+    dock.className = "floating-dock";
+    document.body.appendChild(dock);
+    vi.spyOn(dock, "getBoundingClientRect").mockReturnValue(makeRect(420, 180, 550, 40));
+    try {
+      render(<TestPopoverHarness />);
+      const trigger = screen.getByTestId("popover-trigger");
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(makeRect(140, 40, 120, 32));
+      fireEvent.click(trigger);
+      const panel = screen.getByTestId("popover-panel");
+      // bottomInset = 464 - 420 + 8 = 52 -> spaceBelow = 464 - 172 - 8 - 52 = 232
+      expect(panel.style.top).toBe("180px");
+      expect(panel.style.maxHeight).toBe("232px");
+    } finally {
+      dock.remove();
+    }
   });
 });

@@ -5,7 +5,7 @@
   grid-template-columns: 1fr minmax(0, auto) 1fr;
   align-items: center;
   min-height: 44px;
-  margin: 0 -16px 4px -16px;
+  margin: 0 calc(-1 * var(--shell-pad-x, 16px)) 4px calc(-1 * var(--shell-pad-x, 16px));
   padding: 0;
   background: transparent;
   border: none;
@@ -225,10 +225,133 @@
   color: #ffffff;
 }
 
+@media (max-height: 680px), (max-width: 1180px) {
+  .header-brand {
+    padding-left: var(--shell-pad-x, 12px);
+  }
+}
+
 @media (max-width: 960px) {
   .update-pill {
     min-width: 0;
-    max-width: clamp(140px, 30vw, 280px);
+    max-width: clamp(132px, 28vw, 260px);
+    font-size: 11px;
+  }
+
+  .header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 38px;
+    margin-bottom: 2px;
+  }
+
+  .header-brand {
+    gap: 8px;
+    padding: 4px 6px 4px var(--shell-pad-x, 12px);
+  }
+
+  .header-brand-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .title,
+  .header-brand-title {
+    font-size: 14.5px;
+  }
+
+  .status-badge-container {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .status-badge {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    gap: 6px;
+    padding: 3px 10px;
+    font-size: 11px;
+  }
+
+  .status-badge > span:not(.dot) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .update-pill-action {
+    gap: 5px;
+    padding: 3px 8px;
+  }
+
+  .update-pill-dismiss {
+    padding: 3px 7px 3px 2px;
+  }
+
+  .window-controls {
+    height: 30px;
+  }
+
+  .window-control-btn {
+    width: 40px;
+    height: 30px;
+  }
+}
+
+@media (max-height: 580px) {
+  .header {
+    min-height: 36px;
+    margin-bottom: 2px;
+  }
+
+  .header-brand {
+    gap: 8px;
+    padding: 4px 6px 4px var(--shell-pad-x, 8px);
+  }
+
+  .header-brand-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .title,
+  .header-brand-title {
+    font-size: 14.5px;
+  }
+
+  .status-badge-container {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .status-badge {
+    gap: 6px;
+    padding: 3px 10px;
+    font-size: 11px;
+  }
+
+  .update-pill {
+    font-size: 11px;
+  }
+
+  .update-pill-action {
+    gap: 5px;
+    padding: 3px 8px;
+  }
+
+  .update-pill-dismiss {
+    padding: 3px 7px 3px 2px;
+  }
+
+  .window-controls {
+    height: 30px;
+  }
+
+  .window-control-btn {
+    width: 40px;
+    height: 30px;
   }
 }
 
@@ -237,6 +360,7 @@
   height: 8px;
   border-radius: 50%;
   display: inline-block;
+  flex-shrink: 0;
 }
 
 .dot-green {

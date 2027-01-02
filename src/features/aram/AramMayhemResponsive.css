@@ -1,0 +1,174 @@
+/* =========================================================
+   ARAM Mayhem Responsive Overrides (<=680px / <=580px / <=960px / <=860px)
+   Loaded immediately after AramMayhem.css to preserve cascade order.
+   ========================================================= */
+
+@media (max-height: 680px) {
+  .aram-mayhem-grid {
+    gap: 8px;
+  }
+
+  .aram-mayhem-col {
+    padding: 10px;
+    gap: 7px;
+  }
+
+  .aram-panel-header {
+    gap: 6px;
+  }
+
+  .card .aram-mayhem-hero-title,
+  .aram-mayhem-hero-title {
+    font-size: clamp(23px, 2.8vw, 30px);
+    line-height: 1.12;
+    padding-bottom: 0.02em;
+    margin-bottom: -0.02em;
+  }
+
+  .aram-panel-title {
+    font-size: clamp(18px, 1.9vw, 24px);
+  }
+
+  .aram-hero-frame {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  .aram-mayhem-champ-row {
+    contain-intrinsic-block-size: auto 40px;
+  }
+
+  .aram-mayhem-champ-row .tierlist-champ-row-main {
+    padding: 5px 7px 5px 5px;
+  }
+
+  .aram-augment-row {
+    contain-intrinsic-block-size: auto 66px;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-height: 580px) {
+  .aram-mayhem-grid {
+    gap: 6px;
+  }
+
+  .aram-mayhem-col {
+    padding: 8px;
+    gap: 5px;
+  }
+
+  .aram-panel-header {
+    gap: 5px;
+  }
+
+  .card .aram-mayhem-hero-title,
+  .aram-mayhem-hero-title {
+    font-size: clamp(19px, 2.3vw, 24px);
+    line-height: 1.1;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  .aram-panel-title {
+    font-size: clamp(16px, 1.7vw, 20px);
+  }
+
+  .aram-hero-frame {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .aram-mayhem-panel-switch .segment-btn {
+    padding: 4px 10px;
+    font-size: 0.74rem;
+  }
+
+  .aram-augments-controls {
+    gap: 6px;
+  }
+
+  .aram-rarity-filter .segment-btn {
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: 0.72rem;
+  }
+
+  .aram-mayhem-champ-row {
+    contain-intrinsic-block-size: auto 36px;
+  }
+
+  .aram-mayhem-champ-row .tierlist-champ-row-main {
+    gap: 6px;
+    padding: 4px 6px 4px 4px;
+  }
+
+  .aram-augment-row {
+    contain-intrinsic-block-size: auto 58px;
+    gap: 7px;
+    padding: 5px 8px;
+  }
+
+  .aram-aug-tier-badge {
+    width: 22px;
+    height: 22px;
+    margin-top: 3px;
+    font-size: 0.7rem;
+  }
+
+  .aram-augment-desc {
+    font-size: 0.73rem;
+    line-height: 1.35;
+  }
+}
+
+@media (max-width: 960px) {
+  .segmented-control.aram-rarity-filter {
+    min-width: 170px;
+  }
+
+  .search-input-wrap.aram-aug-search {
+    width: clamp(140px, 11rem, 200px);
+  }
+}
+
+@media (max-width: 860px) {
+  .aram-mayhem-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 9fr) minmax(0, 11fr);
+  }
+
+  .segmented-control.aram-rarity-filter {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .search-input-wrap.aram-aug-search {
+    width: 100%;
+  }
+}
+
+@media (max-width: 860px) and (max-height: 580px) {
+  .aram-mayhem-grid {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .aram-mayhem-col {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .aram-mayhem-col .aram-scroll-body {
+    max-height: 220px;
+  }
+
+  .aram-mayhem-build-body {
+    max-height: 260px;
+  }
+}

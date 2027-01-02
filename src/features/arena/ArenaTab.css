@@ -18,3 +18,13 @@
     --tierlist-groups-gap: 7px;
   }
 }
+
+@media (max-height: 580px) {
+  .arena-list-scroll {
+    --tierlist-scroll-gap: 6px;
+  }
+
+  .arena-tier-groups {
+    --tierlist-groups-gap: 5px;
+  }
+}

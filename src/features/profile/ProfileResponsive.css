@@ -1,0 +1,268 @@
+/* ============================================================
+   Profile 2.0 Responsive Overrides (Hero, Overview Bento, Matches, Masteries, Scoreboard)
+   Loaded after ProfileTab/HeroCard/Overview/MatchLoadoutSlots and before navigation-dock.
+   Preserves LOCKED .profile-summoner-name scale and @container scoreboard rules.
+   ============================================================ */
+
+/* Compact Hero & Layout spacing (1-row hero kept across 940px-1080px, 1024x528, 1092x566) */
+@media (max-height: 680px), (max-width: 1080px) {
+  .profile-layout {
+    gap: 8px;
+  }
+
+  .profile-view .profile-hero-card {
+    padding: 8px 14px 6px;
+    gap: 6px;
+  }
+
+  .profile-hero-main {
+    gap: 12px;
+  }
+
+  .profile-identity {
+    gap: 10px;
+  }
+
+  .profile-avatar-wrap {
+    width: 56px;
+    height: 56px;
+  }
+
+  .profile-level-badge {
+    bottom: -5px;
+    padding: 1px 6px;
+    font-size: 0.66rem;
+  }
+
+  .profile-hero-right {
+    gap: 8px;
+  }
+
+  .profile-ranked-row {
+    gap: 6px;
+  }
+
+  .ranked-pill {
+    min-height: 0;
+    padding: 4px 9px 4px 6px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .ranked-crest-wrap {
+    width: 34px;
+    height: 34px;
+  }
+
+  .ranked-queue-label {
+    font-size: 0.68rem;
+  }
+
+  .ranked-tier-text {
+    font-size: 0.84rem;
+  }
+
+  .ranked-lp-meta {
+    font-size: 0.7rem;
+  }
+
+  .ranked-lp-bar-track {
+    min-width: 72px;
+    height: 3px;
+  }
+
+  .profile-action-btn {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+  }
+
+  .profile-hero-nav-row {
+    gap: 8px;
+    padding-top: 6px;
+  }
+
+  .profile-subtab-btn {
+    padding: 4px 11px;
+    gap: 5px;
+    font-size: 0.75rem;
+  }
+
+  /* Matches & Masteries compact headers */
+  .profile-layout .profile-matches-card,
+  .profile-layout .profile-masteries-view {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .profile-matches-card .profile-matches-header,
+  .profile-masteries-view .masteries-view-header {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+
+  .profile-matches-card .matches-scroll-list {
+    gap: 6px;
+    padding-top: 8px;
+  }
+
+  .profile-matches-card .match-row {
+    padding: 7px 10px;
+    gap: 9px;
+  }
+
+  .profile-masteries-view .masteries-summary-stat {
+    padding: 4px 9px;
+  }
+
+  .profile-masteries-view .masteries-catalog-grid {
+    gap: 6px;
+  }
+
+  .profile-masteries-view .mastery-catalog-card {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+}
+
+/* Scrollable 2-over-1 Overview Bento: Win/Loss + Pool side-by-side above full-width Latest Matches */
+@media (max-width: 1080px), (max-height: 660px) {
+  .profile-overview-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    align-content: start;
+    align-items: stretch;
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .profile-overview-bento > .profile-section-card {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: auto;
+    padding: 9px 12px 10px;
+  }
+
+  .profile-overview-bento .profile-latest-matches-card {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .profile-overview-bento .overview-form-body,
+  .profile-overview-bento .overview-pool-list,
+  .profile-overview-bento .overview-latest-list {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .profile-overview-bento .overview-form-body {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .profile-overview-bento .overview-pool-list {
+    justify-content: flex-start;
+    gap: 5px;
+  }
+
+  .profile-overview-bento .overview-latest-row {
+    flex: 0 0 auto;
+  }
+}
+
+/* Unified vertical scroll on short/narrow screens so Hero scrolls cleanly with content */
+@media (max-height: 620px), (max-width: 900px) {
+  .profile-layout {
+    gap: 7px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 2px;
+  }
+
+  .profile-layout > .profile-subtab-viewport {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
+  .profile-subtab-viewport > .profile-subtab-stage:not([hidden]) {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
+  .profile-subtab-stage > .profile-overview-bento {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .profile-subtab-stage > .profile-matches-card,
+  .profile-subtab-stage > .profile-masteries-view {
+    flex: 0 0 auto;
+  }
+
+  .profile-matches-card .matches-scroll-list,
+  .profile-masteries-view .masteries-catalog-scroll {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .profile-overview-bento .overview-latest-row {
+    gap: 7px;
+    padding: 5px 9px;
+    --slot-size: 19px;
+    --trinket-size: 19px;
+    --spell-size: 16px;
+    --rune-keystone-size: 17px;
+    --rune-secondary-size: 14px;
+    --augment-size: 15px;
+    --augment-wide-size: 14px;
+  }
+
+  .profile-overview-bento .overview-latest-frame,
+  .profile-overview-bento .overview-latest-placeholder {
+    width: 34px;
+    height: 34px;
+  }
+
+  .match-card .match-scoreboard-drawer {
+    gap: 7px;
+    padding: 8px 10px 10px;
+  }
+}
+
+@media (max-height: 580px), (max-width: 920px) {
+  .profile-view .profile-hero-card {
+    padding: 7px 12px 6px;
+    gap: 5px;
+  }
+
+  .profile-avatar-wrap {
+    width: 52px;
+    height: 52px;
+  }
+
+  .profile-subtab-btn {
+    padding: 3px 9px;
+    font-size: 0.72rem;
+  }
+
+  .profile-matches-card .match-champ-frame,
+  .profile-matches-card .match-champ-placeholder {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Single-column Overview stack below 820px */
+@media (max-width: 820px) {
+  .profile-overview-bento {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .profile-overview-bento .profile-latest-matches-card {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}

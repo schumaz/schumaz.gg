@@ -180,6 +180,9 @@
   position: fixed;
   z-index: 1200;
   width: 268px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   padding: 12px 14px;
   border-radius: 14px;
   background-color: rgba(19, 20, 28, 0.96);
@@ -283,22 +286,3 @@
 .overview-latest-tag.tone-bottom { color: var(--text-secondary); }
 .overview-latest-row .match-items-wrap { gap: 5px; flex-shrink: 0; }
 .overview-latest-row .match-items-grid { gap: 3px; }
-
-@media (max-width: 960px) {
-  .profile-overview-bento {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    overflow-y: auto;
-  }
-  .profile-overview-bento > .profile-section-card {
-    height: auto;
-    overflow: visible;
-  }
-  .profile-latest-matches-card {
-    grid-column: auto;
-    grid-row: auto;
-  }
-  .overview-latest-list {
-    overflow: visible;
-  }
-}

@@ -274,6 +274,46 @@
   }
 }
 
+@media (max-height: 580px) {
+  .ui-tooltip-surface {
+    padding: 7px 9px;
+    font-size: 0.74rem;
+    line-height: 1.35;
+    border-radius: 8px;
+  }
+
+  .ui-tooltip-body {
+    gap: 4px;
+  }
+
+  .rich-tooltip-title {
+    font-size: 0.78rem;
+  }
+
+  .rich-tooltip-stat-line,
+  .rich-tooltip-desc {
+    font-size: 0.71rem;
+    line-height: 1.32;
+  }
+
+  .rich-tooltip-pair-list {
+    gap: 3px;
+    padding-top: 3px;
+  }
+
+  .rich-tooltip-pair-desc {
+    font-size: 0.68rem;
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 900px) {
+  .ui-tooltip-surface {
+    max-width: min(260px, calc(100vw - 24px));
+    min-width: 140px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ui-tooltip-surface,
   .ui-tooltip-surface.is-positioned {
