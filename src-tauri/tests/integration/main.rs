@@ -8,6 +8,8 @@ mod updater_probe;
 ctor::declarative::ctor! {
     #[ctor(unsafe)]
     fn init_test_rustls_provider() {
+        // Intentional: keep lean `ring` TLS stack without reintroducing `aws-lc-rs`.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
 }

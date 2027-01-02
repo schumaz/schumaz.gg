@@ -55,6 +55,8 @@ fn discovery_lock() -> &'static Mutex<()> {
 
 fn ensure_rustls_provider() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Intentional: keep lean `ring` TLS stack without reintroducing `aws-lc-rs`.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
 }
@@ -93,11 +95,14 @@ pub fn lcu_tls_client_config() -> Result<Arc<rustls::ClientConfig>, String> {
             roots
                 .add(cert)
                 .map_err(|err| format!("Failed to load Riot CA root certificate: {err}"))?;
-            Ok(Arc::new(
-                rustls::ClientConfig::builder()
-                    .with_root_certificates(roots)
-                    .with_no_client_auth(),
-            ))
+            #[allow(deprecated)]
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|err| format!("Failed to configure TLS protocol versions: {err}"))?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Ok(Arc::new(config))
         })
         .clone()
 }
