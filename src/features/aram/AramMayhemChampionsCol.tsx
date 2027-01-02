@@ -2,6 +2,7 @@ import { memo, useCallback } from "react";
 import { useTranslation } from "../../i18n";
 import { AramChampionRank, AramMode } from "../../types";
 import { resolveCachedAssetUrl } from "../../utils/assets";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import { FavoritesFilterPill, FavoriteStarButton } from "../../components/ui/FavoriteControls";
 import { ListSkeleton, LoadingDots } from "../../components/ui/LoadingIndicators";
 import { SearchInput } from "../../components/ui/SearchInput";
@@ -171,6 +172,16 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
   const handleRetry = useCallback(() => {
     onRetryTierList("aram_mayhem");
   }, [onRetryTierList]);
+  const handleSearchSubmit = useCallback(() => {
+    const query = normalizeChampionSearch(mayhemChampSearch);
+    const first = query
+      ? currentChampions.find((c) => {
+          if (favoritesOnly && !favoriteChampionIds.has(c.id)) return false;
+          return normalizeChampionSearch(c.name).includes(query);
+        })
+      : filteredMayhemChampions[0];
+    if (first) onSelectChampion(first.key);
+  }, [currentChampions, filteredMayhemChampions, mayhemChampSearch, favoritesOnly, favoriteChampionIds, onSelectChampion]);
 
   return (
     <section className="card aram-mayhem-col aram-mayhem-champions-col">
@@ -183,6 +194,7 @@ export const AramMayhemChampionsCol = memo(function AramMayhemChampionsCol({
           <SearchInput
             value={mayhemChampSearch}
             onChange={onMayhemChampSearchChange}
+            onSubmit={handleSearchSubmit}
             placeholder={t("common.searchChampionPlaceholder")}
             ariaLabel={t("aram.searchMayhemAria")}
             clearAriaLabel={t("aram.clearSearchMayhemAria")}

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../../../i18n";
+import { profileIpc } from "../../../services/ipc";
 import type { PlayerProfile, RecentMatchInfo } from "../../../types";
 import { ProfileTab } from "../ProfileTab";
 import { mockProfile, mockSummoner } from "./profileFixtures";
+import { make5v5ScoreboardDetail } from "./scoreboardFixtures";
 
 function makeMatch(id: number, overrides: Partial<RecentMatchInfo>): RecentMatchInfo {
   return {
@@ -162,5 +164,63 @@ describe("FEAT-02.1 — Profile Match History Champion Search", () => {
 
     expect(screen.getByLabelText("Filter matches by champion")).toHaveValue("");
     expect(screen.getAllByTestId(/^match-item-/)).toHaveLength(10);
+  });
+
+  it("expands the first filtered match on Enter while ignoring IME composition and empty results", async () => {
+    const scoreboardSpy = vi
+      .spyOn(profileIpc, "getMatchScoreboardDetail")
+      .mockImplementation((gameId) => Promise.resolve(make5v5ScoreboardDetail(gameId)));
+    const profile: PlayerProfile = {
+      ...mockProfile,
+      recent_matches: [
+        makeMatch(3001, { champion_id: 103, champion_name: "Ahri", win: true }),
+        makeMatch(3002, { champion_id: 145, champion_name: "Kai'Sa", win: false }),
+      ],
+    };
+
+    try {
+      render(
+        <I18nProvider locale="pt_BR">
+          <ProfileTab
+            summoner={mockSummoner}
+            profile={profile}
+            loading={false}
+            errorMsg={null}
+            onRefresh={vi.fn()}
+            activeSubTab="matches"
+          />
+        </I18nProvider>
+      );
+
+      const searchInput = await screen.findByLabelText("Filtrar partidas por campeão");
+      const firstBtn = () => screen.getByTestId("match-item-3001").querySelector("button.match-row-btn")!;
+      const secondBtn = () => screen.getByTestId("match-item-3002").querySelector("button.match-row-btn")!;
+
+      fireEvent.change(searchInput, { target: { value: "kaisa" } });
+      fireEvent.keyDown(searchInput, { key: "Enter", isComposing: true });
+      expect(secondBtn()).toHaveAttribute("aria-expanded", "false");
+
+      fireEvent.keyDown(searchInput, { key: "Enter" });
+      expect(secondBtn()).toHaveAttribute("aria-expanded", "true");
+      const details3002 = await screen.findByTestId("match-details-3002");
+      await within(details3002).findByTestId("scoreboard-player-1");
+
+      // Pressing Enter again keeps it expanded (does not toggle closed)
+      fireEvent.keyDown(searchInput, { key: "Enter" });
+      expect(secondBtn()).toHaveAttribute("aria-expanded", "true");
+
+      // No-match Enter is a no-op
+      fireEvent.change(searchInput, { target: { value: "zzzzz" } });
+      fireEvent.keyDown(searchInput, { key: "Enter" });
+
+      // Clearing restores list and Enter expands the first match
+      fireEvent.change(searchInput, { target: { value: "" } });
+      fireEvent.keyDown(searchInput, { key: "Enter" });
+      expect(firstBtn()).toHaveAttribute("aria-expanded", "true");
+      const details3001 = await screen.findByTestId("match-details-3001");
+      await within(details3001).findByTestId("scoreboard-player-1");
+    } finally {
+      scoreboardSpy.mockRestore();
+    }
   });
 });

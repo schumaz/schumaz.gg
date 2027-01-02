@@ -62,6 +62,8 @@ export function ControlledMayhemAramTab({
   buildLoading = false,
   buildError = null,
   augmentsByChampion = { ahri: mockAhriAugments },
+  onSelectChampion = vi.fn(),
+  favoriteChampionIds,
   onRetryBuild,
 }: {
   panel?: AramMayhemPanel;
@@ -69,6 +71,8 @@ export function ControlledMayhemAramTab({
   buildLoading?: boolean;
   buildError?: string | null;
   augmentsByChampion?: Record<string, typeof mockAhriAugments>;
+  onSelectChampion?: (key: string) => void;
+  favoriteChampionIds?: ReadonlySet<number>;
   onRetryBuild?: () => void;
 }) {
   const [panel, setPanel] = useState<AramMayhemPanel>("augments");
@@ -81,9 +85,10 @@ export function ControlledMayhemAramTab({
       isActive={true}
       mode={makeMode("aram_mayhem")}
       tierList={{ lists: { aram_mayhem: mockMayhemChampions }, loading: {}, errors: {}, onRetry: vi.fn() }}
+      favoriteChampionIds={favoriteChampionIds}
       mayhem={{
         selectedChampionKey: "ahri",
-        onSelectChampion: vi.fn(),
+        onSelectChampion,
         augmentsByChampion,
         augmentsLoading: false,
         augmentsError: null,

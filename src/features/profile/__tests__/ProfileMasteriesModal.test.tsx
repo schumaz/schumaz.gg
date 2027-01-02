@@ -129,14 +129,22 @@ describe("FEAT-05.7 — Inline Mastery & Pool Sub-tab & Ranked Navigation Shortc
     const searchInput = screen.getByTestId("masteries-search-input").querySelector("input")!;
     fireEvent.change(searchInput, { target: { value: "áhrí" } });
     expect(getOrder()).toEqual([103]);
+    fireEvent.keyDown(searchInput, { key: "Enter", isComposing: true });
+    expect(onOpenChampionBuild).not.toHaveBeenCalled();
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    expect(onOpenChampionBuild).toHaveBeenLastCalledWith({
+      championId: 103, championName: "Ahri", championIconUrl: catalogMasteries[0].champion_icon_url,
+    });
     fireEvent.change(searchInput, { target: { value: "leesin" } });
     expect(getOrder()).toEqual([64]);
     fireEvent.change(searchInput, { target: { value: "zzzzz" } });
     expect(screen.getByTestId("masteries-empty-state")).toBeInTheDocument();
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    expect(onOpenChampionBuild).toHaveBeenCalledTimes(1);
     fireEvent.change(searchInput, { target: { value: "" } });
 
     fireEvent.click(screen.getByTestId("mastery-catalog-item-64"));
-    expect(onOpenChampionBuild).toHaveBeenCalledWith({
+    expect(onOpenChampionBuild).toHaveBeenLastCalledWith({
       championId: 64,
       championName: "Lee Sin",
       championIconUrl: catalogMasteries[3].champion_icon_url,

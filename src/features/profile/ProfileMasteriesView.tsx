@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import "./ProfileMasteriesView.css";
 import type { ChampionMasteryInfo, RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
@@ -100,6 +100,26 @@ export const ProfileMasteriesView = memo(function ProfileMasteriesView({
     [masteries, deferredQuery, sortBy, locale, quickFilter, favoriteChampionIds, championMetaMap, recentChampionIds]
   );
 
+  const handleSearchSubmit = useCallback(() => {
+    if (!onSelectChampion) return;
+    const list =
+      query === deferredQuery
+        ? visibleMasteries
+        : filterAndSortMasteries(masteries, query, sortBy, locale, {
+            quickFilter,
+            favoriteChampionIds,
+            championMetaMap,
+            recentChampionIds,
+          });
+    const first = list[0];
+    if (!first || first.champion_id <= 0) return;
+    onSelectChampion({
+      championId: first.champion_id,
+      championName: first.champion_name,
+      championIconUrl: first.champion_icon_url,
+    });
+  }, [onSelectChampion, query, deferredQuery, visibleMasteries, masteries, sortBy, locale, quickFilter, favoriteChampionIds, championMetaMap, recentChampionIds]);
+
   return (
     <section className="card profile-masteries-view" data-testid="profile-masteries-view">
       <div className="masteries-view-header">
@@ -129,6 +149,7 @@ export const ProfileMasteriesView = memo(function ProfileMasteriesView({
           <SearchInput
             value={query}
             onChange={setQuery}
+            onSubmit={handleSearchSubmit}
             placeholder={t("profile.masteriesSearchPlaceholder")}
             ariaLabel={t("profile.masteriesSearchAria")}
             className="masteries-search-box"

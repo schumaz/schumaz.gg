@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./ProfileMatches.css";
 import { RecentMatchInfo } from "../../types";
 import { useTranslation } from "../../i18n";
+import { normalizeChampionSearch } from "../../utils/championSearch";
 import type { ItemMetadataMap } from "../../components/ui/BuildTooltips";
 import type { AugmentMetadataMap, RuneMetadataMap, SpellMetadataMap } from "../../components/ui/MatchTooltips";
 import { SearchInput } from "../../components/ui/SearchInput";
@@ -9,6 +10,12 @@ import { ProfileMatchesListBody } from "./MatchCardItem";
 import { ProfileMatchesFilterSummary } from "./ProfileMatchesFilterSummary";
 import { AvailableModeItem, type ProfileChampionTarget, type WinLossStats } from "./profileHelpers";
 import { useMatchScoreboard } from "./useMatchScoreboard";
+
+function scrollMatchCardIntoView(cardEl: HTMLDivElement | undefined): void {
+  if (!cardEl || typeof cardEl.scrollIntoView !== "function") return;
+  const reduced = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
+  cardEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+}
 
 interface ProfileMatchesCardProps {
   validMatches: RecentMatchInfo[];
@@ -80,6 +87,20 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
     [onChampionSearchChange]
   );
 
+  const handleSearchSubmit = useCallback(() => {
+    const immediateQuery = normalizeChampionSearch(championSearch);
+    const first =
+      championSearch === deferredSearch
+        ? filteredMatches[0]
+        : validMatches.find((m) => {
+            if (activeMode !== "all" && m.game_mode_key !== activeMode) return false;
+            return !immediateQuery || normalizeChampionSearch(m.champion_name).includes(immediateQuery);
+          });
+    if (!first) return;
+    setExpandedGameId(first.game_id);
+    scrollMatchCardIntoView(matchCardRefs.current.get(first.game_id));
+  }, [championSearch, deferredSearch, filteredMatches, validMatches, activeMode]);
+
   const expandedScoreboardEntry = useMemo(
     () => (expandedGameId !== null ? scoreboard.getEntry(expandedGameId) : undefined),
     [expandedGameId, scoreboard.getEntry]
@@ -94,11 +115,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
     lastFocusSeqRef.current = focusMatchRequest.seq;
     if (!filteredMatches.some((m) => m.game_id === focusMatchRequest.gameId)) return;
     setExpandedGameId(focusMatchRequest.gameId);
-    const cardEl = matchCardRefs.current.get(focusMatchRequest.gameId);
-    if (cardEl && typeof cardEl.scrollIntoView === "function") {
-      const reduced = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false);
-      cardEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-    }
+    scrollMatchCardIntoView(matchCardRefs.current.get(focusMatchRequest.gameId));
   }, [focusMatchRequest, filteredMatches]);
 
   useEffect(() => {
@@ -120,6 +137,7 @@ export const ProfileMatchesCard = memo(function ProfileMatchesCard({
             <SearchInput
               value={championSearch}
               onChange={onChampionSearchChange}
+              onSubmit={handleSearchSubmit}
               placeholder={t("common.searchChampionPlaceholder")}
               ariaLabel={t("profile.searchMatchesAria")}
               clearAriaLabel={t("profile.clearSearchMatchesAria")}
