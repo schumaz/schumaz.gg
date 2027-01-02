@@ -7,6 +7,7 @@ import {
   ChampSelectedPayload,
 } from "../../types";
 import { fetchRecommendedPayloadBuild } from "./lcuBuildActions";
+import { isSameBuildInjected } from "./lcuPayloadEquality";
 import type { LcuEventSeqSnapshot, LcuListenersContext } from "./lcuEventListeners";
 
 export function beginActiveLoading(
@@ -223,7 +224,11 @@ export function applyBuildInjectedReport(
       return;
     }
   }
-  ctx.setInjectionReportsByChamp((prev) => ({ ...prev, [report.champion_name]: report }));
+  ctx.setInjectionReportsByChamp((prev) =>
+    isSameBuildInjected(prev[report.champion_name], report)
+      ? prev
+      : { ...prev, [report.champion_name]: report }
+  );
 }
 
 /**

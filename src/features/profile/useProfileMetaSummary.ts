@@ -10,6 +10,17 @@ import type {
 import { profileIpc } from "../../services/ipc";
 import { mergeProfileChampionMeta, type MergedProfileChampionMeta } from "./profileAnalytics";
 
+function buildProfileMetaFingerprint(list: readonly ProfileChampionMeta[]): string {
+  if (list.length === 0) return "";
+  const parts = new Array<string>(list.length);
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    parts[i] = `${item.champion_id}:${item.ranked_tier ?? ""}:${item.ranked_rank ?? ""}:${item.ranked_lane ?? ""}:${item.arena_tier ?? ""}:${item.arena_rank ?? ""}:${item.aram_tier ?? ""}:${item.aram_mayhem_tier ?? ""}`;
+  }
+  parts.sort();
+  return parts.join("|");
+}
+
 /**
  * Loads the backend pure-RAM meta summary on Profile activation (zero network I/O)
  * and merges it with any live Ranked/Arena/ARAM tier lists.
@@ -23,7 +34,14 @@ export function useProfileMetaSummary(
   aramTierLists: Partial<Record<AramMode, AramChampionRank[]>>
 ): ReadonlyMap<number, MergedProfileChampionMeta> {
   const [ramMetaSummary, setRamMetaSummary] = useState<ProfileChampionMeta[]>([]);
+  const lastFingerprintRef = useRef<string>("");
   const lastMapRef = useRef<ReadonlyMap<number, MergedProfileChampionMeta>>(new Map());
+  const lastInputsRef = useRef<{
+    ramMetaSummary: ProfileChampionMeta[];
+    rankedTierData: RankedTierListResponse | null;
+    arenaTierData: ArenaTierListResponse | null;
+    aramTierLists: Partial<Record<AramMode, AramChampionRank[]>>;
+  } | null>(null);
 
   useEffect(() => {
     if (!isProfileActive) return;
@@ -32,7 +50,11 @@ export function useProfileMetaSummary(
       .getCachedProfileMetaSummary()
       .then((list) => {
         if (!cancelled && Array.isArray(list)) {
-          setRamMetaSummary(list);
+          const nextFingerprint = buildProfileMetaFingerprint(list);
+          if (nextFingerprint !== lastFingerprintRef.current) {
+            lastFingerprintRef.current = nextFingerprint;
+            setRamMetaSummary(list);
+          }
         }
       })
       .catch(() => {});
@@ -45,12 +67,23 @@ export function useProfileMetaSummary(
     if (!isProfileActive) {
       return lastMapRef.current;
     }
+    const prev = lastInputsRef.current;
+    if (
+      prev &&
+      prev.ramMetaSummary === ramMetaSummary &&
+      prev.rankedTierData === rankedTierData &&
+      prev.arenaTierData === arenaTierData &&
+      prev.aramTierLists === aramTierLists
+    ) {
+      return lastMapRef.current;
+    }
     const merged = mergeProfileChampionMeta({
       ramMetaSummary,
       rankedTierData,
       arenaTierData,
       aramTierLists,
     });
+    lastInputsRef.current = { ramMetaSummary, rankedTierData, arenaTierData, aramTierLists };
     lastMapRef.current = merged;
     return merged;
   }, [isProfileActive, ramMetaSummary, rankedTierData, arenaTierData, aramTierLists]);

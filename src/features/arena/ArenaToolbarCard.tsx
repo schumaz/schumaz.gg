@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import type { ArenaTierListResponse } from "../../types";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
@@ -34,7 +34,7 @@ interface ArenaToolbarCardProps {
 /**
  * Top toolbar card for the Arena (`3x6`) tier list with search, champion tier filter, and patch controls.
  */
-export function ArenaToolbarCard({
+export const ArenaToolbarCard = memo(function ArenaToolbarCard({
   filters,
   tierData,
   tierLoading,
@@ -64,13 +64,17 @@ export function ArenaToolbarCard({
     isPatchProtectionActive,
     remainingHoursShort,
     protectionTooltipText,
-  } = computePatchUiMeta({
-    activePatch: tierData?.active_patch ?? filters.patch,
-    availablePatches: tierData?.available_patches,
-    patchFallbackApplied: tierData?.patch_fallback_applied,
-    remainingHours: tierData?.patch_protection_remaining_hours,
-    t,
-  });
+  } = useMemo(
+    () =>
+      computePatchUiMeta({
+        activePatch: tierData?.active_patch ?? filters.patch,
+        availablePatches: tierData?.available_patches,
+        patchFallbackApplied: tierData?.patch_fallback_applied,
+        remainingHours: tierData?.patch_protection_remaining_hours,
+        t,
+      }),
+    [tierData?.active_patch, filters.patch, tierData?.available_patches, tierData?.patch_fallback_applied, tierData?.patch_protection_remaining_hours, t]
+  );
 
   const activePatchValue = tierData?.active_patch || filters.patch || patchOptions[0] || "";
 
@@ -184,4 +188,4 @@ export function ArenaToolbarCard({
       </div>
     </section>
   );
-}
+});

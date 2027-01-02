@@ -117,7 +117,7 @@ export const RankedTab = memo(function RankedTab({
   const activeFavorites = favoritesOnly ? favoriteChampionIds : null;
 
   const filteredChampions = useMemo(
-    () => filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, deferredSearch, activeFavorites),
+    () => filterRankedChampions(tierData?.champions ?? EMPTY_CHAMPIONS, filters.lane, tierFilter, deferredSearch, activeFavorites),
     [tierData?.champions, filters.lane, tierFilter, deferredSearch, activeFavorites]
   );
 
@@ -136,7 +136,7 @@ export const RankedTab = memo(function RankedTab({
     if (search === deferredSearch) {
       first = sortBy === "default" ? tierGroups[0]?.items[0] : sortedChampions[0];
     } else {
-      const immediate = filterRankedChampions(tierData?.champions ?? [], filters.lane, tierFilter, search, activeFavorites);
+      const immediate = filterRankedChampions(tierData?.champions ?? EMPTY_CHAMPIONS, filters.lane, tierFilter, search, activeFavorites);
       first = sortBy === "default" ? groupByTier(immediate, sortMode)[0]?.items[0] : sortRankedChampions(immediate, sortBy, sortMode)[0];
     }
     if (first) onSelectChampion(first);

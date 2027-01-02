@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActiveTab } from "./types";
 import { DOCK_TAB_ORDER } from "./components/ui/NavigationDock";
 import { focusActiveSearchInput } from "./components/ui/searchInputFocus";
@@ -29,6 +29,13 @@ export function useAppNavigation({
   aram,
 }: UseAppNavigationParams) {
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>("overview");
+  const rankedSelectedChampRef = useRef(ranked.selectedChampion);
+  const arenaSelectedChampRef = useRef(arena.selectedChampion);
+
+  useEffect(() => {
+    rankedSelectedChampRef.current = ranked.selectedChampion;
+    arenaSelectedChampRef.current = arena.selectedChampion;
+  }, [ranked.selectedChampion, arena.selectedChampion]);
 
   const handleProfileDockClick = useCallback(() => {
     const wasAlreadyOnProfile = activeTab === "profile";
@@ -45,14 +52,14 @@ export function useAppNavigation({
   const handleRankedDockClick = useCallback(() => {
     const wasAlreadyOnRanked = activeTab === "ranked";
     setActiveTab("ranked");
-    if (wasAlreadyOnRanked && ranked.selectedChampion) ranked.clearSelectedChampion();
-  }, [activeTab, setActiveTab, ranked.selectedChampion, ranked.clearSelectedChampion]);
+    if (wasAlreadyOnRanked && rankedSelectedChampRef.current) ranked.clearSelectedChampion();
+  }, [activeTab, setActiveTab, ranked.clearSelectedChampion]);
 
   const handleArenaDockClick = useCallback(() => {
     const wasAlreadyOnArena = activeTab === "arena";
     setActiveTab("arena");
-    if (wasAlreadyOnArena && arena.selectedChampion) arena.clearSelectedChampion();
-  }, [activeTab, setActiveTab, arena.selectedChampion, arena.clearSelectedChampion]);
+    if (wasAlreadyOnArena && arenaSelectedChampRef.current) arena.clearSelectedChampion();
+  }, [activeTab, setActiveTab, arena.clearSelectedChampion]);
 
   const handleSelectTabByIndex = useCallback(
     (index: number) => {
@@ -72,11 +79,11 @@ export function useAppNavigation({
       setProfileSubTab("overview");
       return true;
     }
-    if (activeTab === "ranked" && ranked.selectedChampion) {
+    if (activeTab === "ranked" && rankedSelectedChampRef.current) {
       ranked.clearSelectedChampion();
       return true;
     }
-    if (activeTab === "arena" && arena.selectedChampion) {
+    if (activeTab === "arena" && arenaSelectedChampRef.current) {
       arena.clearSelectedChampion();
       return true;
     }
@@ -98,8 +105,8 @@ export function useAppNavigation({
   }, [
     activeTab,
     profileSubTab,
-    ranked.selectedChampion, ranked.clearSelectedChampion,
-    arena.selectedChampion, arena.clearSelectedChampion,
+    ranked.clearSelectedChampion,
+    arena.clearSelectedChampion,
     aram.showChooser, aram.savedMode, aram.selectedClassicChampion, aram.clearSelectedClassicChampion,
     aram.selectedChampionKey, aram.mayhemPanel, aram.setMayhemPanel,
   ]);

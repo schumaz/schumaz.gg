@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "../../i18n";
 import { RankedLane, RankedTierListResponse } from "../../types";
 import { FilterDropdown } from "../../components/ui/FilterDropdown";
@@ -32,7 +32,7 @@ interface RankedToolbarCardProps {
   ) => void;
 }
 
-export function RankedToolbarCard({
+export const RankedToolbarCard = memo(function RankedToolbarCard({
   filters,
   tierData,
   tierLoading,
@@ -57,18 +57,18 @@ export function RankedToolbarCard({
   const sortOptions = useMemo(() => getTierListSortOptions("ranked", t), [t]);
 
   const {
-    patchOptions,
-    patchDropdownOptions,
-    isPatchProtectionActive,
-    remainingHoursShort,
-    protectionTooltipText,
-  } = computePatchUiMeta({
-    activePatch: tierData?.active_patch ?? filters.patch,
-    availablePatches: tierData?.available_patches,
-    patchFallbackApplied: tierData?.patch_fallback_applied,
-    remainingHours: tierData?.patch_protection_remaining_hours,
-    t,
-  });
+    patchOptions, patchDropdownOptions, isPatchProtectionActive, remainingHoursShort, protectionTooltipText,
+  } = useMemo(
+    () =>
+      computePatchUiMeta({
+        activePatch: tierData?.active_patch ?? filters.patch,
+        availablePatches: tierData?.available_patches,
+        patchFallbackApplied: tierData?.patch_fallback_applied,
+        remainingHours: tierData?.patch_protection_remaining_hours,
+        t,
+      }),
+    [tierData?.active_patch, filters.patch, tierData?.available_patches, tierData?.patch_fallback_applied, tierData?.patch_protection_remaining_hours, t]
+  );
 
   const activePatchValue = tierData?.active_patch || filters.patch || patchOptions[0] || "";
 
@@ -244,4 +244,4 @@ export function RankedToolbarCard({
       </div>
     </section>
   );
-}
+});

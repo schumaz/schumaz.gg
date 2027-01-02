@@ -89,4 +89,61 @@ describe("useProfileMetaSummary", () => {
     expect(result.current.get(103)?.rankedTier).toBe(0);
     expect(profileIpc.getCachedProfileMetaSummary).toHaveBeenCalledTimes(2);
   });
+
+  it("skips setRamMetaSummary when reactivated with a structurally identical list even in different order", async () => {
+    const entryA = {
+      champion_id: 103,
+      ranked_tier: 1,
+      ranked_rank: 3,
+      ranked_lane: "mid" as const,
+      arena_tier: null,
+      arena_rank: null,
+      aram_tier: null,
+      aram_mayhem_tier: null,
+    };
+    const entryB = {
+      champion_id: 18,
+      ranked_tier: 2,
+      ranked_rank: 9,
+      ranked_lane: "adc" as const,
+      arena_tier: 1,
+      arena_rank: 4,
+      aram_tier: 0,
+      aram_mayhem_tier: null,
+    };
+
+    vi.mocked(profileIpc.getCachedProfileMetaSummary)
+      .mockResolvedValueOnce([entryA, entryB])
+      .mockResolvedValueOnce([{ ...entryB }, { ...entryA }])
+      .mockResolvedValueOnce([{ ...entryB }, { ...entryA, ranked_tier: 0 }]);
+
+    const emptyAramLists = {};
+    const { result, rerender } = renderHook(
+      ({ active }: { active: boolean }) => useProfileMetaSummary(active, "pt_BR", null, null, emptyAramLists),
+      { initialProps: { active: true } }
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const firstMap = result.current;
+    expect(firstMap.get(103)?.rankedTier).toBe(1);
+
+    // Deactivate and reactivate with identical entries in reversed order
+    rerender({ active: false });
+    rerender({ active: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current).toBe(firstMap);
+
+    // Reactivate with changed meta entry -> updates Map reference
+    rerender({ active: false });
+    rerender({ active: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current).not.toBe(firstMap);
+    expect(result.current.get(103)?.rankedTier).toBe(0);
+  });
 });

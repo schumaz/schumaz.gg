@@ -6,7 +6,7 @@ import "./AramTab.css";
 import "./AramMayhem.css";
 import { useTranslation } from "../../i18n";
 import { useSubviewTransition } from "../../hooks/useSubviewTransition";
-import type { AramAugmentEntry, SpellMetadata } from "../../types";
+import type { AramAugmentEntry, AramChampionRank, SpellMetadata } from "../../types";
 import { normalizeChampionSearch } from "../../utils/championSearch";
 import { AramSortBy, AramTabProps, AugmentRarityFilter, filterAramChampions, getChampionTierLabel, sortAramChampions, sortAugmentsBestToWorst } from "./aramHelpers";
 import { AramModeChooser } from "./AramModeChooser";
@@ -17,6 +17,8 @@ import { AramMayhemView } from "./AramMayhemView";
 export * from "./aramHelpers";
 
 const EMPTY_AUGMENTS_BY_CHAMPION: Record<string, AramAugmentEntry[]> = {};
+const EMPTY_AUGMENTS: AramAugmentEntry[] = [];
+const EMPTY_CHAMPIONS: AramChampionRank[] = [];
 const EMPTY_SPELLS: SpellMetadata[] = [];
 const EMPTY_FAVORITES: ReadonlySet<number> = new Set();
 const noop = () => {};
@@ -66,7 +68,7 @@ export const AramTab = memo(function AramTab({
 
   const { savedMode, showChooser, onSelectMode } = mode;
   const activeMode = savedMode ?? "aram";
-  const currentChampions = tierList.lists[activeMode] ?? [];
+  const currentChampions = tierList.lists[activeMode] ?? EMPTY_CHAMPIONS;
   const isLoadingList = Boolean(tierList.loading[activeMode]);
   const listError = tierList.errors[activeMode] ?? null;
 
@@ -115,8 +117,8 @@ export const AramTab = memo(function AramTab({
   }, [currentChampions, selectedChampionKey]);
 
   const sortedAugments = useMemo(() => {
-    if (!selectedChampionKey) return [];
-    return sortAugmentsBestToWorst(augmentsByChampion[selectedChampionKey] ?? []);
+    if (!selectedChampionKey) return EMPTY_AUGMENTS;
+    return sortAugmentsBestToWorst(augmentsByChampion[selectedChampionKey] ?? EMPTY_AUGMENTS);
   }, [selectedChampionKey, augmentsByChampion]);
 
   const currentAugments = useMemo(() => {

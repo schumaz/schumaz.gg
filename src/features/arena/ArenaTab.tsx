@@ -121,7 +121,7 @@ export const ArenaTab = memo(function ArenaTab({
   const activeFavorites = favoritesOnly ? favoriteChampionIds : null;
 
   const filteredChampions = useMemo(
-    () => filterArenaChampions(tierData?.champions ?? [], tierFilter, deferredSearch, activeFavorites),
+    () => filterArenaChampions(tierData?.champions ?? EMPTY_CHAMPIONS, tierFilter, deferredSearch, activeFavorites),
     [tierData?.champions, tierFilter, deferredSearch, activeFavorites]
   );
 
@@ -140,7 +140,7 @@ export const ArenaTab = memo(function ArenaTab({
     if (search === deferredSearch) {
       first = sortBy === "default" ? tierGroups[0]?.items[0] : sortedChampions[0];
     } else {
-      const immediate = filterArenaChampions(tierData?.champions ?? [], tierFilter, search, activeFavorites);
+      const immediate = filterArenaChampions(tierData?.champions ?? EMPTY_CHAMPIONS, tierFilter, search, activeFavorites);
       first =
         sortBy === "default"
           ? groupArenaByTier(immediate)[0]?.items[0]

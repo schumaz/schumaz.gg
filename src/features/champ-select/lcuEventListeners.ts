@@ -2,6 +2,7 @@ import { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { ActiveChampSelectSnapshot, BuildInjected, ChampionBuild, ChampSelectedPayload, SummonerInfo } from "../../types";
 import { buildIpc, injectorIpc, lcuIpc, type UnlistenFn } from "../../services/ipc";
 import { isInGamePhase, isSpellsLockedPhase } from "./lcuBuildActions";
+import { isSameChampSelectedPayload } from "./lcuPayloadEquality";
 import {
   applyBuildInjectedReport,
   applyChampSelectReconciledPayload,
@@ -179,8 +180,10 @@ export function subscribeToLcuEvents(ctx: LcuListenersContext): LcuSubscriptionH
             cancelActiveLoading();
           }
         }
-        ctx.champSelectRef.current = payload;
-        ctx.setChampSelect(payload);
+        if (!isSameChampSelectedPayload(ctx.champSelectRef.current, payload)) {
+          ctx.champSelectRef.current = payload;
+          ctx.setChampSelect(payload);
+        }
         if (payload.is_lobby_preselect) return;
         await fetchBuildForPayload(payload, fetchSeq, loadingSeq);
       }),
