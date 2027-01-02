@@ -184,6 +184,7 @@
   left: 0;
   z-index: 0;
   pointer-events: none;
+  contain: layout style;
   border-radius: 9999px;
   background-color: var(--accent-subtle);
   border: 1px solid var(--accent-border);
@@ -192,9 +193,7 @@
 
 .dock-active-pill.is-animated {
   will-change: transform;
-  transition:
-    transform 240ms var(--motion-ease-pill, cubic-bezier(0.22, 1, 0.36, 1)),
-    width 240ms var(--motion-ease-pill, cubic-bezier(0.22, 1, 0.36, 1));
+  transition: transform 240ms var(--motion-ease-pill, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .floating-dock.has-pill-indicator .dock-btn.active {

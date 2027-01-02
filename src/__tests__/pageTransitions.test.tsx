@@ -245,5 +245,6 @@ describe("Page & Subview Transitions", () => {
     );
     expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\s*\{[^}]*transition:\s*none;/);
     expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\.is-hidden\s*\{[\s\S]*transition:\s*opacity\s+var\(--motion-wallpaper-exit-duration/);
+    expect(profileTabCss).toMatch(/\.profile-wallpaper-backdrop\.is-hidden\s*\{[^}]*content-visibility:\s*hidden;[^}]*transition-behavior:\s*allow-discrete;/);
   });
 });

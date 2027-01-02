@@ -149,11 +149,7 @@ export function useDockPillIndicator(
       if (!target?.classList.contains("dock-active-pill")) {
         return;
       }
-      if (
-        event.propertyName &&
-        event.propertyName !== "transform" &&
-        event.propertyName !== "width"
-      ) {
+      if (event.propertyName && event.propertyName !== "transform") {
         return;
       }
       stopAnimation();
@@ -166,7 +162,7 @@ export function useDockPillIndicator(
       nav.removeEventListener("transitionend", handleTransitionEnd);
       window.clearTimeout(fallbackTimer);
     };
-  }, [navRef, rect.animated, rect.left, rect.top, rect.width, rect.height]);
+  }, [navRef, rect.animated, rect.left, rect.top]);
 
   return rect;
 }

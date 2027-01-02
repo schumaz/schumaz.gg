@@ -46,6 +46,8 @@ describe("NavigationDock unified static amethyst stylesheet", () => {
     expect(navigationDockCss).toContain("background-color: var(--dock-surface-base);");
     expect(navigationDockCss).toContain("background-clip: padding-box, border-box;");
     expect(navigationDockCss).not.toContain("backdrop-filter");
+    expect(navigationDockCss).toMatch(/\.dock-active-pill\.is-animated\s*\{[^}]*transition:\s*transform\b/);
+    expect(navigationDockCss).not.toMatch(/\.dock-active-pill\.is-animated\s*\{[^}]*\bwidth\b/);
 
     const dockSelectorPattern = /\.(floating-dock|dock-btn|dock-icon|dock-icon-img)\b/;
     const cssFiles = collectCssFiles("src");
@@ -123,6 +125,11 @@ describe("NavigationDock unified static amethyst stylesheet", () => {
 
     rerender(<NavigationDock activeTab="runes" onTabChange={vi.fn()} />);
     const animatedPill = container.querySelector(".dock-active-pill") as HTMLElement;
+    expect(animatedPill).toHaveClass("is-animated");
+
+    const widthEndEvent = new Event("transitionend", { bubbles: true });
+    Object.defineProperty(widthEndEvent, "propertyName", { value: "width" });
+    fireEvent(animatedPill, widthEndEvent);
     expect(animatedPill).toHaveClass("is-animated");
 
     fireEvent.transitionEnd(animatedPill);

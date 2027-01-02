@@ -300,6 +300,8 @@
 }
 
 .profile-subtab-btn {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -316,12 +318,26 @@
   flex-shrink: 0;
   cursor: pointer;
   outline: none;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.profile-subtab-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: rgba(255, 255, 255, 0.06);
+  opacity: 0;
+  transition: opacity 0.16s ease;
 }
 
 .profile-subtab-btn:hover:not(.active) {
-  background-color: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
+}
+
+.profile-subtab-btn:hover:not(.active)::after {
+  opacity: 1;
 }
 
 .profile-subtab-btn.active {

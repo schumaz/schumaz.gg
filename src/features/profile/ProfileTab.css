@@ -20,6 +20,7 @@
   pointer-events: none;
   overflow: hidden;
   contain: strict;
+  content-visibility: visible;
   isolation: isolate;
   opacity: 1;
   visibility: visible;
@@ -29,9 +30,12 @@
 .profile-wallpaper-backdrop.is-hidden {
   opacity: 0;
   visibility: hidden;
+  content-visibility: hidden;
   transition:
     opacity var(--motion-wallpaper-exit-duration, 180ms) var(--motion-ease-exit, cubic-bezier(0.4, 0, 1, 1)),
-    visibility 0ms linear var(--motion-wallpaper-exit-duration, 180ms);
+    visibility 0ms linear var(--motion-wallpaper-exit-duration, 180ms),
+    content-visibility var(--motion-wallpaper-exit-duration, 180ms) step-end;
+  transition-behavior: allow-discrete;
 }
 
 .profile-wallpaper-img {
@@ -285,11 +289,33 @@
 }
 
 button.streak-pill {
+  position: relative;
+  isolation: isolate;
   padding: 0;
   font-family: inherit;
   cursor: pointer;
   outline: none;
-  transition: transform 0.12s ease, box-shadow 0.14s ease, filter 0.14s ease;
+  transition: transform 0.12s ease;
+}
+
+button.streak-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+button.streak-pill.win::after {
+  background-color: rgba(52, 211, 153, 0.18);
+}
+
+button.streak-pill.loss::after {
+  background-color: rgba(248, 113, 113, 0.18);
 }
 
 button.streak-pill:disabled {
@@ -298,7 +324,10 @@ button.streak-pill:disabled {
 
 button.streak-pill:not(:disabled):hover {
   transform: translateY(-1px);
-  filter: brightness(1.16);
+}
+
+button.streak-pill:not(:disabled):hover::after {
+  opacity: 1;
 }
 
 button.streak-pill:not(:disabled):active {

@@ -118,7 +118,10 @@ export const ProfileOverviewLatestMatchesCard = memo(function ProfileOverviewLat
                   });
 
             return (
-              <div key={m.game_id} className={`overview-latest-row ${tone}`}>
+              <div
+                key={m.game_id}
+                className={`overview-latest-row ${tone}${onSelectMatch ? " is-clickable" : ""}`}
+              >
                 <button
                   type="button"
                   className="overview-latest-row-btn"

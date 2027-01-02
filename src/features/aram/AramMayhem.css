@@ -69,6 +69,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  contain: layout style paint;
   display: flex;
   flex-direction: column;
   gap: 5px;

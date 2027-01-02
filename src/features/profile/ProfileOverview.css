@@ -215,6 +215,7 @@
 .overview-latest-list { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; overflow: hidden; }
 .overview-latest-row {
   position: relative;
+  isolation: isolate;
   flex: 1 0 56px;
   min-width: 0;
   display: grid;
@@ -227,7 +228,6 @@
   border-left-width: 3px;
   background-color: rgba(19, 20, 26, 0.28);
   color: var(--text-primary);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
   --loadout-col-gap: 3px;
   --spell-size: clamp(18px, calc(18px + var(--ui-grow) * 0.65), 24px);
   --rune-keystone-size: clamp(19px, calc(19px + var(--ui-grow) * 0.7), 25px);
@@ -238,6 +238,17 @@
   --trinket-size: clamp(22px, calc(22px + var(--ui-grow) * 0.8), 29px);
   --slot-radius: 5px;
 }
+.overview-latest-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 7px 9px 9px 7px;
+  pointer-events: none;
+  background-color: rgba(34, 36, 52, 0.26);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
 .overview-latest-row > :not(.overview-latest-row-btn) { position: relative; z-index: 1; pointer-events: none; }
 .overview-latest-row .ui-tooltip-trigger { pointer-events: auto; }
 .overview-latest-row-btn { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; padding: 0; border: none; border-radius: inherit; background: transparent; cursor: pointer; outline: none; }
@@ -246,7 +257,7 @@
 .overview-latest-row.win { border-left-color: var(--accent-success); }
 .overview-latest-row.loss { border-left-color: var(--accent-danger); }
 .overview-latest-row.remake { border-left-color: var(--text-muted); }
-.overview-latest-row:has(.overview-latest-row-btn:not(:disabled)):hover { background-color: rgba(34, 36, 52, 0.44); }
+.overview-latest-row.is-clickable:hover::after { opacity: 1; }
 .overview-latest-champ-col { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .overview-latest-frame,
 .overview-latest-placeholder { width: clamp(38px, calc(38px + var(--ui-grow) * 1.35), 52px); height: clamp(38px, calc(38px + var(--ui-grow) * 1.35), 52px); border-radius: 9px; flex-shrink: 0; }
