@@ -699,6 +699,31 @@ export type ChampionMasteryInfo_Serialize = {
 	mark_required_for_next_level: number,
 };
 
+/**  Aggregated local L1 RAM and disk cache counters and hit rate. */
+export type DiagnosticCacheMetrics = DiagnosticCacheMetrics_Serialize | DiagnosticCacheMetrics_Deserialize;
+
+/**  Aggregated local L1 RAM and disk cache counters and hit rate. */
+export type DiagnosticCacheMetrics_Deserialize = {
+	ramHits?: number,
+	diskHits?: number,
+	misses?: number,
+	staleFallbacks?: number,
+	totalLookups?: number,
+	/**  Rounded percentage (`0..=100`) of lookups served from L1 RAM or disk cache (`None` when `total_lookups == 0`). */
+	hitRatePercent?: number | null,
+};
+
+/**  Aggregated local L1 RAM and disk cache counters and hit rate. */
+export type DiagnosticCacheMetrics_Serialize = {
+	ramHits: number,
+	diskHits: number,
+	misses: number,
+	staleFallbacks: number,
+	totalLookups: number,
+	/**  Rounded percentage (`0..=100`) of lookups served from L1 RAM or disk cache (`None` when `total_lookups == 0`). */
+	hitRatePercent: number | null,
+};
+
 /**  Sanitized local diagnostic snapshot exported for troubleshooting without external telemetry. */
 export type DiagnosticSummary = DiagnosticSummary_Serialize | DiagnosticSummary_Deserialize;
 
@@ -716,6 +741,7 @@ export type DiagnosticSummary_Deserialize = {
 	gameflowPhase: string,
 	ddragonVersion?: string | null,
 	activePatch?: string | null,
+	cacheMetrics?: DiagnosticCacheMetrics_Deserialize,
 	recentIssues: string[],
 	formattedText: string,
 };
@@ -734,6 +760,7 @@ export type DiagnosticSummary_Serialize = {
 	gameflowPhase: string,
 	ddragonVersion: string | null,
 	activePatch: string | null,
+	cacheMetrics: DiagnosticCacheMetrics_Serialize,
 	recentIssues: string[],
 	formattedText: string,
 };

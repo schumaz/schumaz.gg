@@ -1,5 +1,10 @@
-import { commands, type DiagnosticSummary_Serialize } from "../../types/bindings";
+import {
+  commands,
+  type DiagnosticCacheMetrics_Serialize,
+  type DiagnosticSummary_Serialize,
+} from "../../types/bindings";
 
+export type DiagnosticCacheMetrics = DiagnosticCacheMetrics_Serialize;
 export type DiagnosticSummary = DiagnosticSummary_Serialize;
 
 /**

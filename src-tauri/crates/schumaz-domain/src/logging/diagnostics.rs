@@ -76,7 +76,11 @@ pub fn build_diagnostic_summary(
         .collect();
 
     let recent_issues = resolve_recent_issues_with_fallback(sanitized_mem, log_path);
-    let cache = &input.metrics.cache;
+    let cache_metrics = input.metrics.cache.to_diagnostic_metrics();
+    let hit_rate_display = cache_metrics
+        .hit_rate_percent
+        .map(|pct| format!("{pct}%"))
+        .unwrap_or_else(|| "n/a".to_string());
     let http = &input.metrics.http;
 
     let mut lines = vec![
@@ -108,8 +112,11 @@ pub fn build_diagnostic_summary(
             clean_optional_field(active_patch.as_deref())
         ),
         format!(
-            "Cache Metrics: ram_hits={} disk_hits={} misses={} stale_fallbacks={}",
-            cache.ram_hits, cache.disk_hits, cache.misses, cache.stale_fallbacks
+            "Cache Metrics: ram_hits={} disk_hits={} misses={} stale_fallbacks={} hit_rate={hit_rate_display}",
+            cache_metrics.ram_hits,
+            cache_metrics.disk_hits,
+            cache_metrics.misses,
+            cache_metrics.stale_fallbacks
         ),
         format!(
             "HTTP Metrics: 2xx={} 4xx={} 5xx={} network_errors={} dropped_logs={}",
@@ -143,6 +150,7 @@ pub fn build_diagnostic_summary(
         gameflow_phase,
         ddragon_version,
         active_patch,
+        cache_metrics,
         recent_issues,
         formatted_text: lines.join("\n"),
     }

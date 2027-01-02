@@ -1,5 +1,6 @@
 use super::*;
 use crate::logging::metrics::{CacheMetricsSnapshot, HttpMetricsSnapshot, RuntimeMetricsSnapshot};
+use crate::models::DiagnosticCacheMetrics;
 use std::fs;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -57,6 +58,17 @@ fn test_build_diagnostic_summary_formats_and_sanitizes_without_forbidden_brand_t
     assert_eq!(summary.gameflow_phase, "ChampSelect");
     assert_eq!(summary.ddragon_version.as_deref(), Some("16.22.1"));
     assert_eq!(summary.active_patch.as_deref(), Some("16.22"));
+    assert_eq!(
+        summary.cache_metrics,
+        DiagnosticCacheMetrics {
+            ram_hits: 14,
+            disk_hits: 32,
+            misses: 3,
+            stale_fallbacks: 1,
+            total_lookups: 50,
+            hit_rate_percent: Some(92),
+        }
+    );
     assert_eq!(summary.recent_issues.len(), 2);
 
     let text = &summary.formatted_text;
@@ -66,7 +78,7 @@ fn test_build_diagnostic_summary_formats_and_sanitizes_without_forbidden_brand_t
     assert!(text.contains("Close to Tray: on"));
     assert!(text.contains("Game Client: connected (phase=ChampSelect)"));
     assert!(text.contains("Game Data: ddragon=16.22.1 patch=16.22"));
-    assert!(text.contains("ram_hits=14 disk_hits=32 misses=3 stale_fallbacks=1"));
+    assert!(text.contains("ram_hits=14 disk_hits=32 misses=3 stale_fallbacks=1 hit_rate=92%"));
     assert!(text.contains("2xx=12 4xx=1 5xx=0 network_errors=1 dropped_logs=0"));
     assert!(text.contains("Basic <redacted>"));
     assert!(text.contains(r"C:\Users\<redacted>\lockfile"));
@@ -106,4 +118,35 @@ fn test_build_diagnostic_summary_falls_back_to_disk_tail_when_session_clean() {
     assert!(summary.formatted_text.contains("status=502"));
 
     let _ = fs::remove_file(&path);
+}
+
+#[test]
+fn test_diagnostic_summary_cache_metrics_defaults_on_legacy_json_and_zero_lookups() {
+    let legacy_json = serde_json::json!({
+        "appVersion": "0.8.0",
+        "distributionMode": "NSIS",
+        "osVersion": "Windows 11",
+        "architecture": "x86_64",
+        "locale": "pt_BR",
+        "gpuSaved": true,
+        "gpuActive": true,
+        "closeToTray": false,
+        "lcuConnected": false,
+        "gameflowPhase": "None",
+        "ddragonVersion": null,
+        "activePatch": null,
+        "recentIssues": [],
+        "formattedText": "ok"
+    });
+    let parsed: DiagnosticSummary = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(parsed.cache_metrics, DiagnosticCacheMetrics::default());
+    assert_eq!(parsed.cache_metrics.hit_rate_percent, None);
+
+    let mut input = sample_input(Vec::new());
+    input.metrics.cache = CacheMetricsSnapshot::default();
+    let summary = build_diagnostic_summary(&input, None);
+    assert_eq!(summary.cache_metrics, DiagnosticCacheMetrics::default());
+    assert!(summary
+        .formatted_text
+        .contains("ram_hits=0 disk_hits=0 misses=0 stale_fallbacks=0 hit_rate=n/a"));
 }

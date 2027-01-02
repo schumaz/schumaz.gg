@@ -32,6 +32,8 @@ export type {
   ChampionBuild,
   ChampionBuild_Serialize,
   ChampionMasteryInfo,
+  DiagnosticCacheMetrics,
+  DiagnosticCacheMetrics_Serialize,
   DiagnosticSummary,
   DiagnosticSummary_Serialize,
   FlashKeyPreference,

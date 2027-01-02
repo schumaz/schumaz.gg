@@ -5,6 +5,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use crate::models::DiagnosticCacheMetrics;
+
 use super::sanitizer::sanitize_log_message;
 
 /// Maximum number of recent `WARN`/`ERROR` entries kept in memory for instant diagnostics.
@@ -18,6 +20,42 @@ pub struct CacheMetricsSnapshot {
     pub disk_hits: u64,
     pub misses: u64,
     pub stale_fallbacks: u64,
+}
+
+impl CacheMetricsSnapshot {
+    pub fn total_hits(&self) -> u64 {
+        self.ram_hits.saturating_add(self.disk_hits)
+    }
+
+    pub fn total_lookups(&self) -> u64 {
+        self.total_hits()
+            .saturating_add(self.misses)
+            .saturating_add(self.stale_fallbacks)
+    }
+
+    /// Rounded percentage (`0..=100`) of lookups served from fresh L1 RAM or disk cache.
+    /// Returns `None` when no cache lookups have been recorded yet.
+    pub fn hit_rate_percent(&self) -> Option<u8> {
+        let total = self.total_lookups();
+        if total == 0 {
+            return None;
+        }
+        let hits = u128::from(self.total_hits());
+        let denom = u128::from(total);
+        let rounded = (hits * 100 + denom / 2) / denom;
+        Some(rounded.min(100) as u8)
+    }
+
+    pub fn to_diagnostic_metrics(&self) -> DiagnosticCacheMetrics {
+        DiagnosticCacheMetrics {
+            ram_hits: self.ram_hits,
+            disk_hits: self.disk_hits,
+            misses: self.misses,
+            stale_fallbacks: self.stale_fallbacks,
+            total_lookups: self.total_lookups(),
+            hit_rate_percent: self.hit_rate_percent(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

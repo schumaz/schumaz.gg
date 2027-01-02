@@ -30,6 +30,31 @@ fn test_cache_and_http_atomic_counters() {
             stale_fallbacks: 1,
         }
     );
+    assert_eq!(
+        cache.snapshot().to_diagnostic_metrics(),
+        DiagnosticCacheMetrics {
+            ram_hits: 2,
+            disk_hits: 1,
+            misses: 1,
+            stale_fallbacks: 1,
+            total_lookups: 5,
+            hit_rate_percent: Some(60),
+        }
+    );
+
+    let empty = CacheMetricsSnapshot::default();
+    assert_eq!(empty.total_lookups(), 0);
+    assert_eq!(empty.hit_rate_percent(), None);
+    assert_eq!(
+        CacheMetricsSnapshot {
+            ram_hits: 2,
+            disk_hits: 0,
+            misses: 1,
+            stale_fallbacks: 0,
+        }
+        .hit_rate_percent(),
+        Some(67)
+    );
 
     let http = HttpMetrics::default();
     http.record_status(200);

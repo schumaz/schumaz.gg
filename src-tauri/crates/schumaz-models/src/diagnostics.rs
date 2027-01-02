@@ -1,6 +1,25 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+/// Aggregated local L1 RAM and disk cache counters and hit rate.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticCacheMetrics {
+    #[serde(default)]
+    pub ram_hits: u64,
+    #[serde(default)]
+    pub disk_hits: u64,
+    #[serde(default)]
+    pub misses: u64,
+    #[serde(default)]
+    pub stale_fallbacks: u64,
+    #[serde(default)]
+    pub total_lookups: u64,
+    /// Rounded percentage (`0..=100`) of lookups served from L1 RAM or disk cache (`None` when `total_lookups == 0`).
+    #[serde(default)]
+    pub hit_rate_percent: Option<u8>,
+}
+
 /// Sanitized local diagnostic snapshot exported for troubleshooting without external telemetry.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +36,8 @@ pub struct DiagnosticSummary {
     pub gameflow_phase: String,
     pub ddragon_version: Option<String>,
     pub active_patch: Option<String>,
+    #[serde(default)]
+    pub cache_metrics: DiagnosticCacheMetrics,
     pub recent_issues: Vec<String>,
     pub formatted_text: String,
 }
