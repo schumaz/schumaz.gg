@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { I18nProvider } from "../../../i18n";
 import { SettingsTab } from "../SettingsTab";
 import { DEFAULT_PREFERENCES, type DiagnosticSummary } from "../../../types";
+import { resolveActiveGpuMode, buildDiagnosticCopyText } from "../useDiagnostics";
 
 vi.mock("@tauri-apps/api/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tauri-apps/api/core")>();
@@ -26,6 +27,7 @@ const SAMPLE_SUMMARY: DiagnosticSummary = {
   gameflowPhase: "None",
   ddragonVersion: "16.22.1",
   activePatch: "16.22",
+  cacheMetrics: { ramHits: 14, diskHits: 32, misses: 3, staleFallbacks: 1, totalLookups: 50, hitRatePercent: 92 },
   recentIssues: [],
   formattedText: "schumaz.gg diagnostic summary\nApp: v0.4.0 (NSIS)",
 };
@@ -35,9 +37,13 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    document.documentElement.classList.remove("app-minimized", "app-unfocused", "gpu-effects-disabled");
   });
 
   afterEach(() => {
+    delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    document.documentElement.classList.remove("app-minimized", "app-unfocused", "gpu-effects-disabled");
     Object.defineProperty(navigator, "clipboard", {
       value: originalClipboard,
       configurable: true,
@@ -75,12 +81,19 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
 
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("get_diagnostic_summary");
-      expect(writeText).toHaveBeenCalledWith(SAMPLE_SUMMARY.formattedText);
+      expect(writeText).toHaveBeenCalledTimes(1);
+      const copied = String(writeText.mock.calls[0][0]);
+      expect(copied).toContain(SAMPLE_SUMMARY.formattedText);
+      expect(copied).toMatch(/UI Snapshot: gpu_mode=Full cache_hit_rate=92% local_space=unavailable snapshot_ms=\d+/);
+      expect(copied).not.toMatch(/LeagueClientUx|OP\.GG/i);
       const status = screen.getByTestId("settings-diagnostics-status");
       expect(status).toHaveAttribute("role", "status");
       expect(status).toHaveTextContent("Resumo copiado!");
       expect(status).toHaveClass("is-success");
     });
+    expect(screen.getByTestId("settings-health-pill-gpu")).toHaveTextContent("Full");
+    expect(screen.getByTestId("settings-health-pill-cache")).toHaveTextContent("92%");
+    expect(screen.getByTestId("settings-health-pill-snapshot")).toHaveTextContent(/\d+ ms/);
   });
 
   it("shows accessible error feedback when diagnostic summary copy fails (IPC or clipboard)", async () => {
@@ -187,5 +200,46 @@ describe("SettingsTab — Support & Diagnostics subsection", () => {
         "Summary copied!"
       );
     });
+  });
+
+  it("lazily loads health pills only when active and resolves GPU modes cleanly", async () => {
+    (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "get_diagnostic_summary") return SAMPLE_SUMMARY;
+      if (cmd === "get_local_cache_info") return { totalBytes: 5 * 1024 * 1024, assetsBytes: 4 * 1024 * 1024, dataBytes: 1024 * 1024, fileCount: 12 };
+      return null;
+    });
+
+    const { rerender } = render(
+      <I18nProvider locale="pt_BR">
+        <SettingsTab isActive={false} preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} />
+      </I18nProvider>
+    );
+    expect(invoke).not.toHaveBeenCalledWith("get_diagnostic_summary");
+
+    rerender(
+      <I18nProvider locale="pt_BR">
+        <SettingsTab isActive={true} preferences={DEFAULT_PREFERENCES} onUpdatePreference={vi.fn()} />
+      </I18nProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-health-pill-gpu")).toHaveTextContent("Full");
+      expect(screen.getByTestId("settings-health-pill-cache")).toHaveTextContent("92%");
+      expect(screen.getByTestId("settings-health-pill-space")).toHaveTextContent("5.0 MB");
+    });
+
+    expect(resolveActiveGpuMode(false, true)).toBe("zero-gpu");
+    document.documentElement.classList.add("app-unfocused");
+    expect(resolveActiveGpuMode(true, true)).toBe("low-overhead");
+    document.documentElement.classList.add("app-minimized");
+    expect(resolveActiveGpuMode(true, true)).toBe("zero-gpu");
+
+    const text = buildDiagnosticCopyText({
+      summary: { ...SAMPLE_SUMMARY, cacheMetrics: { ramHits: 0, diskHits: 0, misses: 0, staleFallbacks: 0, totalLookups: 0, hitRatePercent: null } },
+      gpuMode: "low-overhead",
+      cacheInfo: { totalBytes: 2048, assetsBytes: 1024, dataBytes: 1024, fileCount: 2 },
+      snapshotMs: 7,
+    });
+    expect(text).toContain("UI Snapshot: gpu_mode=Low-Overhead cache_hit_rate=n/a local_space=2.0 KB (2 files) snapshot_ms=7");
   });
 });

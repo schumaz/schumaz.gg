@@ -148,6 +148,13 @@ export const ptSettings: SettingsTranslations = {
     diagnosticsCopyingBtn: "Copiando...",
     diagnosticsOpenLogsBtn: "Abrir pasta de logs",
     diagnosticsOpeningLogsBtn: "Abrindo...",
+    diagnosticsHealthAria: "Resumo de desempenho e cache local",
+    diagnosticsPillGpuLabel: "Modo GPU Ativo",
+    diagnosticsPillCacheLabel: "Acerto de Cache",
+    diagnosticsPillCacheTitle: "RAM: {ram} · Disco: {disk} · Falhas: {misses}",
+    diagnosticsPillSpaceLabel: "Espaço Local",
+    diagnosticsPillSpaceTitle: "{count} arquivos armazenados localmente",
+    diagnosticsPillSnapshotLabel: "Coleta",
     patchModalTitle: "Desativar Proteção de 48h?",
     patchModalStrong: "NÃO é recomendado",
     patchModalBody:

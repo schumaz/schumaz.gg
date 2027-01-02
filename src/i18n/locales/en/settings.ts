@@ -147,6 +147,13 @@ export const enSettings: SettingsTranslations = {
     diagnosticsCopyingBtn: "Copying...",
     diagnosticsOpenLogsBtn: "Open logs folder",
     diagnosticsOpeningLogsBtn: "Opening...",
+    diagnosticsHealthAria: "Local performance and cache summary",
+    diagnosticsPillGpuLabel: "Active GPU Mode",
+    diagnosticsPillCacheLabel: "Cache Hit Rate",
+    diagnosticsPillCacheTitle: "RAM: {ram} · Disk: {disk} · Misses: {misses}",
+    diagnosticsPillSpaceLabel: "Local Space",
+    diagnosticsPillSpaceTitle: "{count} files stored locally",
+    diagnosticsPillSnapshotLabel: "Snapshot",
     patchModalTitle: "Disable 48h Protection?",
     patchModalStrong: "It is NOT recommended",
     patchModalBody:

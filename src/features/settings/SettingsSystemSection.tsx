@@ -1,12 +1,12 @@
 import { memo } from "react";
-import type { CacheClearScope, LocalCacheInfo } from "../../types";
+import type { CacheClearScope, DiagnosticCacheMetrics, LocalCacheInfo } from "../../types";
 import type { AppUpdateState, UpdateCheckResult } from "../../hooks/useAppUpdater";
 import type { AppDistributionInfo } from "../../services/ipc";
 import { useTranslation } from "../../i18n";
 import { SettingsCacheSubsection } from "./SettingsCacheSubsection";
 import { SettingsDiagnosticsSubsection } from "./SettingsDiagnosticsSubsection";
 import { SettingsUpdatesSubsection } from "./SettingsUpdatesSubsection";
-import type { DiagnosticsFeedbackStatus } from "./useDiagnostics";
+import type { ActiveGpuMode, DiagnosticsFeedbackStatus } from "./useDiagnostics";
 import type { LocalCacheStatus } from "./useLocalCache";
 
 interface SettingsSystemSectionProps {
@@ -28,6 +28,9 @@ interface SettingsSystemSectionProps {
   diagnosticsCopying?: boolean;
   diagnosticsOpeningLogs?: boolean;
   diagnosticsStatus?: DiagnosticsFeedbackStatus;
+  diagnosticsGpuMode?: ActiveGpuMode | null;
+  diagnosticsCacheMetrics?: Partial<DiagnosticCacheMetrics> | null;
+  diagnosticsSnapshotMs?: number | null;
   onCopyDiagnosticSummary?: () => void;
   onOpenLogsFolder?: () => void;
 }
@@ -51,6 +54,9 @@ export const SettingsSystemSection = memo(function SettingsSystemSection({
   diagnosticsCopying = false,
   diagnosticsOpeningLogs = false,
   diagnosticsStatus = "idle",
+  diagnosticsGpuMode = null,
+  diagnosticsCacheMetrics = null,
+  diagnosticsSnapshotMs = null,
   onCopyDiagnosticSummary,
   onOpenLogsFolder,
 }: SettingsSystemSectionProps) {
@@ -90,6 +96,10 @@ export const SettingsSystemSection = memo(function SettingsSystemSection({
           copying={diagnosticsCopying}
           openingFolder={diagnosticsOpeningLogs}
           status={diagnosticsStatus}
+          activeGpuMode={diagnosticsGpuMode}
+          cacheMetrics={diagnosticsCacheMetrics}
+          cacheInfo={cacheInfo}
+          snapshotMs={diagnosticsSnapshotMs}
           onCopySummary={onCopyDiagnosticSummary}
           onOpenLogsFolder={onOpenLogsFolder}
         />

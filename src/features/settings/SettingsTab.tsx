@@ -77,7 +77,10 @@ export const SettingsTab = memo(function SettingsTab({
   const { locale: activeLocale, setLocale } = useTranslation();
   const autostart = useAutostart(isActive);
   const localCache = useLocalCache(isActive);
-  const diagnostics = useDiagnostics(isActive);
+  const diagnostics = useDiagnostics(isActive, {
+    cacheInfo: localCache.cacheInfo,
+    hardwareAcceleration: appearance?.hardwareAcceleration,
+  });
 
   const [showDisablePatchProtectionModal, setShowDisablePatchProtectionModal] = useState(false);
   const patch48hProtection = preferences.patch48hProtection ?? true;
@@ -200,6 +203,9 @@ export const SettingsTab = memo(function SettingsTab({
           diagnosticsCopying={diagnostics.copying}
           diagnosticsOpeningLogs={diagnostics.openingFolder}
           diagnosticsStatus={diagnostics.status}
+          diagnosticsGpuMode={diagnostics.activeGpuMode}
+          diagnosticsCacheMetrics={diagnostics.summary?.cacheMetrics}
+          diagnosticsSnapshotMs={diagnostics.snapshotMs}
           onCopyDiagnosticSummary={handleCopyDiagnosticSummary}
           onOpenLogsFolder={handleOpenLogsFolder}
         />

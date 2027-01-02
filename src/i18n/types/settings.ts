@@ -122,6 +122,13 @@ export interface SettingsTranslations {
     diagnosticsCopyingBtn: string;
     diagnosticsOpenLogsBtn: string;
     diagnosticsOpeningLogsBtn: string;
+    diagnosticsHealthAria: string;
+    diagnosticsPillGpuLabel: string;
+    diagnosticsPillCacheLabel: string;
+    diagnosticsPillCacheTitle: string;
+    diagnosticsPillSpaceLabel: string;
+    diagnosticsPillSpaceTitle: string;
+    diagnosticsPillSnapshotLabel: string;
     patchModalTitle: string;
     patchModalStrong: string;
     patchModalBody: string;
